@@ -262,7 +262,10 @@ class OfflineDashboard(
             if (showNext) combined.addView(highlightContent("NEXT BEGINNING", next, false))
             if (showNext && showPrev) {
                 add(combined, space(16))
-                add(combined, View(activity).apply { setBackgroundColor(stroke); minimumHeight = dp(1) })
+                // A plain View with WRAP_CONTENT can consume the remaining vertical space
+                // inside a ScrollView on Android; a divider must have a bounded height.
+                combined.addView(View(activity).apply { setBackgroundColor(stroke) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
                 add(combined, space(16))
             }
             if (showPrev) combined.addView(highlightContent("PREVIOUS JAMAAT", previous, true))
