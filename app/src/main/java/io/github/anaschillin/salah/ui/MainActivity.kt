@@ -30,8 +30,8 @@ import java.util.concurrent.Executors
 
 /** Deliberately dependency-light native prototype: no runtime permissions required. */
 class MainActivity : Activity() {
-    private val background = Color.rgb(12, 26, 33)
-    private val foreground = Color.rgb(235, 245, 241)
+    private val backgroundColor = Color.rgb(12, 26, 33)
+    private val foregroundColor = Color.rgb(235, 245, 241)
     private val accent = Color.rgb(115, 208, 173)
     private val muted = Color.rgb(169, 193, 187)
     private val pickPdfCode = 201
@@ -51,12 +51,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = background
-        window.navigationBarColor = background
+        window.statusBarColor = backgroundColor
+        window.navigationBarColor = backgroundColor
         db = TimetableDb(applicationContext)
         try { active = db.load() }
         catch (_: Exception) { Toast.makeText(this, "Saved timetable cannot be loaded. Your data was not changed.", Toast.LENGTH_LONG).show() }
-        val outer = ScrollView(this).apply { setBackgroundColor(background); isFillViewport = true }
+        val outer = ScrollView(this).apply { setBackgroundColor(backgroundColor); isFillViewport = true }
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(30), dp(22), dp(36))
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
     override fun onDestroy() { io.shutdown(); db.close(); super.onDestroy() }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private fun text(message: String, size: Float = 16f, color: Int = foreground): TextView = TextView(this).apply {
+    private fun text(message: String, size: Float = 16f, color: Int = foregroundColor): TextView = TextView(this).apply {
         this.text = message
         textSize = size
         setTextColor(color)
@@ -179,14 +179,14 @@ class MainActivity : Activity() {
             hint = "Mosque name"
             setText(db.mosqueName() ?: "My Mosque")
             setSingleLine()
-            setTextColor(foreground)
+            setTextColor(foregroundColor)
             setHintTextColor(muted)
         }
         val timezone = EditText(this).apply {
             hint = "Timezone (e.g. Europe/London)"
             setText(db.mosqueZone()?.id ?: ZoneId.systemDefault().id)
             setSingleLine()
-            setTextColor(foreground)
+            setTextColor(foregroundColor)
             setHintTextColor(muted)
         }
         body.addView(name)
