@@ -62,3 +62,7 @@ java -jar /tmp/salah-core-smoke.jar
 ## Licensing
 
 The prototype app source in this package is offered under MIT (see `LICENSE`). The PDFBox-Android library is Apache 2.0 licensed; third-party notices must be reviewed before distribution.
+
+## PDF compatibility
+
+The PDF preview now includes a limited set of reviewed Mosque A annual/monthly and Mosque B 2026 annual text-layout adapters. See [PDF compatibility and limitations](docs/pdf-compatibility.md). This is an early proof of concept; real-device PDF extraction has not yet been verified.
