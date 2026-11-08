@@ -9,8 +9,8 @@ android {
         applicationId = "io.github.anaschillin.salah.offline"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2-poc"
+        versionCode = 4
+        versionName = "0.2.0-poc"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

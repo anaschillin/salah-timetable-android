@@ -41,12 +41,12 @@ class MainActivity : Activity() {
     private lateinit var body: LinearLayout
     private var active: Timetable? = null
     private var pending: Timetable? = null
-    private var countdown: TextView? = null
+    private var dashboard: OfflineDashboard? = null
     private val io = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            refreshCountdowns()
+            dashboard?.tick()
             handler.postDelayed(this, 1000L)
         }
     }
@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         val outer = ScrollView(this).apply { setBackgroundColor(backgroundColor); isFillViewport = true }
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(30), dp(22), dp(36))
+            setPadding(dp(16), dp(20), dp(16), dp(28))
         }
         outer.addView(body)
         setContentView(outer)
@@ -88,56 +88,45 @@ class MainActivity : Activity() {
             topMargin = dp(10)
         })
     }
-    private fun clear() { body.removeAllViews(); countdown = null }
+    private fun clear() { body.removeAllViews(); dashboard = null }
     private fun showHome() {
         clear()
-        heading("Salah Timetable")
-        paragraph("Offline • Private • No account or internet permission")
         val table = active
         if (table == null) {
-            paragraph("No approved timetable. Select a supported PDF to begin. The PDF stays on your device.")
+            heading("Salah Timetable")
+            paragraph("Offline • Private • No account or internet permission")
+            paragraph("No approved timetable. Select a supported local PDF to begin.")
             button("Choose PDF") { choosePdf() }
-            paragraph("Supported text PDFs: approved Mosque A annual/monthly, Mosque B 2026 annual and explicit ISO-date tables. Scanned PDFs and unknown layouts need separate verification.")
+            paragraph("Known text-based mosque layouts only. Unsupported PDFs are rejected without replacing your saved data.")
             return
         }
-        val zone = db.mosqueZone() ?: ZoneId.systemDefault()
-        heading(db.mosqueName() ?: "Your mosque")
-        paragraph("${table.start} – ${table.end} • ${table.rows.size} published dates • ${zone.id}")
-        val today = LocalDate.now(zone)
-        val row = table.rows.firstOrNull { it.date == today }
-        body.addView(text("${today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy"))}", 19f))
-        if (row == null) paragraph("No approved prayer times for today. Import the applicable timetable; times will not be estimated.")
-        else {
-            val grid = row.times.entries.sortedBy { it.key.ordinal }
-            for ((field, time) in grid) {
-                val label = "${field.title}:   ${time.format(DateTimeFormatter.ofPattern("HH:mm"))}"
-                body.addView(text(label, 17f))
-            }
-        }
-        countdown = text("", 19f, accent).also { body.addView(it) }
-        refreshCountdowns()
-        button("Replace timetable PDF") { choosePdf() }
-        button("Erase all local timetable data") {
-            AlertDialog.Builder(this).setTitle("Erase saved timetable?")
-                .setMessage("All approved dates, mosque settings and source metadata will be erased from this app. The original PDF in your Documents remains untouched.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Erase") { _, _ ->
-                    try { db.erase(); active = null; pending = null; showHome() }
-                    catch (_: Exception) { message("Could not erase data; please retry") }
-                }.show()
-        }
-        paragraph("Source SHA-256 (first 12 characters): ${table.sourceHash.take(12)}…")
+        dashboard = OfflineDashboard(
+            activity = this,
+            table = table,
+            mosqueName = db.mosqueName() ?: "My Mosque",
+            zone = db.mosqueZone() ?: ZoneId.systemDefault(),
+            onImport = { choosePdf() },
+            onErase = { confirmErase() },
+        )
+        body.addView(dashboard!!.view())
     }
-    private fun refreshCountdowns() {
-        val table = active ?: return
-        val label = countdown ?: return
-        val zone = db.mosqueZone() ?: ZoneId.systemDefault()
-        val now = Instant.now()
-        val next = PrayerEvents.next(table, zone, now, false)
-        val jamaat = PrayerEvents.next(table, zone, now, true)
-        fun format(event: io.github.anaschillin.salah.core.PrayerEvent?): String =
-            event?.let { "${it.field.title} in ${it.countdown(now)}" } ?: "No upcoming published time available"
-        label.text = "Next beginning: ${format(next)}\nNext Jamaat: ${format(jamaat)}"
+
+    private fun confirmErase() {
+        AlertDialog.Builder(this)
+            .setTitle("Delete all local Salah data?")
+            .setMessage("The approved timetable, mosque information, source fingerprint and display preferences will be deleted from this app. Your original PDF will remain untouched.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                try {
+                    db.erase()
+                    getSharedPreferences(OfflineDashboard.PREFS, MODE_PRIVATE).edit().clear().apply()
+                    active = null
+                    pending = null
+                    showHome()
+                } catch (_: Exception) {
+                    message("Could not delete saved data; try again")
+                }
+            }.show()
     }
     private fun choosePdf() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
