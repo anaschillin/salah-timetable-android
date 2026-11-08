@@ -7,17 +7,35 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "io.github.anaschillin.salah.offline"
+        manifestPlaceholders["appDisplayName"] = "Salah Timetable"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.0-poc"
+        versionCode = 5
+        versionName = "0.2.1-poc"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    signingConfigs {
+        // A deliberately non-secret, NON-PRODUCTION key; use only for Preview APKs.
+        // Never use this signing config for an actual release.
+        create("previewDebug") {
+            storeFile = file("signing/preview-debug.jks")
+            storePassword = "salah-preview-only"
+            keyAlias = "salah-preview"
+            keyPassword = "salah-preview-only"
+        }
+    }
     buildTypes {
+        getByName("debug") {
+            // Distinct package ID keeps the previously installed PoC and its data intact.
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            manifestPlaceholders["appDisplayName"] = "Salah Timetable Preview"
+            signingConfig = signingConfigs.getByName("previewDebug")
+        }
         release {
             isMinifyEnabled = false
             isDebuggable = false

@@ -28,10 +28,19 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
       - name: Enforce manifest privacy contract
         run: python3 scripts/verify_privacy.py
-      - name: Publish installable debug APK artifact
+      - name: Verify preview identity and pinned test certificate
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='io.github.anaschillin.salah.offline.preview'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i 'Signer #1 certificate SHA-256 digest: 84de5179bd9e6fc41b274d0c40908e833e1e82b1284c95a32f66cb30dbc19890'
+          mkdir -p dist
+          cp "$APK" dist/salah-timetable-android-preview.apk
+      - name: Publish installable preview APK
         uses: actions/upload-artifact@v4
         with:
-          name: salah-timetable-offline-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: salah-timetable-preview-apk
+          path: dist/salah-timetable-android-preview.apk
           if-no-files-found: error
           retention-days: 14

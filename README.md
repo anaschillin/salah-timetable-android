@@ -1,5 +1,7 @@
 # Salah Timetable Android
 
+**Installation:** [Test newer APKs alongside the original app without deleting your saved data](docs/install-preview-apk.md). The Preview build has a distinct app ID and a fixed test signing certificate.
+
 A **standalone, privacy-first Android app** for approved local mosque prayer timetables. It imports a PDF from the Android system picker, parses it entirely on the device, asks for approval, stores the timetable in app-private SQLite, and provides a responsive Salah/Jamaat dashboard. **No Home Assistant, internet connection, URL imports, accounts or analytics** are required.
 
 ## Current status
