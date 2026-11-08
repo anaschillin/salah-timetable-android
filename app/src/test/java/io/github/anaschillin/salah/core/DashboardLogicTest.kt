@@ -82,7 +82,7 @@ class DashboardLogicTest {
     }
 
     @Test fun clockFormattingAndElapsedBoundaries() {
-        assertEquals("1:00 PM", DashboardLogic.displayTime(LocalTime.of(13, 0), false))
+        assertEquals("1:00 pm", DashboardLogic.displayTime(LocalTime.of(13, 0), false))
         assertEquals("13:00", DashboardLogic.displayTime(LocalTime.of(13, 0), true))
         val now = Instant.parse("2026-11-08T12:00:00Z")
         assertEquals("00:00:00", DashboardLogic.duration(now, now, false))

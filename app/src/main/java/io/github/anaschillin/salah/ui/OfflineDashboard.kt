@@ -20,6 +20,7 @@ import android.widget.TextView
 import io.github.anaschillin.salah.core.DashboardLogic
 import io.github.anaschillin.salah.core.DashboardLogic.Highlight
 import io.github.anaschillin.salah.core.DashboardLogic.Mode
+import io.github.anaschillin.salah.core.PrayerEvents
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
 import java.time.Instant
@@ -52,6 +53,8 @@ class OfflineDashboard(
     private var offset = 0
     private var lastToday: LocalDate = LocalDate.now(zone)
     private var clock: TextView? = null
+    private var nextBoundary: Instant? = null
+    private var jamaatBoundary: Instant? = null
     private val counters = mutableListOf<Triple<TextView, Highlight, Boolean>>()
     private val root = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -73,9 +76,12 @@ class OfflineDashboard(
     fun tick() {
         val now = Instant.now()
         val today = LocalDate.now(zone)
-        if (today != lastToday) {
+        if (today != lastToday ||
+            (offset == 0 && (nextBoundary?.let { !now.isBefore(it) } == true ||
+                jamaatBoundary?.let { !now.isBefore(it) } == true))) {
             lastToday = today
             draw()
+            return
         }
         clock?.text = now.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.UK))
         for ((label, highlight, elapsed) in counters) {
@@ -104,7 +110,10 @@ class OfflineDashboard(
         }
 
     private fun add(root: LinearLayout, child: View, top: Int = 0) {
-        root.addView(child, fill().apply { topMargin = dp(top) })
+        val previous = child.layoutParams
+        val params = if (previous is LinearLayout.LayoutParams) LinearLayout.LayoutParams(previous) else fill()
+        params.topMargin += dp(top)
+        root.addView(child, params)
     }
 
     private fun section(name: String) = text(name, 13f, pale, true).apply { letterSpacing = 0.09f }
@@ -124,6 +133,8 @@ class OfflineDashboard(
         root.removeAllViews()
         counters.clear()
         clock = null
+        nextBoundary = null
+        jamaatBoundary = null
         val today = LocalDate.now(zone)
         lastToday = today
         val date = DashboardLogic.selectedDate(today, offset)
@@ -244,6 +255,8 @@ class OfflineDashboard(
         val now = Instant.now()
         val next = if (showNext) DashboardLogic.nextBeginning(table, zone, now) else null
         val previous = if (showPrev) DashboardLogic.previousJamaat(table, zone, now) else null
+        nextBoundary = next?.event?.at?.toInstant()
+        jamaatBoundary = if (showPrev) PrayerEvents.next(table, zone, now, true)?.at?.toInstant() else null
         if (mode == Mode.COMPACT) {
             val combined = card()
             if (showNext) combined.addView(highlightContent("NEXT BEGINNING", next, false))
@@ -401,7 +414,6 @@ class OfflineDashboard(
                     .apply()
                 draw()
             }.create()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.show()
     }
 }
