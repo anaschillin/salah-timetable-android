@@ -14,7 +14,7 @@ These adapters were ported from the MIT-licensed [`home-assistant-salah-timetabl
 
 ## Important limitations
 
-- Passing synthetic *text* tests does **not** prove compatibility with the PDFBox text order produced by a real PDF. The user's exact PDF needs testing on Android, comparing representative extracted rows against the publication before approving.
+- The Nuneaton Muslim Society 2026 annual PDF was inspected locally (14 pages, 365 rows). Its printed cells were compared with a desktop PDFBox 1.8 source-order extraction and independently with pypdf. This is **not** proof of PDFBox-Android 2.0.27.0 device parity. The 0.1.2 PoC preserves source-order text and accepts degraded ditto glyphs only in already-established Jamaat columns. The original PDF was **not** committed to GitHub; Android device import and review are still required.
 - Original mosque PDFs may evolve layout/column placement between years. Such revisions must be explicitly reviewed and tested before being accepted.
 - The app currently replaces an approved timetable rather than merging annual/monthly/Ramadan sources. Multi-source overrides are future work.
 - Mosque A has one printed `Istewa` column, which the PoC's canonical model does not yet retain. Its published value is still parsed and validated but not displayed. Mosque A's printed Maghrib Jamaat/Iftar time is represented in both corresponding fields.

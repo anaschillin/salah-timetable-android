@@ -20,7 +20,9 @@ object PublishedPdfLayouts {
     private val monthA = Regex("(?m)^(${Month.entries.joinToString("|") { it.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }}) ([0-9]{4})$")
     private val yearLine = Regex("(?m)^([0-9]{4})$")
     private val clock12 = Regex("(?:[1-9]|1[0-2]):[0-5][0-9]")
-    private val ditto = setOf("\"", "\"\"", "“", "”", "“”", "″")
+    // Some PDFBox font mappings decode the published ditto glyph as '?'.
+    // Accept it only in a known Jamaat column with a preceding explicit time.
+    private val ditto = setOf("\"", "\"\"", "“", "”", "“”", "″", "?")
     private val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     private const val MARKER_A = "Dates Beginning / End Times Jamaat Times"
     private const val MOON_NOTE = "*Hijri Date is subject to Moonsighting"
@@ -28,7 +30,7 @@ object PublishedPdfLayouts {
     private const val HEADER_A_MONTHLY = "Date Day Hijri Sehri Ends Dawn Sunrise Istewa (Noon) Dhuhr Start Asr Start Sunset Esha Start x Fajr Dhuhr / Jumu'ah Asr Maghrib (Iftaar) Esha"
 
     private fun fail(message: String): Nothing = throw UnrecognisedTimetable(message)
-    private fun compact(text: String) = text.replace('’', '\'').replace("Sun-\nrise", "Sunrise").replace(Regex("\\s+"), "")
+    private fun compact(text: String) = text.replace('’', '\'').replace("Jumu?ah", "Jumu'ah").replace("Sun-\nrise", "Sunrise").replace(Regex("\\s+"), "")
     private fun date(month: Int, year: Int, day: Int): LocalDate = try { LocalDate.of(year, month, day) }
         catch (_: Exception) { fail("Invalid published calendar date") }
     private fun year(year: Int) { if (year !in 1900..2199) fail("Unsupported calendar year") }

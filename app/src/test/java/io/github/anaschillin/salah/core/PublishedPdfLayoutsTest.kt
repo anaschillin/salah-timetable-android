@@ -99,4 +99,45 @@ class PublishedPdfLayoutsTest {
         assertEquals("generic-text-table-v1", actual.layout)
         assertEquals(1, actual.rows.size)
     }
+    /** Synthetic calendar with Nuneaton 2026 PDFBox source-order headings. */
+    private fun nuneatonPdfBoxSourceOrder(): List<String> =
+        aAnnual().mapIndexed { index, page ->
+            if (index < 2) page else {
+                val month = index - 1
+                val original = if (month == 10) aAnnualHeader.removePrefix("Date ") else aAnnualHeader
+                val sourceHeader = listOf(
+                    if (month == 10) "Day Hijri Sehri" else "Date Day Hijri Sehri",
+                    "Ends", "Dawn Sunrise Istewa", "(Noon)", "Dhuhr", "Start",
+                    "Asr", "Start", "Sunset Esha", "Start", "Fajr Dhuhr/",
+                    "Jumu?ah", "Asr Maghrib", "(Iftaar)", "Esha",
+                ).joinToString("\n")
+                val restored = page.replace(original, sourceHeader)
+                val secondDay = LocalDate.of(2026, month, 2)
+                val prefix = "2 " + weekdays[secondDay.dayOfWeek.value - 1] + " 11 "
+                restored.replace(
+                    prefix + aValues,
+                    prefix + aValues.replace(
+                        "6:05 1:45 4:20 6:22 9:07",
+                        listOf("?", "\"", "\"", "6:22", "\"").joinToString(" "),
+                    ),
+                )
+            }
+        }
+
+    @Test fun nuneatonSourceOrderRecognisesAll365Dates() {
+        val table = PdfTimetableParser.parse(nuneatonPdfBoxSourceOrder(), hash)
+        assertEquals("mosque_a_annual_v1", table.layout)
+        assertEquals(365, table.rows.size)
+        assertEquals(0L, table.missingDates)
+        assertEquals("06:05", table.rows[1].times[PrayerField.FAJR_JAMAAT].toString())
+        assertEquals("13:45", table.rows[1].times[PrayerField.JUMUAH_JAMAAT].toString())
+        assertEquals("21:07", table.rows[1].times[PrayerField.ISHA_JAMAAT].toString())
+    }
+
+    @Test fun unknownGlyphInBeginningColumnIsRejected() {
+        val altered = nuneatonPdfBoxSourceOrder().toMutableList()
+        altered[2] = altered[2].replace("2 Fri 11 5:00", "2 Fri 11 ?")
+        assertThrows(UnrecognisedTimetable::class.java) { PdfTimetableParser.parse(altered, hash) }
+    }
+
 }

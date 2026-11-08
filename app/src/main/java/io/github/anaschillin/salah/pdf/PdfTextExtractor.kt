@@ -39,7 +39,9 @@ object PdfTextExtractor {
         return PDDocument.load(ByteArrayInputStream(bytes)).use { document ->
             if (document.isEncrypted) throw UnrecognisedTimetable("Encrypted PDFs are not supported")
             if (document.numberOfPages !in 1..MAX_PAGES) throw UnrecognisedTimetable("PDF must have 1–16 pages")
-            val stripper = PDFTextStripper().apply { sortByPosition = true }
+            // Preserve source stream order for inspected Nuneaton 2026 multi-line
+            // headings. Positional sorting interleaves these column labels.
+            val stripper = PDFTextStripper().apply { sortByPosition = false }
             val extracted = ArrayList<String>(document.numberOfPages)
             var total = 0
             for (page in 1..document.numberOfPages) {
