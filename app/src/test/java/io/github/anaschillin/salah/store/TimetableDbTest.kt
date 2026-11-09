@@ -25,6 +25,13 @@ class TimetableDbTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val databaseName = "salah_offline.db"
 
+    // Android API 28 SQLiteOpenHelper has close(), but is not AutoCloseable
+    // under Robolectric's SDK classloader: Kotlin's .use() casts and crashes.
+    private inline fun <T> withDb(block: (TimetableDb) -> T): T {
+        val db = TimetableDb(context)
+        return try { block(db) } finally { db.close() }
+    }
+
     @Before fun cleanStart() { context.deleteDatabase(databaseName) }
     @After fun cleanFinish() { context.deleteDatabase(databaseName) }
 
@@ -38,10 +45,10 @@ class TimetableDbTest {
             PrayerField.MAGHRIB_JAMAAT to LocalTime.of(16, 27),
         ))), hash, "pdf", "mosque_a_annual_v1")
 
-        TimetableDb(context).use { db ->
+        withDb { db ->
             db.approve(candidate, "Nuneaton Muslim Society", ZoneId.of("Europe/London"))
         }
-        TimetableDb(context).use { reopened ->
+        withDb { reopened ->
             assertEquals("Nuneaton Muslim Society", reopened.mosqueName())
             assertEquals(ZoneId.of("Europe/London"), reopened.mosqueZone())
             val actual = reopened.load()
@@ -57,10 +64,10 @@ class TimetableDbTest {
             listOf(DayRow(LocalDate.of(2026, 11, 8), mapOf(
                 PrayerField.ISHA_BEGIN to LocalTime.of(18, 21),
             ))), "a".repeat(64))
-        TimetableDb(context).use { it.approve(candidate, "My Mosque", ZoneId.of("Europe/London")) }
-        TimetableDb(context).use { assertEquals(candidate.rows, it.load()?.rows) }
-        TimetableDb(context).use { it.erase() }
-        TimetableDb(context).use {
+        withDb { it.approve(candidate, "My Mosque", ZoneId.of("Europe/London")) }
+        withDb { assertEquals(candidate.rows, it.load()?.rows) }
+        withDb { it.erase() }
+        withDb {
             assertNull(it.load())
             assertNull(it.mosqueName())
             assertNull(it.mosqueZone())
