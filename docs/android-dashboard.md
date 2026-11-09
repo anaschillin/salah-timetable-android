@@ -24,3 +24,29 @@ This branch adds an Android-native presentation layer on top of the same locally
 `DashboardLogicTest` covers next/previous boundaries, tab selection, Friday Jumu'ah, absent times, 12/24-hour formatting and intervals. `PublishedPdfLayoutsTest` from the parser branch continues to run. GitHub Actions runs `:app:testDebugUnitTest` and `:app:assembleDebug` and enforces the no-permissions manifest check.
 
 This is a debug test build. Complete real-device visual/responsiveness testing at narrow/wide DP sizes before merging. **This PR is stacked on the PDF adapter PR #1 and must be rebased/retargeted to `main` after #1 is merged.** The source parser is not yet production-qualified; no public release is authorized.
+
+
+## Home Assistant-aligned card placement (0.2.4)
+
+The summary uses **one parent shell** instead of separate oversized cards. The
+responsive policy uses the **measured available dashboard width** (including
+multi-window resizing), not a hard-coded device category:
+
+- **Two panels, >=620dp:** equal-width paired summaries in one card, separated
+  by a thin vertical rule; published times stay with their respective event.
+- **Two panels, narrower:** stacked summaries in the same card with one
+  thin horizontal divider; at >=340dp published Beginning/Jamaat times use a
+  right-hand vertical column to avoid excess card height.
+- **One panel enabled:** it takes the full summary width and receives enlarged
+  event/countdown typography, with the times on the right where space permits.
+- **Compact:** one shared summary card; timetable remains collapsible. No
+  accidental tall empty view is used as a divider.
+- **Neither panel enabled:** summary shell omitted entirely.
+- **Small widths <340dp:** published times stack below countdown to avoid
+  clipping. No fixed-width columns or remote assets.
+
+Android 15+ status bar insets are applied to the content scroll view, avoiding
+the previously clipped mosque name on edge-to-edge devices. All layout and
+time-zone choices remain local and unchanged from previous versions.
+`DashboardLogicTest` covers placement decisions at widths around both
+breakpoints, in all modes and with each card toggle.

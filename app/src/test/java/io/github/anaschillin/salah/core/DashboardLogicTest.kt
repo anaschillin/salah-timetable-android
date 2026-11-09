@@ -166,4 +166,32 @@ class DashboardLogicTest {
                 Instant.parse("2026-11-06T12:00:00Z"), true)?.field)
     }
 
+    @Test fun responsivePlacementMatchesHomeAssistantSummaryPrinciples() {
+        val placement = DashboardLogic::summaryPlacement
+        assertEquals(DashboardLogic.SummaryArrangement.HIDDEN,
+            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.STANDARD, false, false).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.COMPACT,
+            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.COMPACT, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
+            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.STANDARD, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.PAIRED,
+            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.DETAILED, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
+            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.STANDARD, true, false).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
+            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.STANDARD, false, true).arrangement)
+        assertTrue(DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.DETAILED, false, true).timesOnRight)
+        assertFalse(DashboardLogic.summaryPlacement(310, DashboardLogic.Mode.DETAILED, false, true).timesOnRight)
+        assertFalse(DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.DETAILED, true, true).timesOnRight)
+    }
+
+    @Test fun arrangementUsesContentWidthAndNotDeviceClassification() {
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
+            DashboardLogic.summaryPlacement(619, DashboardLogic.Mode.STANDARD, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.PAIRED,
+            DashboardLogic.summaryPlacement(620, DashboardLogic.Mode.STANDARD, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.COMPACT,
+            DashboardLogic.summaryPlacement(800, DashboardLogic.Mode.COMPACT, true, true).arrangement)
+    }
+
 }

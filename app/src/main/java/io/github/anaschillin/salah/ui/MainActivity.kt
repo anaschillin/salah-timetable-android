@@ -5,10 +5,12 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -65,6 +67,16 @@ class MainActivity : Activity() {
         }
         outer.addView(body)
         setContentView(outer)
+        // Android 15+ with targetSdk 35 draws edge-to-edge. Keep the header
+        // below the actual status bar, instead of clipping the mosque name.
+        if (Build.VERSION.SDK_INT >= 35) {
+            outer.setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                view.setPadding(0, bars.top, 0, bars.bottom)
+                insets
+            }
+            outer.requestApplyInsets()
+        }
         showHome()
     }
     override fun onStart() { super.onStart(); handler.post(tick) }
