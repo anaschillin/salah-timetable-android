@@ -124,4 +124,46 @@ class DashboardLogicTest {
         assertNull(DashboardLogic.previousJamaat(table, zone, Instant.parse("2026-11-11T00:00:00Z")))
     }
 
+    @Test fun fridayJumuahIsTheOnlyMiddayJamaatWhenBothColumnsExist() {
+        val friday = DayRow(LocalDate.of(2026, 11, 6), mapOf(
+            PrayerField.DHUHR_BEGIN to LocalTime.of(11, 54),
+            PrayerField.DHUHR_JAMAAT to LocalTime.of(12, 10),
+            PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 35),
+        ))
+        val fridayTable = Timetable(listOf(friday), hash)
+        val before = Instant.parse("2026-11-06T12:00:00Z")
+        assertEquals(PrayerField.JUMUAH_JAMAAT,
+            PrayerEvents.next(fridayTable, zone, before, true)?.field)
+        assertNull(DashboardLogic.previousJamaat(fridayTable, zone,
+            Instant.parse("2026-11-06T12:15:00Z")))
+        assertEquals(PrayerField.JUMUAH_JAMAAT,
+            DashboardLogic.previousJamaat(fridayTable, zone,
+                Instant.parse("2026-11-06T12:35:00Z"))?.event?.field)
+    }
+
+    @Test fun jumuahIsNeverShownAsAWeekdayCongregation() {
+        val mondayRow = DayRow(LocalDate.of(2026, 11, 9), mapOf(
+            PrayerField.DHUHR_BEGIN to LocalTime.of(11, 55),
+            PrayerField.DHUHR_JAMAAT to LocalTime.of(13, 0),
+            PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 35),
+        ))
+        val mondayTable = Timetable(listOf(mondayRow), hash)
+        assertEquals(PrayerField.DHUHR_JAMAAT,
+            PrayerEvents.next(mondayTable, zone,
+                Instant.parse("2026-11-09T12:00:00Z"), true)?.field)
+        assertNull(DashboardLogic.previousJamaat(mondayTable, zone,
+            Instant.parse("2026-11-09T12:40:00Z")))
+    }
+
+    @Test fun fridayDhuhrJamaatRemainsAvailableWhenJumuahIsAbsent() {
+        val friday = DayRow(LocalDate.of(2026, 11, 6), mapOf(
+            PrayerField.DHUHR_BEGIN to LocalTime.of(11, 54),
+            PrayerField.DHUHR_JAMAAT to LocalTime.of(12, 30),
+        ))
+        val fridayTable = Timetable(listOf(friday), hash)
+        assertEquals(PrayerField.DHUHR_JAMAAT,
+            PrayerEvents.next(fridayTable, zone,
+                Instant.parse("2026-11-06T12:00:00Z"), true)?.field)
+    }
+
 }

@@ -93,7 +93,13 @@ object DashboardLogic {
         val event = table.rows.asSequence()
             .filter { it.date == today || it.date == today.minusDays(1) }
             .flatMap { row -> row.times.asSequence()
-                .filter { (field, _) -> field.congregation }
+                .filter { (field, _) ->
+                    field.congregation &&
+                        (field != PrayerField.JUMUAH_JAMAAT || row.date.dayOfWeek.value == 5) &&
+                        (field != PrayerField.DHUHR_JAMAAT ||
+                            row.date.dayOfWeek.value != 5 ||
+                            !row.times.containsKey(PrayerField.JUMUAH_JAMAAT))
+                }
                 .map { (field, at) -> PrayerEvent(field, ZonedDateTime.of(row.date, at, zone)) } }
             .filter { !it.at.toInstant().isAfter(now) }
             .maxByOrNull { it.at.toInstant() }
