@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**0.2.0 dashboard preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
+**0.2.2 dashboard preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
 
 This dashboard branch is stacked on PR #1 for development; it is not yet merged into `main`.
 
@@ -52,3 +52,7 @@ The GitHub Actions workflow publishes `salah-timetable-offline-debug` as a ZIP c
 - Monthly calendar, kiosk mode, vetted local backgrounds and optional mobile widgets after core reliability.
 
 This repository is independent of the [Home Assistant Salah Timetable integration](https://github.com/anaschillin/home-assistant-salah-timetable). Project source is MIT-licensed; third-party PDFBox-Android notices and licences apply.
+
+### Current test priorities
+
+The 0.2.2 Preview includes exact-instant boundary tests (next beginning, previous Jamaat, midnight, clock changes), the on-screen source/version summary and a deterministic SQLite persistence test. [See safe upgrade checklist](docs/install-preview-apk.md). Android CI validates the unchanged preview signing certificate; on-device in-place upgrade is still pending verification.

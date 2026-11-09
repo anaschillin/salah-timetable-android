@@ -37,3 +37,28 @@ the matching original signing key or an export feature already inside it.
 
 Privacy contract is unchanged: no internet, telemetry, broad storage or
 runtime permissions, and app-private storage only.
+
+## 0.2.2 Preview: verify an in-place update without reimporting
+
+**Before installing the updated Preview APK:** Open the existing **Salah Timetable Preview**
+app and note the selected mosque, the date coverage, the daily prayers and the short
+source SHA-256 displayed under **Display options**. Do **not** remove the app or
+select Delete saved timetable.
+
+Download the newer Preview APK from this repo's successful GitHub Actions run.
+Open it normally and choose **Update** when Android offers that action; if Android
+shows a signing conflict or requires removing the old Preview app, cancel and
+report the exact message.
+
+After installation, launch **Salah Timetable Preview** and check:
+
+1. The dashboard opens directly without asking for a PDF again.
+2. The previously approved mosque, 365 dates, source fingerprint and prayer times
+   remain unchanged. Display options should be unchanged as well.
+3. The installed version reads `0.2.2-poc-preview`.
+4. Next Beginning and Previous Jamaat still update at the published boundaries,
+   after midnight, and after resuming the app.
+
+CI checks the signed package ID and certificate again and JVM tests verify
+SQLite close/reopen persistence. **The physical upgrade and app-data retention
+check cannot be claimed complete until a user verifies it on the device.**

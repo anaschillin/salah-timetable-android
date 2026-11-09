@@ -88,4 +88,40 @@ class DashboardLogicTest {
         assertEquals("00:00:00", DashboardLogic.duration(now, now, false))
         assertEquals("—", DashboardLogic.duration(now.plusSeconds(1), now, true))
     }
+
+    @Test fun beginningBoundaryChangesHighlightedPrayerAtExactPublishedInstant() {
+        val before = Instant.parse("2026-11-08T05:16:59Z")
+        val at = before.plusSeconds(1)
+        assertEquals(PrayerField.FAJR_BEGIN, DashboardLogic.nextBeginning(table, zone, before)?.event?.field)
+        assertEquals(PrayerField.DHUHR_BEGIN, DashboardLogic.nextBeginning(table, zone, at)?.event?.field)
+        assertEquals("00:00:01", DashboardLogic.duration(at, before, false))
+        assertEquals("00:00:00", DashboardLogic.duration(at, at, false))
+    }
+
+    @Test fun jamaatBoundaryChangesPreviousAndSurvivesMidnight() {
+        val before = Instant.parse("2026-11-08T06:39:59Z")
+        val at = before.plusSeconds(1)
+        assertNull(DashboardLogic.previousJamaat(table, zone, before))
+        assertEquals(PrayerField.FAJR_JAMAAT,
+            DashboardLogic.previousJamaat(table, zone, at)?.event?.field)
+        assertEquals(PrayerField.ISHA_JAMAAT,
+            DashboardLogic.previousJamaat(table, zone, Instant.parse("2026-11-09T00:00:00Z"))?.event?.field)
+        assertEquals(PrayerField.FAJR_BEGIN,
+            DashboardLogic.nextBeginning(table, zone, Instant.parse("2026-11-09T00:00:00Z"))?.event?.field)
+    }
+
+    @Test fun clockChangesRecomputeLiveEventsRatherThanHoldingOldCountdown() {
+        val later = Instant.parse("2026-11-08T17:00:00Z")
+        val earlier = Instant.parse("2026-11-08T16:20:00Z")
+        assertEquals(PrayerField.ISHA_BEGIN, DashboardLogic.nextBeginning(table, zone, later)?.event?.field)
+        assertEquals(PrayerField.MAGHRIB_BEGIN, DashboardLogic.nextBeginning(table, zone, earlier)?.event?.field)
+        assertEquals(PrayerField.MAGHRIB_JAMAAT, DashboardLogic.previousJamaat(table, zone, later)?.event?.field)
+        assertEquals(PrayerField.DHUHR_JAMAAT, DashboardLogic.previousJamaat(table, zone, earlier)?.event?.field)
+    }
+
+    @Test fun noRolloverPastApprovedCoverage() {
+        assertNull(DashboardLogic.nextBeginning(table, zone, Instant.parse("2026-11-09T20:01:00Z")))
+        assertNull(DashboardLogic.previousJamaat(table, zone, Instant.parse("2026-11-11T00:00:00Z")))
+    }
+
 }
