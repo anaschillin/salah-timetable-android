@@ -49,3 +49,12 @@ dependencies {
     // Test-only JVM Android runtime: validates SQLite reopen/retention without a device.
     testImplementation("org.robolectric:robolectric:4.16.1")
 }
+
+
+// Full test failures in CI, so emulator/Robolectric issues can be diagnosed.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
