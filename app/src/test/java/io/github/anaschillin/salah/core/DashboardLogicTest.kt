@@ -194,4 +194,22 @@ class DashboardLogicTest {
             DashboardLogic.summaryPlacement(800, DashboardLogic.Mode.COMPACT, true, true).arrangement)
     }
 
+    @Test fun sunriseIsPlacedDirectlyBeneathFajrOnlyInDetailedMode() {
+        assertEquals(DashboardLogic.SunrisePosition.FAJR_SUBROW,
+            DashboardLogic.sunrisePosition(DashboardLogic.Mode.DETAILED))
+        assertEquals(DashboardLogic.SunrisePosition.FOOTER,
+            DashboardLogic.sunrisePosition(DashboardLogic.Mode.STANDARD))
+        assertEquals(DashboardLogic.SunrisePosition.FOOTER,
+            DashboardLogic.sunrisePosition(DashboardLogic.Mode.COMPACT))
+        val withSunrise = DayRow(LocalDate.of(2026, 11, 8), mapOf(
+            PrayerField.FAJR_BEGIN to LocalTime.of(5, 17),
+            PrayerField.FAJR_JAMAAT to LocalTime.of(6, 40),
+            PrayerField.SUNRISE to LocalTime.of(7, 15),
+        ))
+        assertEquals("07:15", DashboardLogic.displayTime(withSunrise.times[PrayerField.SUNRISE], true))
+        assertEquals("—", DashboardLogic.displayTime(sunday.times[PrayerField.SUNRISE], true))
+        assertEquals(5, DashboardLogic.lines(withSunrise).size)
+        assertEquals("Fajr", DashboardLogic.lines(withSunrise).first().name)
+    }
+
 }

@@ -41,6 +41,13 @@ object DashboardLogic {
         return SummaryPlacement(SummaryArrangement.STACKED, inlineTimes)
     }
 
+    // Sunrise is contextual to Fajr, not a sixth prayer or a Jamaat time.
+    // Detailed mode gives it a dedicated sub-row directly beneath Fajr.
+    enum class SunrisePosition { FAJR_SUBROW, FOOTER }
+
+    fun sunrisePosition(mode: Mode): SunrisePosition =
+        if (mode == Mode.DETAILED) SunrisePosition.FAJR_SUBROW else SunrisePosition.FOOTER
+
     data class PrayerLine(
         val name: String,
         val beginning: LocalTime?,
