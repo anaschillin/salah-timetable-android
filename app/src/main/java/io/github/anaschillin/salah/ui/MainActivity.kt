@@ -12,7 +12,6 @@ import android.view.WindowInsets
 import android.view.ViewGroup
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -54,8 +53,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        SalahPalette.configureAppearance(this)
         super.onCreate(savedInstanceState)
-        DynamicColors.applyToActivityIfAvailable(this)
         SalahPalette.applySystemBars(this)
         db = TimetableDb(applicationContext)
         try { active = db.load() }
