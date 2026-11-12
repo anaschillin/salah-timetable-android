@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**0.2.9 Material 3 startup fix preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
+**0.2.10 Material 3 Classic visual preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
 
 The original PDF importer and dashboard changes are included in `main`; the Material 3 redesign is developed separately for review.
 
@@ -20,7 +20,7 @@ The original PDF importer and dashboard changes are included in `main`; the Mate
 - Native Android dashboard, Today/Yesterday/Tomorrow tabs, live next beginning and previous Jamaat countdowns.
 - **Second Timetable tab:** full-year scrolling view, calendar date lookup, month jumping and saved 5/10/14/30/60/custom-day windows. Missing source dates are identified, not filled in.
 - Compact/Standard/Detailed display modes, optional independent countdown cards, responsive single/two-card layout, 24h/12h preference, and optional **calculated** Hijri date.
-- Material 3 UI: light/dark colour roles, Android 12+ wallpaper-based dynamic colour, Material buttons, outlined import fields, segmented day selection, updated card shapes and Material dialogs/settings. Display preferences remain private.
+- Material 3 UI retains the original dark emerald look by default (**Classic**), while **Material You** is an optional appearance following the phone's light/dark and Android 12+ wallpaper colours. Material controls, outlined import fields and responsive cards remain. Display preferences stay private.
 - **App updates guide:** installed version and a one-tap link to the signed Preview build list in an external browser; manual system installer, no in-app networking, APK installer permission, credential storage, or automatic updates.
 
 [Dashboard design and behaviour](docs/android-dashboard.md) explains published source distinctions including sunset versus the mosque's `Maghrib (Iftaar)` column, and the scope of the calculated Hijri date.
