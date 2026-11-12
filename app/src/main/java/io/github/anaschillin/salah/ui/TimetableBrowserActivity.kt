@@ -1,6 +1,6 @@
 package io.github.anaschillin.salah.ui
 
-import android.app.Activity
+import androidx.appcompat.app.AppCompatActivity
 import android.app.DatePickerDialog
 import android.content.Context
 import android.graphics.Typeface
@@ -45,7 +45,7 @@ import java.util.Locale
  * Second app tab: virtualised, read-only browser of the approved SQLite source.
  * Works offline and does not open the PDF or load hundreds of Android cards.
  */
-class TimetableBrowserActivity : Activity() {
+class TimetableBrowserActivity : AppCompatActivity() {
     private val backgroundColor by lazy { SalahPalette.background(this) }
     private val panel by lazy { SalahPalette.container(this) }
     private val panelMuted by lazy { SalahPalette.containerHigh(this) }
