@@ -41,7 +41,12 @@ android {
             isDebuggable = false
         }
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // Robolectric must inflate Material theme and view resources to catch
+        // startup regressions that ordinary Kotlin unit tests cannot detect.
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
