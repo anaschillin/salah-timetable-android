@@ -43,6 +43,7 @@ class OfflineDashboard(
     private val zone: ZoneId,
     private val onImport: () -> Unit,
     private val onErase: () -> Unit,
+    private val onBrowse: () -> Unit,
 ) {
     private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val panel = Color.rgb(23, 43, 50)
@@ -185,7 +186,9 @@ class OfflineDashboard(
             prefs.getBoolean(SHOW_PREVIOUS, true))
         lastPlacement = placement
         header(mode)
-        add(root, space(14))
+        add(root, space(12))
+        browserTabs()
+        add(root, space(12))
         dateTabs()
         add(root, space(12))
         dateTitle(date)
@@ -251,6 +254,16 @@ class OfflineDashboard(
         }
         horizontal.addView(tools)
         root.addView(horizontal)
+    }
+
+    /** Main app tabs remain separate from the Yesterday/Today/Tomorrow day switcher. */
+    private fun browserTabs() {
+        val bar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        bar.addView(action("Dashboard", primary = true) { },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(7) })
+        bar.addView(action("Timetable") { onBrowse() },
+            LinearLayout.LayoutParams(0, dp(46), 1f))
+        root.addView(bar)
     }
 
     private fun dateTabs() {

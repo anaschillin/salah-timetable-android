@@ -62,3 +62,35 @@ Standard and Compact modes retain their previous footer display. If a
 published sunrise time is missing, the sub-row displays `—` rather than
 estimating it. This changes presentation only; the underlying PDF parser,
 prayer data and countdown calculations are unchanged.
+
+
+## Full timetable browser and date lookup (0.2.6)
+
+The top-level **Dashboard | Timetable** tabs separate the live summary from
+long-range lookup. The new Timetable screen opens the *already-approved*
+private SQLite rows; it never rereads the PDF or fetches online information.
+
+- **Jump to date:** Android calendar picker, restricted to the approved source
+  coverage, with missing dates shown explicitly.
+- **Jump to month:** jump to any month covered by the imported source.
+- **Display period:** Next 5, 10, 14, 30 or 60 days; a custom 1–366 day
+  period; or **Entire imported timetable**. For day windows, the selected
+  starting date is included. Windows are capped at the final published source
+  date; the next year is never silently predicted.
+- **Entire imported timetable:** show all calendar days between source start
+  and end, grouped by month. The browser uses a native recycled `ListView`
+  so a 365/366-day source does not inflate hundreds of cards at once.
+- **Published columns:** Fajr, Dhuhr/Jumu'ah, Asr, Maghrib and Isha
+  Beginning/Jamaat, with Sunrise and Sehri Ends below Fajr where provided.
+  Missing data stays a dash; unknown dates show an explicit message.
+- **Preferences:** selected period and custom day count are stored in private
+  SharedPreferences; the imported prayer dates stay in the existing database.
+  Erasing the approved timetable also clears browser preferences.
+
+The time format follows the existing Dashboard preference. No new app
+permissions, cloud dependencies, URL importers or external storage APIs.
+`TimetableBrowserLogicTest` verifies inclusive windows, month/year limits,
+365-day viewing, leap days, missing dates and custom-range bounds.
+
+**Device test required:** long-range scrolling, month/date lookup and
+existing Preview APK update preserving saved data before merging.

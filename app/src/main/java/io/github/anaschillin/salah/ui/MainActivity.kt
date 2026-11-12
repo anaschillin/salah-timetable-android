@@ -119,6 +119,7 @@ class MainActivity : Activity() {
             zone = db.mosqueZone() ?: ZoneId.systemDefault(),
             onImport = { choosePdf() },
             onErase = { confirmErase() },
+            onBrowse = { startActivity(Intent(this, TimetableBrowserActivity::class.java)) },
         )
         body.addView(dashboard!!.view())
     }
@@ -132,6 +133,7 @@ class MainActivity : Activity() {
                 try {
                     db.erase()
                     getSharedPreferences(OfflineDashboard.PREFS, MODE_PRIVATE).edit().clear().apply()
+                    getSharedPreferences(TimetableBrowserActivity.PREFS, MODE_PRIVATE).edit().clear().apply()
                     active = null
                     pending = null
                     showHome()
