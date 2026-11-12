@@ -1,6 +1,6 @@
-# Native offline dashboard (0.2.0 preview)
+# Native offline dashboard
 
-This branch adds an Android-native presentation layer on top of the same locally approved PDF source. It is **not** a WebView copy of the Home Assistant card and does not load Home Assistant or web content. Source dates and prayer times always come from the local SQLite `TimetableDb` and its approved `DayRow` entries.
+This app includes an Android-native presentation layer on top of the same locally approved PDF source. It is **not** a WebView copy of the Home Assistant card and does not load Home Assistant or web content. Source dates and prayer times always come from the local SQLite `TimetableDb` and its approved `DayRow` entries.
 
 ## Layout and behaviours
 
@@ -23,7 +23,7 @@ This branch adds an Android-native presentation layer on top of the same locally
 
 `DashboardLogicTest` covers next/previous boundaries, tab selection, Friday Jumu'ah, absent times, 12/24-hour formatting and intervals. `PublishedPdfLayoutsTest` from the parser branch continues to run. GitHub Actions runs `:app:testDebugUnitTest` and `:app:assembleDebug` and enforces the no-permissions manifest check.
 
-This is a debug test build. Complete real-device visual/responsiveness testing at narrow/wide DP sizes before merging. **This PR is stacked on the PDF adapter PR #1 and must be rebased/retargeted to `main` after #1 is merged.** The source parser is not yet production-qualified; no public release is authorized.
+This is a debug test build. Complete real-device visual/responsiveness testing at narrow/wide DP sizes before merging. The source parser is not yet production-qualified; no public release is authorized.
 
 
 ## Home Assistant-aligned card placement (0.2.4)
@@ -94,3 +94,24 @@ permissions, cloud dependencies, URL importers or external storage APIs.
 
 **Device test required:** long-range scrolling, month/date lookup and
 existing Preview APK update preserving saved data before merging.
+
+## Material 3 visual theme (0.2.8 preview)
+
+Both app activities use the Material 3 DayNight theme. Android 12 and newer
+can adapt the primary and surface colours to the device's wallpaper via
+Material dynamic colour; Android 8–11 uses the bundled accessible green
+day/night palette. The same semantic colour roles drive the dashboard,
+timetable browser, cards, text, selected tabs and system bars.
+
+- Material buttons and a segmented Yesterday/Today/Tomorrow control retain
+  their previous actions and tab offsets.
+- Display options use Material radio controls, switches and a Material dialog.
+- PDF review uses outlined Material input fields; the browser keeps its
+  recycled year-long list and existing range/date selectors.
+- No internet permission, WebView, remotely loaded assets or data migration.
+  The existing app ID and pinned Preview signing certificate are unchanged.
+
+The installed Preview is version `0.2.8-poc-preview` (versionCode 12).
+Test light/dark appearance, large fonts, split-screen widths, date browsing,
+PDF review, and an in-place upgrade preserving the SQLite timetable and
+SharedPreferences. Android UI/device verification is still required.
