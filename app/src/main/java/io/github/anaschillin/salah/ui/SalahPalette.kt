@@ -9,6 +9,7 @@ import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
+import io.github.anaschillin.salah.R
 
 /**
  * Material 3 components with two appearances:
