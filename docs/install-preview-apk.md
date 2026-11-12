@@ -62,3 +62,34 @@ After installation, launch **Salah Timetable Preview** and check:
 CI checks the signed package ID and certificate again and JVM tests verify
 SQLite close/reopen persistence. **The physical upgrade and app-data retention
 check cannot be claimed complete until a user verifies it on the device.**
+
+
+## Built-in App Updates guide (Preview 0.2.7)
+
+The Dashboard includes an **App updates • version & downloads** control.
+It shows the currently installed version and version code, explains how
+Android preserves app data across correctly signed upgrades, and opens the
+private GitHub Actions build list in the user's external browser.
+
+This is a **manual update guide, not an automatic update checker**. The
+application itself does **not** contact GitHub, use the network, download
+any APK, request `REQUEST_INSTALL_PACKAGES`, or initiate installation.
+GitHub browser sign-in is required to access artifacts from this private
+repository; workflow artifacts are time-limited ZIP downloads. Users must
+select a successful build for their intended branch, extract the ZIP and
+open the contained APK through Android's usual system installer.
+
+The Preview package ID and signing certificate remain pinned, and each
+new build increments `versionCode`. Install **over** the existing Preview;
+never uninstall it just to test a new build, because the approved private
+SQLite timetable would be erased. A different package ID/certificate cannot
+update an existing installation in place.
+
+A real in-app update service can be planned once there is a stable,
+independently authenticated version manifest and direct APK release asset.
+A native HTTP updater would need the `INTERNET` permission and explicit
+opt-in. Installing packages directly from within the app would require
+additional sensitive installer capabilities, so this debug prototype uses
+the external browser and system installer instead. Production distribution
+must use its own securely managed signing identity; the publicly known
+Preview test signing certificate is not a production trust root.
