@@ -16,7 +16,6 @@ import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.content.res.ColorStateList
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
@@ -96,8 +95,8 @@ class TimetableBrowserActivity : AppCompatActivity() {
         SalahPalette.button(this, value, primary, onClick)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        SalahPalette.configureAppearance(this)
         super.onCreate(savedInstanceState)
-        DynamicColors.applyToActivityIfAvailable(this)
         SalahPalette.applySystemBars(this)
         db = TimetableDb(applicationContext)
         val loaded = try { db.load() } catch (_: Exception) { null }
