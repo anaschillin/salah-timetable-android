@@ -95,13 +95,15 @@ permissions, cloud dependencies, URL importers or external storage APIs.
 **Device test required:** long-range scrolling, month/date lookup and
 existing Preview APK update preserving saved data before merging.
 
-## Material 3 visual theme (0.2.9 preview)
+## Material 3 visual theme (0.2.10 preview)
 
-Both app activities use the Material 3 DayNight theme. Android 12 and newer
-can adapt the primary and surface colours to the device's wallpaper via
-Material dynamic colour; Android 8–11 uses the bundled accessible green
-day/night palette. The same semantic colour roles drive the dashboard,
-timetable browser, cards, text, selected tabs and system bars.
+Both activities use native Material 3 components. The default **Classic dark**
+appearance intentionally restores the previous dashboard palette (deep navy
+background, emerald highlights and subdued prayer panels), regardless of
+system light/dark mode. Display options offers an opt-in **Material You**
+appearance, which follows the device's DayNight theme and adopts wallpaper
+colours where Android supports dynamic colour. Appearance persists in private
+SharedPreferences and applies to both dashboard and timetable browser.
 
 - Material buttons and a segmented Yesterday/Today/Tomorrow control retain
   their previous actions and tab offsets.
@@ -111,7 +113,7 @@ timetable browser, cards, text, selected tabs and system bars.
 - No internet or user-granted permission, WebView, remotely loaded assets or data migration. Material's AndroidX dependency contributes only its package-local signature receiver permission, checked by CI.
   The existing app ID and pinned Preview signing certificate are unchanged.
 
-The installed Preview is version `0.2.9-poc-preview` (versionCode 13).
+The installed Preview is version `0.2.10-poc-preview` (versionCode 14).
 Test light/dark appearance, large fonts, split-screen widths, date browsing,
 PDF review, and an in-place upgrade preserving the SQLite timetable and
 SharedPreferences. Android UI/device verification is still required.
