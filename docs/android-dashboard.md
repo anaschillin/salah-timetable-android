@@ -95,7 +95,7 @@ permissions, cloud dependencies, URL importers or external storage APIs.
 **Device test required:** long-range scrolling, month/date lookup and
 existing Preview APK update preserving saved data before merging.
 
-## Material 3 visual theme (0.2.8 preview)
+## Material 3 visual theme (0.2.9 preview)
 
 Both app activities use the Material 3 DayNight theme. Android 12 and newer
 can adapt the primary and surface colours to the device's wallpaper via
@@ -111,7 +111,7 @@ timetable browser, cards, text, selected tabs and system bars.
 - No internet or user-granted permission, WebView, remotely loaded assets or data migration. Material's AndroidX dependency contributes only its package-local signature receiver permission, checked by CI.
   The existing app ID and pinned Preview signing certificate are unchanged.
 
-The installed Preview is version `0.2.8-poc-preview` (versionCode 12).
+The installed Preview is version `0.2.9-poc-preview` (versionCode 13).
 Test light/dark appearance, large fonts, split-screen widths, date browsing,
 PDF review, and an in-place upgrade preserving the SQLite timetable and
 SharedPreferences. Android UI/device verification is still required.
