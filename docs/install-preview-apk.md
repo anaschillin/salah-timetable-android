@@ -93,3 +93,18 @@ additional sensitive installer capabilities, so this debug prototype uses
 the external browser and system installer instead. Production distribution
 must use its own securely managed signing identity; the publicly known
 Preview test signing certificate is not a production trust root.
+
+## Material 3 Preview 0.2.8 upgrade check
+
+Use the successful `feature/material3-theme` build (versionCode 12) and
+install it **over** an existing Preview. Do not uninstall or clear app data.
+Confirm the approved mosque and source SHA-256 are preserved, and check:
+
+- Light and dark modes, plus Android 12+ wallpaper-based dynamic colour.
+- Yesterday/Today/Tomorrow segmented selection and its live countdown policy.
+- Compact/Standard/Detailed, display toggles and 12/24-hour time format.
+- Timetable browsing, date/month lookup and full-year scrolling.
+- Review/reject a PDF without accidentally replacing the approved source.
+
+Material Components is packaged inside the offline APK. The app still makes
+no network requests and requires no extra runtime permissions.
