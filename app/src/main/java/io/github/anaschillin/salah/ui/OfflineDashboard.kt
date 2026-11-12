@@ -220,6 +220,7 @@ class OfflineDashboard(
         }
         add(root, space(18))
         add(root, action("Import / replace PDF", primary = true, onClick = onImport))
+        add(root, action("App updates  •  version & downloads") { AppUpdates.show(activity) }, 10)
         add(root, action("Delete saved timetable", onClick = onErase), 10)
         add(root, space(18))
         add(root, text("Stored privately on this device • No internet permission", 12f, pale).apply {
