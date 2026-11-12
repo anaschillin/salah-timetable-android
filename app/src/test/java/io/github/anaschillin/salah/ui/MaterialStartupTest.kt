@@ -119,4 +119,33 @@ class MaterialStartupTest {
             controller.pause().stop().destroy()
         }
     }
+
+    @Test
+    @Config(sdk = [35])
+    fun savedTimetableStartsOnModernAndroidWithMaterialTheme() {
+        approvedTimetable()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val root = controller.get().window.decorView
+            assertTrue(containsText(root, "Test Masjid"))
+            assertTrue(containsText(root, "Today"))
+            assertTrue(containsMaterialButton(root))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun modernAndroidEmptyStateStartsMaterialControls() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val root = controller.get().window.decorView
+            assertTrue(containsText(root, "Choose PDF"))
+            assertTrue(containsMaterialButton(root))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
 }
