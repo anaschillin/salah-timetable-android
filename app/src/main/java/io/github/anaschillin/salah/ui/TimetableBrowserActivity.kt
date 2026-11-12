@@ -344,8 +344,7 @@ class TimetableBrowserActivity : AppCompatActivity() {
                 .getBoolean("use_24h", true)
             addPrayerHeader(root)
             DashboardLogic.lines(day.published!!).forEach { prayer ->
-                val title = if (prayer.jamaatLabel == "Jumu'ah") "Dhuhr / Jumu'ah" else prayer.name
-                addPrayerLine(root, title, DashboardLogic.displayTime(prayer.beginning, use24Hour),
+                addPrayerLine(root, prayer.name, DashboardLogic.displayTime(prayer.beginning, use24Hour),
                     DashboardLogic.displayTime(prayer.jamaat, use24Hour), true)
                 if (prayer.name == "Fajr") {
                     val sehri = day.published!!.times[PrayerField.SEHRI_END]
