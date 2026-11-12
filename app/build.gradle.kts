@@ -7,17 +7,35 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "io.github.anaschillin.salah.offline"
+        manifestPlaceholders["appDisplayName"] = "Salah Timetable"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2-poc"
+        versionCode = 7
+        versionName = "0.2.3-poc"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    signingConfigs {
+        // A deliberately non-secret, NON-PRODUCTION key; use only for Preview APKs.
+        // Never use this signing config for an actual release.
+        create("previewDebug") {
+            storeFile = file("signing/preview-debug.jks")
+            storePassword = "salah-preview-only"
+            keyAlias = "salah-preview"
+            keyPassword = "salah-preview-only"
+        }
+    }
     buildTypes {
+        getByName("debug") {
+            // Distinct package ID keeps the previously installed PoC and its data intact.
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            manifestPlaceholders["appDisplayName"] = "Salah Timetable Preview"
+            signingConfig = signingConfigs.getByName("previewDebug")
+        }
         release {
             isMinifyEnabled = false
             isDebuggable = false
@@ -28,4 +46,15 @@ android {
 dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     testImplementation("junit:junit:4.13.2")
+    // Test-only JVM Android runtime: validates SQLite reopen/retention without a device.
+    testImplementation("org.robolectric:robolectric:4.16.1")
+}
+
+
+// Full test failures in CI, so emulator/Robolectric issues can be diagnosed.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }

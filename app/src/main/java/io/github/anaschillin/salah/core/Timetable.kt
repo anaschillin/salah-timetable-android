@@ -59,7 +59,18 @@ object PrayerEvents {
         return timetable.rows.asSequence()
             .filter { !it.date.isBefore(localDate) && !it.date.isAfter(localDate.plusDays(1)) }
             .flatMap { row -> row.times.asSequence()
-                .filter { (field, _) -> field.congregation == jamaat && field != PrayerField.SUNRISE && field != PrayerField.SEHRI_END && field != PrayerField.IFTAR }
+                .filter { (field, _) ->
+                    field.congregation == jamaat &&
+                        field != PrayerField.SUNRISE &&
+                        field != PrayerField.SEHRI_END &&
+                        field != PrayerField.IFTAR &&
+                        // Jumu'ah is a Friday-only congregation; where the source
+                        // provides both midday columns, prefer Jumu'ah on Friday.
+                        (field != PrayerField.JUMUAH_JAMAAT || row.date.dayOfWeek.value == 5) &&
+                        (field != PrayerField.DHUHR_JAMAAT ||
+                            row.date.dayOfWeek.value != 5 ||
+                            !row.times.containsKey(PrayerField.JUMUAH_JAMAAT))
+                }
                 .map { (field, time) -> PrayerEvent(field, ZonedDateTime.of(row.date, time, zone)) } }
             .filter { it.at.toInstant().isAfter(now) }
             .minByOrNull { it.at.toInstant() }
