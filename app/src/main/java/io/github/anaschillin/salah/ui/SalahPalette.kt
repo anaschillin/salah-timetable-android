@@ -4,9 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.os.Build
-import android.view.View
 import com.google.android.material.color.MaterialColors
+import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
 
 /**
@@ -57,25 +56,25 @@ internal object SalahPalette {
             setOnClickListener { onClick() }
         }
 
+    /**
+     * Resolve the decor view first. On Android 15+ PhoneWindow's insets controller
+     * may dereference mDecor while it is still null in Activity.onCreate; asking
+     * window.insetsController before the first setContentView crashes at launch.
+     * WindowCompat also handles status/navigation icon contrast on older APIs.
+     */
     fun applySystemBars(activity: Activity) {
         val bg = background(activity)
-        activity.window.statusBarColor = bg
-        activity.window.navigationBarColor = bg
+        val window = activity.window
+        @Suppress("DEPRECATION")
+        window.statusBarColor = bg
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = bg
+
+        val decor = window.decorView
         val isLight = androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.5
-        if (Build.VERSION.SDK_INT >= 30) {
-            activity.window.insetsController?.let { controller ->
-                val statusFlag = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                val navFlag = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                controller.setSystemBarsAppearance(
-                    if (isLight) statusFlag or navFlag else 0,
-                    statusFlag or navFlag
-                )
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            activity.window.decorView.systemUiVisibility =
-                (if (isLight) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+        WindowCompat.getInsetsController(window, decor).apply {
+            isAppearanceLightStatusBars = isLight
+            isAppearanceLightNavigationBars = isLight
         }
     }
 }
