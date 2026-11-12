@@ -12,6 +12,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -145,6 +146,33 @@ class MaterialStartupTest {
             val root = controller.get().window.decorView
             assertTrue(containsText(root, "Choose PDF"))
             assertTrue(containsMaterialButton(root))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun classicPaletteIsTheDefaultAndMatchesTheOriginalDashboard() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            assertEquals(SalahPalette.CLASSIC, SalahPalette.appearance(activity))
+            assertEquals(android.graphics.Color.rgb(12, 26, 33), SalahPalette.background(activity))
+            assertEquals(android.graphics.Color.rgb(23, 43, 50), SalahPalette.container(activity))
+            assertEquals(android.graphics.Color.rgb(115, 208, 173), SalahPalette.primary(activity))
+            assertTrue(containsText(activity.window.decorView, "Choose PDF"))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun materialYouRemainsAnOptInAppearance() {
+        app.getSharedPreferences(OfflineDashboard.PREFS, 0)
+            .edit().putString(SalahPalette.APPEARANCE_KEY, SalahPalette.SYSTEM).commit()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            assertEquals(SalahPalette.SYSTEM, SalahPalette.appearance(activity))
+            assertTrue(containsMaterialButton(activity.window.decorView))
         } finally {
             controller.pause().stop().destroy()
         }
