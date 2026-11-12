@@ -20,6 +20,8 @@ import android.widget.TextView
 import io.github.anaschillin.salah.core.DashboardLogic
 import io.github.anaschillin.salah.core.DashboardLogic.Highlight
 import io.github.anaschillin.salah.core.DashboardLogic.Mode
+import io.github.anaschillin.salah.core.DashboardLogic.SummaryPlacement
+import io.github.anaschillin.salah.core.DashboardLogic.SummaryArrangement
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
 import java.time.Instant
@@ -56,6 +58,7 @@ class OfflineDashboard(
     // a manual clock change or a resumed activity cannot leave stale highlights.
     private var visibleNext: Highlight? = null
     private var visiblePrevious: Highlight? = null
+    private var lastPlacement: SummaryPlacement? = null
     private val counters = mutableListOf<Triple<TextView, Highlight, Boolean>>()
     private val root = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -69,6 +72,39 @@ class OfflineDashboard(
         private const val SHOW_PREVIOUS = "show_previous_jamaat"
         private const val HIJRI = "show_calculated_hijri"
         private const val USE_24H = "use_24h"
+    }
+
+    init {
+        // React to the measured content width: resizing a split-screen window
+        // should rearrange the summary, without losing the current day tab.
+        root.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val actualWidthDp = ((right - left) / activity.resources.displayMetrics.density).toInt()
+            if (actualWidthDp <= 0) return@addOnLayoutChangeListener
+            val mode = currentMode()
+            val requested = DashboardLogic.summaryPlacement(
+                actualWidthDp, mode, prefs.getBoolean(SHOW_NEXT, true),
+                prefs.getBoolean(SHOW_PREVIOUS, true)
+            )
+            if (lastPlacement != requested) root.post {
+                if (root.isAttachedToWindow &&
+                    lastPlacement != DashboardLogic.summaryPlacement(
+                        measuredWidthDp(), currentMode(),
+                        prefs.getBoolean(SHOW_NEXT, true),
+                        prefs.getBoolean(SHOW_PREVIOUS, true)
+                    )
+                ) draw()
+            }
+        }
+    }
+
+    private fun currentMode(): Mode = runCatching {
+        Mode.valueOf(prefs.getString(MODE, Mode.STANDARD.name) ?: Mode.STANDARD.name)
+    }.getOrDefault(Mode.STANDARD)
+
+    private fun measuredWidthDp(): Int {
+        val width = root.width.takeIf { it > 0 } ?: (
+            activity.resources.displayMetrics.widthPixels - dp(32))
+        return (width / activity.resources.displayMetrics.density).toInt().coerceAtLeast(0)
     }
 
     fun view(): View = root.also { draw() }
@@ -143,19 +179,21 @@ class OfflineDashboard(
         val today = LocalDate.now(zone)
         lastToday = today
         val date = DashboardLogic.selectedDate(today, offset)
-        val mode = runCatching { Mode.valueOf(prefs.getString(MODE, Mode.STANDARD.name) ?: Mode.STANDARD.name) }
-            .getOrDefault(Mode.STANDARD)
-        val wide = activity.resources.configuration.screenWidthDp >= 600
+        val mode = currentMode()
+        val placement = DashboardLogic.summaryPlacement(
+            measuredWidthDp(), mode, prefs.getBoolean(SHOW_NEXT, true),
+            prefs.getBoolean(SHOW_PREVIOUS, true))
+        lastPlacement = placement
         header(mode)
         add(root, space(14))
         dateTabs()
         add(root, space(12))
         dateTitle(date)
-        if (offset == 0) {
-            add(root, space(14))
-            highlights(wide, mode)
+        if (offset == 0 && placement.arrangement != SummaryArrangement.HIDDEN) {
+            add(root, space(12))
+            highlights(placement)
         }
-        add(root, space(18))
+        add(root, space(14))
         val day = DashboardLogic.rowForDate(table, date)
         if (day == null) {
             add(root, card().also {
@@ -170,7 +208,7 @@ class OfflineDashboard(
                 })
             }
             if (mode != Mode.COMPACT || prefs.getBoolean("compact_expanded", false) || offset != 0) {
-                add(root, dailyTimetable(day))
+                add(root, dailyTimetable(day, mode))
             }
             if (mode == Mode.DETAILED) {
                 add(root, space(12))
@@ -253,71 +291,139 @@ class OfflineDashboard(
         background = colorBg(panel, 18f, stroke)
     }
 
-    private fun highlights(wide: Boolean, mode: Mode) {
+    /** One shared summary shell, like Home Assistant's summary-shell. */
+    private fun highlights(placement: SummaryPlacement) {
         val showNext = prefs.getBoolean(SHOW_NEXT, true)
-        val showPrev = prefs.getBoolean(SHOW_PREVIOUS, true)
-        if (!showNext && !showPrev) return
+        val showPrevious = prefs.getBoolean(SHOW_PREVIOUS, true)
+        if (!showNext && !showPrevious) return
         val now = Instant.now()
         val next = if (showNext) DashboardLogic.nextBeginning(table, zone, now) else null
-        val previous = if (showPrev) DashboardLogic.previousJamaat(table, zone, now) else null
+        val previous = if (showPrevious) DashboardLogic.previousJamaat(table, zone, now) else null
         visibleNext = next
         visiblePrevious = previous
-        if (mode == Mode.COMPACT) {
-            val combined = card()
-            if (showNext) combined.addView(highlightContent("NEXT BEGINNING", next, false))
-            if (showNext && showPrev) {
-                add(combined, space(16))
-                // A plain View with WRAP_CONTENT can consume the remaining vertical space
-                // inside a ScrollView on Android; a divider must have a bounded height.
-                combined.addView(View(activity).apply { setBackgroundColor(stroke) },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
-                add(combined, space(16))
+
+        val shell = card(16)
+        val overline = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        overline.addView(section("PRAYER SUMMARY"),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        overline.addView(text(if (showNext && showPrevious) "BEGINNING  +  JAMAAT" else "LIVE", 10f, pale))
+        shell.addView(overline)
+        shell.addView(View(activity).apply { setBackgroundColor(stroke) },
+            fill().apply { topMargin = dp(10); bottomMargin = dp(13); height = dp(1) })
+
+        fun panel(title: String, data: Highlight?, elapsed: Boolean, side: Boolean, large: Boolean = false): View =
+            highlightContent(title, data, elapsed, sideTimes = side, enlarged = large)
+
+        if (placement.arrangement == SummaryArrangement.PAIRED) {
+            val pair = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+            if (showNext) {
+                pair.addView(panel("NEXT BEGINNING", next, false, false),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        rightMargin = dp(12)
+                    })
             }
-            if (showPrev) combined.addView(highlightContent("PREVIOUS JAMAAT", previous, true))
-            root.addView(combined)
-            return
-        }
-        if (!wide || showNext != showPrev) {
-            if (showNext) add(root, highlightCard("NEXT BEGINNING", next, false))
-            if (showPrev) add(root, highlightCard("PREVIOUS JAMAAT", previous, true), if (showNext) 12 else 0)
+            // Give the vertical rule an explicit height (never WRAP_CONTENT):
+            // Android may otherwise stretch an empty View within ScrollView.
+            pair.addView(View(activity).apply { setBackgroundColor(stroke) },
+                LinearLayout.LayoutParams(dp(1), dp(154)))
+            if (showPrevious) {
+                pair.addView(panel("PREVIOUS JAMAAT", previous, true, false),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        leftMargin = dp(12)
+                    })
+            }
+            shell.addView(pair)
+        } else if (placement.arrangement == SummaryArrangement.SINGLE) {
+            shell.addView(panel(
+                if (showNext) "NEXT BEGINNING" else "PREVIOUS JAMAAT",
+                if (showNext) next else previous,
+                !showNext, placement.timesOnRight, true
+            ))
         } else {
-            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(highlightCard("NEXT BEGINNING", next, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            val spacer = View(activity)
-            row.addView(spacer, LinearLayout.LayoutParams(dp(12), dp(1)))
-            row.addView(highlightCard("PREVIOUS JAMAAT", previous, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            root.addView(row)
+            // Compact and phone-width Standard/Detailed share the same compact
+            // stacked panels and horizontal separator, not two oversized cards.
+            if (showNext) shell.addView(panel("NEXT BEGINNING", next, false, placement.timesOnRight))
+            if (showNext && showPrevious) {
+                shell.addView(View(activity).apply { setBackgroundColor(stroke) },
+                    fill().apply { topMargin = dp(14); bottomMargin = dp(14); height = dp(1) })
+            }
+            if (showPrevious) shell.addView(panel("PREVIOUS JAMAAT", previous, true, placement.timesOnRight))
         }
+        root.addView(shell)
     }
 
-    private fun highlightCard(label: String, data: Highlight?, elapsed: Boolean): LinearLayout = card().also {
-        it.minimumHeight = dp(194)
-        it.addView(highlightContent(label, data, elapsed))
-    }
-
-    private fun highlightContent(title: String, data: Highlight?, elapsed: Boolean): View {
-        val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        add(content, section(title))
+    /**
+     * In a roomy panel the two published times occupy an inline-end column.
+     * On a very narrow width they naturally move below the countdown.
+     * We never force a minimum width that could clip the timer on a phone.
+     */
+    private fun highlightContent(
+        title: String,
+        data: Highlight?,
+        elapsed: Boolean,
+        sideTimes: Boolean,
+        enlarged: Boolean,
+    ): View {
+        val wrap = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(if (enlarged) 154 else 132)
+        }
+        val primary = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        add(primary, section(title))
         if (data == null) {
-            add(content, text("No published event available", 16f, pale), 12)
-            return content
+            add(primary, text("No published event available", 15f, pale), 9)
+            wrap.addView(primary, fill())
+            return wrap
         }
-        add(content, text(data.name, 24f, ink, true), 5)
-        val count = text("", 34f, if (elapsed) pale else green, true).apply {
-            letterSpacing = -0.02f
+        add(primary, text(data.name, if (enlarged) 26f else 22f, ink, true), 5)
+        val count = text("", if (enlarged) 36f else 30f, if (elapsed) pale else green, true).apply {
+            letterSpacing = -0.025f
             setTextIsSelectable(false)
+            setSingleLine(false)
         }
-        add(content, count, 1)
+        add(primary, count, 3)
         counters += Triple(count, data, elapsed)
-        val date = data.event.at.toLocalDate()
-        val dateNote = if (date == LocalDate.now(zone)) "Today" else if (date == LocalDate.now(zone).minusDays(1)) "Yesterday" else "Tomorrow"
-        add(content, text("$dateNote • ${if (elapsed) "elapsed" else "remaining"}", 12f, pale), 2)
-        val times = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val use24 = prefs.getBoolean(USE_24H, true)
-        times.addView(timeDetail("Beginning", data.beginning, use24), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        times.addView(timeDetail(if (data.name == "Jumu'ah") "Jumu'ah" else "Jamaat", data.jamaat, use24), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        add(content, times, 13)
-        return content
+        val eventDate = data.event.at.toLocalDate()
+        val localToday = LocalDate.now(zone)
+        val dateNote = when (eventDate) {
+            localToday -> "Today"
+            localToday.minusDays(1) -> "Yesterday"
+            localToday.plusDays(1) -> "Tomorrow"
+            else -> eventDate.toString()
+        }
+        add(primary, text("$dateNote • ${if (elapsed) "elapsed" else "remaining"}", 11f, pale), 3)
+
+        val use24Hour = prefs.getBoolean(USE_24H, true)
+        val jamaatLabel = if (data.name == "Jumu'ah") "Jumu'ah" else "Jamaat"
+        if (sideTimes) {
+            wrap.addView(primary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.45f))
+            val divider = View(activity).apply { setBackgroundColor(stroke) }
+            wrap.addView(divider, LinearLayout.LayoutParams(dp(1), dp(94)).apply {
+                leftMargin = dp(6)
+                rightMargin = dp(12)
+            })
+            val published = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            published.addView(timeDetail("Beginning", data.beginning, use24Hour))
+            published.addView(space(14))
+            published.addView(timeDetail(jamaatLabel, data.jamaat, use24Hour))
+            wrap.addView(published, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        } else {
+            val times = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            times.addView(timeDetail("Beginning", data.beginning, use24Hour),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            times.addView(timeDetail(jamaatLabel, data.jamaat, use24Hour),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            add(primary, times, 12)
+            wrap.addView(primary, fill())
+        }
+        return wrap
     }
 
     private fun timeDetail(label: String, value: LocalTime?, use24Hour: Boolean) = LinearLayout(activity).apply {
@@ -326,7 +432,7 @@ class OfflineDashboard(
         addView(text(DashboardLogic.displayTime(value, use24Hour), 17f, ink, true))
     }
 
-    private fun dailyTimetable(day: io.github.anaschillin.salah.core.DayRow): View {
+    private fun dailyTimetable(day: io.github.anaschillin.salah.core.DayRow, mode: Mode): View {
         val box = card(16)
         add(box, section("DAILY PRAYER TIMES"))
         val columns = LinearLayout(activity).apply {
@@ -349,13 +455,33 @@ class OfflineDashboard(
             row.addView(text(DashboardLogic.displayTime(line.jamaat, use24), 16f, green, true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             box.addView(View(activity).apply { setBackgroundColor(stroke) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
             box.addView(row)
+            if (line.name == "Fajr" &&
+                DashboardLogic.sunrisePosition(mode) == DashboardLogic.SunrisePosition.FAJR_SUBROW) {
+                // Sunrise belongs beneath Fajr, aligned to the published
+                // Beginning column; it has no corresponding Jamaat value.
+                val sunrise = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 0, 0, dp(9))
+                }
+                sunrise.addView(text("↳ Sunrise", 13f, pale),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
+                sunrise.addView(text(DashboardLogic.displayTime(day.times[PrayerField.SUNRISE], use24), 14f, pale).apply {
+                    gravity = Gravity.END
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                sunrise.addView(View(activity),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                box.addView(sunrise)
+            }
             if (line.jamaatLabel == "Jumu'ah") {
                 add(box, text("Friday • the published midday Jamaat column is Jumu'ah", 11f, pale))
             }
         }
-        add(box, space(8))
-        val sunrise = day.times[PrayerField.SUNRISE]
-        add(box, text("Sunrise  ${DashboardLogic.displayTime(sunrise, use24)}", 14f, pale))
+        if (DashboardLogic.sunrisePosition(mode) == DashboardLogic.SunrisePosition.FOOTER) {
+            add(box, space(8))
+            val sunrise = day.times[PrayerField.SUNRISE]
+            add(box, text("Sunrise  ${DashboardLogic.displayTime(sunrise, use24)}", 14f, pale))
+        }
         return box
     }
 

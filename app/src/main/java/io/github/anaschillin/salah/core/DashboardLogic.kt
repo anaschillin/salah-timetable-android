@@ -17,6 +17,37 @@ import java.util.Locale
 object DashboardLogic {
     enum class Mode { COMPACT, STANDARD, DETAILED }
 
+
+    /**
+     * Android equivalent of the HA summary-shell placement policy. The input is
+     * the actual available dashboard width, not a hard-coded phone/tablet type.
+     * This keeps font scaling, split-screen and rotation deterministic.
+     */
+    enum class SummaryArrangement { HIDDEN, COMPACT, STACKED, PAIRED, SINGLE }
+    data class SummaryPlacement(val arrangement: SummaryArrangement, val timesOnRight: Boolean)
+
+    fun summaryPlacement(
+        contentWidthDp: Int,
+        mode: Mode,
+        showNext: Boolean,
+        showPrevious: Boolean,
+    ): SummaryPlacement {
+        val count = listOf(showNext, showPrevious).count { it }
+        if (count == 0) return SummaryPlacement(SummaryArrangement.HIDDEN, false)
+        val inlineTimes = contentWidthDp >= 340
+        if (mode == Mode.COMPACT) return SummaryPlacement(SummaryArrangement.COMPACT, inlineTimes)
+        if (count == 1) return SummaryPlacement(SummaryArrangement.SINGLE, inlineTimes)
+        if (contentWidthDp >= 620) return SummaryPlacement(SummaryArrangement.PAIRED, false)
+        return SummaryPlacement(SummaryArrangement.STACKED, inlineTimes)
+    }
+
+    // Sunrise is contextual to Fajr, not a sixth prayer or a Jamaat time.
+    // Detailed mode gives it a dedicated sub-row directly beneath Fajr.
+    enum class SunrisePosition { FAJR_SUBROW, FOOTER }
+
+    fun sunrisePosition(mode: Mode): SunrisePosition =
+        if (mode == Mode.DETAILED) SunrisePosition.FAJR_SUBROW else SunrisePosition.FOOTER
+
     data class PrayerLine(
         val name: String,
         val beginning: LocalTime?,

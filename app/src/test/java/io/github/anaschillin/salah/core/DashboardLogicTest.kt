@@ -166,4 +166,50 @@ class DashboardLogicTest {
                 Instant.parse("2026-11-06T12:00:00Z"), true)?.field)
     }
 
+    @Test fun responsivePlacementMatchesHomeAssistantSummaryPrinciples() {
+        val placement = DashboardLogic::summaryPlacement
+        assertEquals(DashboardLogic.SummaryArrangement.HIDDEN,
+            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.STANDARD, false, false).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.COMPACT,
+            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.COMPACT, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
+            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.STANDARD, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.PAIRED,
+            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.DETAILED, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
+            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.STANDARD, true, false).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
+            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.STANDARD, false, true).arrangement)
+        assertTrue(DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.DETAILED, false, true).timesOnRight)
+        assertFalse(DashboardLogic.summaryPlacement(310, DashboardLogic.Mode.DETAILED, false, true).timesOnRight)
+        assertFalse(DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.DETAILED, true, true).timesOnRight)
+    }
+
+    @Test fun arrangementUsesContentWidthAndNotDeviceClassification() {
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
+            DashboardLogic.summaryPlacement(619, DashboardLogic.Mode.STANDARD, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.PAIRED,
+            DashboardLogic.summaryPlacement(620, DashboardLogic.Mode.STANDARD, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.COMPACT,
+            DashboardLogic.summaryPlacement(800, DashboardLogic.Mode.COMPACT, true, true).arrangement)
+    }
+
+    @Test fun sunriseIsPlacedDirectlyBeneathFajrOnlyInDetailedMode() {
+        assertEquals(DashboardLogic.SunrisePosition.FAJR_SUBROW,
+            DashboardLogic.sunrisePosition(DashboardLogic.Mode.DETAILED))
+        assertEquals(DashboardLogic.SunrisePosition.FOOTER,
+            DashboardLogic.sunrisePosition(DashboardLogic.Mode.STANDARD))
+        assertEquals(DashboardLogic.SunrisePosition.FOOTER,
+            DashboardLogic.sunrisePosition(DashboardLogic.Mode.COMPACT))
+        val withSunrise = DayRow(LocalDate.of(2026, 11, 8), mapOf(
+            PrayerField.FAJR_BEGIN to LocalTime.of(5, 17),
+            PrayerField.FAJR_JAMAAT to LocalTime.of(6, 40),
+            PrayerField.SUNRISE to LocalTime.of(7, 15),
+        ))
+        assertEquals("07:15", DashboardLogic.displayTime(withSunrise.times[PrayerField.SUNRISE], true))
+        assertEquals("—", DashboardLogic.displayTime(sunday.times[PrayerField.SUNRISE], true))
+        assertEquals(5, DashboardLogic.lines(withSunrise).size)
+        assertEquals("Fajr", DashboardLogic.lines(withSunrise).first().name)
+    }
+
 }

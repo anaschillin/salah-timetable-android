@@ -6,7 +6,7 @@ This branch adds an Android-native presentation layer on top of the same locally
 
 - **Standard (default):** mosque heading, on-device clock, Yesterday/Today/Tomorrow tabs, live next beginning and previous Jamaat panels, and a five-prayer Begin/Jamaat timetable. Panels are stacked on phone-width screens and share a row on widths >=600dp.
 - **Compact:** one combined Next/Previous summary card; today's timetable is collapsible. Yesterday and Tomorrow always show the daily timetable if source data exists.
-- **Detailed:** Standard plus Sehri, PDF layout/source fingerprint, timezone, and provenance details. Sunrise is shown separately from the five prayers.
+- **Detailed:** Standard plus Sehri, PDF layout/source fingerprint, timezone, and provenance details. **Sunrise is shown in a muted sub-row directly below Fajr**, aligned with the Beginning column, rather than as a footer or extra prayer. No Jamaat is shown for Sunrise.
 - **Display options:** Compact/Standard/Detailed, independent Next/Previous toggles, a calculated Hijri-date toggle, and 24-hour/12-hour time format. Stored only in private SharedPreferences. If one live panel is hidden, the other fills the available width rather than leaving a blank column.
 - **Day tabs:** when viewing Yesterday or Tomorrow, hide the live hero cards; show that day's *published* values. The selected tab never changes the live countdown inputs.
 - **Missing data:** show an em dash for an absent published time, or an explicit error when a date is absent. Never guess or derive Salah/Jamaat times.
@@ -14,7 +14,7 @@ This branch adds an Android-native presentation layer on top of the same locally
 
 ## Important provenance choices
 
-- **Jumu'ah:** on Fridays, the publication's combined Dhuhr/Jumu'ah column appears under Jumu'ah, not as an additional Dhuhr Jamaat. Sunrise is shown as a contextual event, not a congregational prayer.
+- **Jumu'ah:** on Fridays, the publication's combined Dhuhr/Jumu'ah column appears under Jumu'ah, not as an additional Dhuhr Jamaat. Sunrise is a contextual event beneath Fajr in Detailed mode, never a congregational prayer. Standard and Compact retain their existing sunrise footer.
 - **Iftar:** in the currently inspected Nuneaton calendar, `Maghrib (Iftaar)` labels a published Jamaat column that can differ from sunset/Maghrib beginning (for example, 8 Nov 2026, 16:27 versus 16:24). The dashboard therefore does **not** display the existing core `IFTAR` field as if it were sunset. It displays Maghrib beginning and Maghrib Jamaat as separate values; the detailed mode explains the source wording. Correcting the internal Iftar alias is a separate source-adapter task.
 - **Hijri date:** the optional date shown in this preview comes from Android/JDK's calculated Hijrah calendar, **not** from the printed Hijri column on the PDF and not from a local moonsighting authority. It is clearly marked calculated.
 - **No background images** in this first dashboard increment, so no third-party image downloads or embedded external assets are needed. Backgrounds, monthly calendar, kiosk mode, full review and multiple mosques are separate milestones.
@@ -24,3 +24,41 @@ This branch adds an Android-native presentation layer on top of the same locally
 `DashboardLogicTest` covers next/previous boundaries, tab selection, Friday Jumu'ah, absent times, 12/24-hour formatting and intervals. `PublishedPdfLayoutsTest` from the parser branch continues to run. GitHub Actions runs `:app:testDebugUnitTest` and `:app:assembleDebug` and enforces the no-permissions manifest check.
 
 This is a debug test build. Complete real-device visual/responsiveness testing at narrow/wide DP sizes before merging. **This PR is stacked on the PDF adapter PR #1 and must be rebased/retargeted to `main` after #1 is merged.** The source parser is not yet production-qualified; no public release is authorized.
+
+
+## Home Assistant-aligned card placement (0.2.4)
+
+The summary uses **one parent shell** instead of separate oversized cards. The
+responsive policy uses the **measured available dashboard width** (including
+multi-window resizing), not a hard-coded device category:
+
+- **Two panels, >=620dp:** equal-width paired summaries in one card, separated
+  by a thin vertical rule; published times stay with their respective event.
+- **Two panels, narrower:** stacked summaries in the same card with one
+  thin horizontal divider; at >=340dp published Beginning/Jamaat times use a
+  right-hand vertical column to avoid excess card height.
+- **One panel enabled:** it takes the full summary width and receives enlarged
+  event/countdown typography, with the times on the right where space permits.
+- **Compact:** one shared summary card; timetable remains collapsible. No
+  accidental tall empty view is used as a divider.
+- **Neither panel enabled:** summary shell omitted entirely.
+- **Small widths <340dp:** published times stack below countdown to avoid
+  clipping. No fixed-width columns or remote assets.
+
+Android 15+ status bar insets are applied to the content scroll view, avoiding
+the previously clipped mosque name on edge-to-edge devices. All layout and
+time-zone choices remain local and unchanged from previous versions.
+`DashboardLogicTest` covers placement decisions at widths around both
+breakpoints, in all modes and with each card toggle.
+
+
+## Detailed-mode Fajr sunrise placement (0.2.5)
+
+The published sunrise value is displayed on its own subdued line directly
+beneath the Fajr times, before the Dhuhr separator. It aligns with the
+Beginning-time column and has no Jamaat cell. The old standalone Sunrise
+footer is suppressed **only in Detailed mode** to prevent duplication; the
+Standard and Compact modes retain their previous footer display. If a
+published sunrise time is missing, the sub-row displays `—` rather than
+estimating it. This changes presentation only; the underlying PDF parser,
+prayer data and countdown calculations are unchanged.
