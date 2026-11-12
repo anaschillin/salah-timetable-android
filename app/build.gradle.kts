@@ -10,8 +10,8 @@ android {
         manifestPlaceholders["appDisplayName"] = "Salah Timetable"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.2.7-poc"
+        versionCode = 12
+        versionName = "0.2.8-poc"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -45,6 +45,7 @@ android {
 }
 dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("com.google.android.material:material:1.14.0")
     testImplementation("junit:junit:4.13.2")
     // Test-only JVM Android runtime: validates SQLite reopen/retention without a device.
     testImplementation("org.robolectric:robolectric:4.16.1")
