@@ -1,6 +1,6 @@
 package io.github.anaschillin.salah.ui
 
-import android.app.Activity
+import androidx.appcompat.app.AppCompatActivity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -33,7 +33,7 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 
 /** Deliberately dependency-light native prototype: no runtime permissions required. */
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity() {
     private val backgroundColor by lazy { SalahPalette.background(this) }
     private val foregroundColor by lazy { SalahPalette.onSurface(this) }
     private val accent by lazy { SalahPalette.primary(this) }
