@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -15,7 +14,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
@@ -181,7 +179,6 @@ class TimetableBrowserActivity : Activity() {
             LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT))
         val picker = Spinner(this).apply {
             background = fill(panel, 12, true)
-            backgroundTintList = ColorStateList.valueOf(green)
         }
         val options = Range.entries.map { it.title }
         val spinnerAdapter = object : ArrayAdapter<String>(

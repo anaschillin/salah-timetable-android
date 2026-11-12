@@ -18,6 +18,7 @@ This dashboard branch is stacked on PR #1 for development; it is not yet merged 
 - Explicit approval before saving; missing prayers and days remain missing, not calculated.
 - Transactional local SQLite storage, mosque name/timezone, source SHA-256, replacement and deletion.
 - Native Android dashboard, Today/Yesterday/Tomorrow tabs, live next beginning and previous Jamaat countdowns.
+- **Second Timetable tab:** full-year scrolling view, calendar date lookup, month jumping and saved 5/10/14/30/60/custom-day windows. Missing source dates are identified, not filled in.
 - Compact/Standard/Detailed display modes, optional independent countdown cards, responsive single/two-card layout, 24h/12h preference, and optional **calculated** Hijri date.
 - Display preferences are private and require no runtime permission.
 
