@@ -108,7 +108,9 @@ class MaterialStartupTest {
         }
     }
 
-    @Test fun savedTimetableLaunchesMaterialBrowser() {
+    @Test
+    @Config(sdk = [35])
+    fun savedTimetableLaunchesMaterialBrowser() {
         approvedTimetable()
         val controller = Robolectric.buildActivity(TimetableBrowserActivity::class.java).setup()
         try {
