@@ -27,7 +27,7 @@ The original PDF importer and dashboard changes are included in `main`; the Mate
 
 ## Privacy and security contract
 
-1. The app's manifest requests **no permissions**, including `INTERNET`, storage, location, camera, microphone or notifications.
+1. The app's own manifest requests **no permissions**, including `INTERNET`, storage, location, camera, microphone or notifications. AndroidX/Material merges one package-private, signature-only `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` for internal receivers; it grants no internet or user/device capability. CI strictly permits only this known internal entry.
 2. Only the PDF explicitly selected through Android's system picker is opened. Choosing a locally stored file avoids the system picker handing back a cloud-backed document.
 3. PDF bytes are processed in memory and not retained by the app. Approved rows, mosque information and the source fingerprint are saved in app-private SQLite. Display preferences stay in app-private SharedPreferences.
 4. The packaged Material Components UI library uses no network at runtime. No remote backgrounds, downloaded UI assets, ads, telemetry, cloud backup or auto-updates are used. Automatic backup and device extraction are disabled/excluded where supported by Android.
