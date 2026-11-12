@@ -9,6 +9,7 @@ on:
       - .github/workflows/one-time-merged-feature-cleanup.yml
 permissions:
   contents: write
+  pull-requests: read
 jobs:
   delete-fully-merged-refs:
     if: github.repository == 'anaschillin/salah-timetable-android'
