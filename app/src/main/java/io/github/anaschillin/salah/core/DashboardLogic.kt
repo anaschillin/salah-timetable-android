@@ -75,7 +75,7 @@ object DashboardLogic {
         val friday = day.date.dayOfWeek.value == 5
         return listOf(
             PrayerLine("Fajr", t[PrayerField.FAJR_BEGIN], t[PrayerField.FAJR_JAMAAT]),
-            PrayerLine("Dhuhr", t[PrayerField.DHUHR_BEGIN],
+            PrayerLine(if (friday) "Jumu\'ah" else "Dhuhr", t[PrayerField.DHUHR_BEGIN],
                 t[if (friday) PrayerField.JUMUAH_JAMAAT else PrayerField.DHUHR_JAMAAT],
                 if (friday) "Jumu'ah" else "Jamaat"),
             PrayerLine("Asr", t[PrayerField.ASR_BEGIN], t[PrayerField.ASR_JAMAAT]),
@@ -102,9 +102,11 @@ object DashboardLogic {
             PrayerField.JUMUAH_JAMAAT
         } else pair?.second
         val jamaat = jamaatField?.let { source?.times?.get(it) }
+        val friday = event.at.dayOfWeek.value == 5
         val name = when (event.field) {
             PrayerField.FAJR_BEGIN, PrayerField.FAJR_JAMAAT -> "Fajr"
-            PrayerField.DHUHR_BEGIN, PrayerField.DHUHR_JAMAAT -> "Dhuhr"
+            PrayerField.DHUHR_BEGIN, PrayerField.DHUHR_JAMAAT ->
+                if (friday) "Jumu\'ah" else "Dhuhr"
             PrayerField.JUMUAH_JAMAAT -> "Jumu'ah"
             PrayerField.ASR_BEGIN, PrayerField.ASR_JAMAAT -> "Asr"
             PrayerField.MAGHRIB_BEGIN, PrayerField.MAGHRIB_JAMAAT -> "Maghrib"
