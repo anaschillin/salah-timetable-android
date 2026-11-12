@@ -31,7 +31,7 @@ internal object SalahPalette {
     fun muted(context: Context) =
         role(context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.DKGRAY)
     fun primary(context: Context) =
-        role(context, com.google.android.material.R.attr.colorPrimary, Color.rgb(22, 107, 85))
+        role(context, androidx.appcompat.R.attr.colorPrimary, Color.rgb(22, 107, 85))
     fun onPrimary(context: Context) =
         role(context, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
     fun outline(context: Context) =
