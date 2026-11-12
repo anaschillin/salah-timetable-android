@@ -1,12 +1,9 @@
 package io.github.anaschillin.salah.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -18,6 +15,11 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.content.res.ColorStateList
+import com.google.android.material.color.DynamicColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.shape.MaterialShapeDrawable
+import com.google.android.material.shape.ShapeAppearanceModel
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -44,13 +46,13 @@ import java.util.Locale
  * Works offline and does not open the PDF or load hundreds of Android cards.
  */
 class TimetableBrowserActivity : Activity() {
-    private val backgroundColor = Color.rgb(12, 26, 33)
-    private val panel = Color.rgb(23, 43, 50)
-    private val panelMuted = Color.rgb(30, 53, 60)
-    private val ink = Color.rgb(236, 246, 241)
-    private val pale = Color.rgb(169, 193, 187)
-    private val green = Color.rgb(115, 208, 173)
-    private val stroke = Color.rgb(58, 91, 93)
+    private val backgroundColor by lazy { SalahPalette.background(this) }
+    private val panel by lazy { SalahPalette.container(this) }
+    private val panelMuted by lazy { SalahPalette.containerHigh(this) }
+    private val ink by lazy { SalahPalette.onSurface(this) }
+    private val pale by lazy { SalahPalette.muted(this) }
+    private val green by lazy { SalahPalette.primary(this) }
+    private val stroke by lazy { SalahPalette.outline(this) }
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private lateinit var db: TimetableDb
     private lateinit var table: Timetable
@@ -74,10 +76,11 @@ class TimetableBrowserActivity : Activity() {
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
     private fun fill(color: Int, radius: Int = 14, border: Boolean = false) =
-        GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radius).toFloat()
-            if (border) setStroke(dp(1), stroke)
+        MaterialShapeDrawable(
+            ShapeAppearanceModel.builder().setAllCornerSizes(dp(radius).toFloat()).build()
+        ).apply {
+            fillColor = ColorStateList.valueOf(color)
+            if (border) setStroke(dp(1).toFloat(), ColorStateList.valueOf(stroke))
         }
 
     private fun label(value: String, size: Float = 14f, color: Int = ink, bold: Boolean = false) =
@@ -90,20 +93,12 @@ class TimetableBrowserActivity : Activity() {
         }
 
     private fun button(value: String, primary: Boolean = false, onClick: () -> Unit) =
-        Button(this).apply {
-            text = value
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(if (primary) backgroundColor else ink)
-            background = fill(if (primary) green else panelMuted, 12, !primary)
-            minHeight = dp(46)
-            setOnClickListener { onClick() }
-        }
+        SalahPalette.button(this, value, primary, onClick)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = backgroundColor
-        window.navigationBarColor = backgroundColor
+        DynamicColors.applyToActivityIfAvailable(this)
+        SalahPalette.applySystemBars(this)
         db = TimetableDb(applicationContext)
         val loaded = try { db.load() } catch (_: Exception) { null }
         if (loaded == null) {
@@ -250,7 +245,7 @@ class TimetableBrowserActivity : Activity() {
             setSelectAllOnFocus(true)
             setTextColor(ink)
         }
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("How many days?")
             .setMessage("Choose 1 to 366 calendar days, starting on the selected date.")
             .setView(entry)
@@ -290,7 +285,7 @@ class TimetableBrowserActivity : Activity() {
         val names = months.map {
             it.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK))
         }.toTypedArray()
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("Jump to month")
             .setItems(names) { _, which ->
                 selectedDate = TimetableBrowserLogic.clampDate(months[which].atDay(1), table)
