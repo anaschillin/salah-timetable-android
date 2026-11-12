@@ -94,9 +94,9 @@ the external browser and system installer instead. Production distribution
 must use its own securely managed signing identity; the publicly known
 Preview test signing certificate is not a production trust root.
 
-## Material 3 Preview 0.2.10 classic appearance upgrade check
+## Material 3 Preview 0.2.11 Friday labels upgrade check
 
-Use the successful `feature/material3-theme` build (versionCode 14) and
+Use the successful `feature/material3-theme` build (versionCode 15) and
 install it **over** an existing Preview. Do not uninstall or clear app data.
 Confirm the approved mosque and source SHA-256 are preserved, and check:
 
