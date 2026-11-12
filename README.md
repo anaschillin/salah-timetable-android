@@ -6,9 +6,9 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**0.2.2 dashboard preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
+**0.2.8 Material 3 preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
 
-This dashboard branch is stacked on PR #1 for development; it is not yet merged into `main`.
+The original PDF importer and dashboard changes are included in `main`; the Material 3 redesign is developed separately for review.
 
 ## What works in the preview
 
@@ -20,7 +20,7 @@ This dashboard branch is stacked on PR #1 for development; it is not yet merged 
 - Native Android dashboard, Today/Yesterday/Tomorrow tabs, live next beginning and previous Jamaat countdowns.
 - **Second Timetable tab:** full-year scrolling view, calendar date lookup, month jumping and saved 5/10/14/30/60/custom-day windows. Missing source dates are identified, not filled in.
 - Compact/Standard/Detailed display modes, optional independent countdown cards, responsive single/two-card layout, 24h/12h preference, and optional **calculated** Hijri date.
-- Display preferences are private and require no runtime permission.
+- Material 3 UI: light/dark colour roles, Android 12+ wallpaper-based dynamic colour, Material buttons, outlined import fields, segmented day selection, updated card shapes and Material dialogs/settings. Display preferences remain private.
 - **App updates guide:** installed version and a one-tap link to the signed Preview build list in an external browser; manual system installer, no in-app networking, APK installer permission, credential storage, or automatic updates.
 
 [Dashboard design and behaviour](docs/android-dashboard.md) explains published source distinctions including sunset versus the mosque's `Maghrib (Iftaar)` column, and the scope of the calculated Hijri date.
@@ -30,7 +30,7 @@ This dashboard branch is stacked on PR #1 for development; it is not yet merged 
 1. The app's manifest requests **no permissions**, including `INTERNET`, storage, location, camera, microphone or notifications.
 2. Only the PDF explicitly selected through Android's system picker is opened. Choosing a locally stored file avoids the system picker handing back a cloud-backed document.
 3. PDF bytes are processed in memory and not retained by the app. Approved rows, mosque information and the source fingerprint are saved in app-private SQLite. Display preferences stay in app-private SharedPreferences.
-4. No external UI libraries, remote backgrounds, external URLs, ads, telemetry, cloud backup or auto-updates are used. Automatic backup and device extraction are disabled/excluded where supported by Android.
+4. The packaged Material Components UI library uses no network at runtime. No remote backgrounds, downloaded UI assets, ads, telemetry, cloud backup or auto-updates are used. Automatic backup and device extraction are disabled/excluded where supported by Android.
 5. Unsupported, ambiguous or scanned PDFs fail closed; a failed import does not overwrite existing approved rows.
 6. **Security release gate:** PDFBox-Android 2.0.27.0 is derived from an older PDFBox, and processing hostile PDFs has not been sandboxed or time-limited. Memory/output limits alone are not sufficient. Review PDF parser CVEs, resource exhaustion handling and supply chain before any distribution.
 7. Removing app-private data via the app does not guarantee sanitisation of physical flash blocks. The original selected PDF remains in its own folder.
@@ -44,7 +44,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 python3 scripts/verify_privacy.py
 ```
 
-The GitHub Actions workflow publishes `salah-timetable-offline-debug` as a ZIP containing `app-debug.apk` after tests, build and privacy checks pass. It is a debug APK, not a signed production release. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
+The GitHub Actions workflow publishes `salah-timetable-preview-apk` as a ZIP containing `salah-timetable-android-preview.apk` after tests, build and privacy checks pass. It uses the pinned, public test-only Preview signing key, not a production signing identity. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
 
 ## Next milestones
 
@@ -57,4 +57,4 @@ This repository is independent of the [Home Assistant Salah Timetable integratio
 
 ### Current test priorities
 
-The 0.2.2 Preview includes exact-instant boundary tests (next beginning, previous Jamaat, midnight, clock changes), the on-screen source/version summary and a deterministic SQLite persistence test. [See safe upgrade checklist](docs/install-preview-apk.md). Android CI validates the unchanged preview signing certificate; on-device in-place upgrade is still pending verification.
+The Preview includes exact-instant boundary tests (next beginning, previous Jamaat, midnight, clock changes), the on-screen source/version summary and a deterministic SQLite persistence test. [See safe upgrade checklist](docs/install-preview-apk.md). Android CI validates the unchanged preview signing certificate. Verify the Material 3 light/dark appearance, dynamic colour, date tabs, settings and preserved app data on a device before merging.
