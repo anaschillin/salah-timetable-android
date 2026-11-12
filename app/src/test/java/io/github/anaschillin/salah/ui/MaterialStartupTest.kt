@@ -1,0 +1,122 @@
+package io.github.anaschillin.salah.ui
+
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import com.google.android.material.button.MaterialButton
+import io.github.anaschillin.salah.core.DayRow
+import io.github.anaschillin.salah.core.PrayerField
+import io.github.anaschillin.salah.core.Timetable
+import io.github.anaschillin.salah.store.TimetableDb
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Tests real Android Activity startup and Material view inflation, not only
+ * business logic. Covers both the first-run and approved-timetable paths.
+ * Never needs network access or a real timetable PDF.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class MaterialStartupTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+
+    @Before fun reset() {
+        app.deleteDatabase("salah_offline.db")
+        app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().clear().commit()
+        app.getSharedPreferences(TimetableBrowserActivity.PREFS, 0).edit().clear().commit()
+    }
+
+    @After fun clean() {
+        app.deleteDatabase("salah_offline.db")
+    }
+
+    private fun approvedTimetable() {
+        val today = LocalDate.now(ZoneId.of("Europe/London"))
+        val timetable = Timetable(
+            listOf(
+                DayRow(today, mapOf(
+                    PrayerField.FAJR_BEGIN to LocalTime.of(5, 30),
+                    PrayerField.FAJR_JAMAAT to LocalTime.of(6, 15),
+                    PrayerField.MAGHRIB_BEGIN to LocalTime.of(17, 20),
+                    PrayerField.MAGHRIB_JAMAAT to LocalTime.of(17, 25)
+                )),
+                DayRow(today.plusDays(1), mapOf(
+                    PrayerField.FAJR_BEGIN to LocalTime.of(5, 31),
+                    PrayerField.FAJR_JAMAAT to LocalTime.of(6, 15)
+                ))
+            ),
+            "a".repeat(64)
+        )
+        val db = TimetableDb(app)
+        try { db.approve(timetable, "Test Masjid", ZoneId.of("Europe/London")) }
+        finally { db.close() }
+    }
+
+    private fun containsText(root: View, value: String): Boolean {
+        if (root is TextView && root.text?.toString()?.contains(value) == true) return true
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                if (containsText(root.getChildAt(index), value)) return true
+            }
+        }
+        return false
+    }
+
+    private fun containsMaterialButton(root: View): Boolean {
+        if (root is MaterialButton) return true
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                if (containsMaterialButton(root.getChildAt(index))) return true
+            }
+        }
+        return false
+    }
+
+    @Test fun firstRunCreatesTheMaterialPdfPickerButton() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val root = controller.get().window.decorView
+            assertTrue(containsText(root, "Choose PDF"))
+            assertTrue(containsMaterialButton(root))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun savedTimetableLaunchesDashboardWithMaterialDateTabs() {
+        approvedTimetable()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val root = controller.get().window.decorView
+            assertTrue(containsText(root, "Test Masjid"))
+            assertTrue(containsText(root, "Yesterday"))
+            assertTrue(containsText(root, "Tomorrow"))
+            assertTrue(containsMaterialButton(root))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun savedTimetableLaunchesMaterialBrowser() {
+        approvedTimetable()
+        val controller = Robolectric.buildActivity(TimetableBrowserActivity::class.java).setup()
+        try {
+            val root = controller.get().window.decorView
+            assertTrue(containsText(root, "PUBLISHED TIMETABLE"))
+            assertTrue(containsMaterialButton(root))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+}
