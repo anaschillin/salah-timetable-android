@@ -13,4 +13,25 @@
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+
+    <!-- Deliberately always dark: preserve the trusted original emerald dashboard. -->
+    <style name="Theme.SalahTimetable.Classic" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#73D0AD</item>
+        <item name="colorOnPrimary">#081C1B</item>
+        <item name="colorPrimaryContainer">#1E353C</item>
+        <item name="colorOnPrimaryContainer">#EBF5F1</item>
+        <item name="colorSecondary">#73D0AD</item>
+        <item name="colorOnSecondary">#081C1B</item>
+        <item name="colorSurface">#172B32</item>
+        <item name="colorSurfaceVariant">#172B32</item>
+        <item name="colorOnSurface">#ECF6F1</item>
+        <item name="colorOnSurfaceVariant">#A9C1BB</item>
+        <item name="colorOutline">#3A5B5D</item>
+        <item name="android:colorBackground">#0C1A21</item>
+        <item name="android:statusBarColor">#0C1A21</item>
+        <item name="android:navigationBarColor">#0C1A21</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
 </resources>
