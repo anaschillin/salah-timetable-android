@@ -9,7 +9,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.radiobutton.MaterialRadioButton
@@ -255,30 +254,37 @@ class OfflineDashboard(
         root.addView(bar)
     }
 
+    /** Keep the original soft segmented day selector, backed by Material buttons. */
     private fun dateTabs() {
-        val bar = MaterialButtonToggleGroup(activity).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
+        val bar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = MaterialShapeDrawable(
+                ShapeAppearanceModel.builder().setAllCornerSizes(dp(14).toFloat()).build()
+            ).apply {
+                fillColor = ColorStateList.valueOf(panel)
+                setStroke(dp(1).toFloat(), ColorStateList.valueOf(stroke))
+            }
         }
         listOf(-1 to "Yesterday", 0 to "Today", 1 to "Tomorrow").forEach { (choice, label) ->
             val chosen = choice == offset
             val tab = MaterialButton(activity).apply {
-                id = View.generateViewId()
                 text = label
                 isAllCaps = false
-                textSize = 13f
-                isCheckable = true
-                isChecked = chosen
-                minHeight = dp(48)
-                setTextColor(if (chosen) onGreen else ink)
-                backgroundTintList = ColorStateList.valueOf(if (chosen) green else panelMuted)
-                strokeColor = ColorStateList.valueOf(stroke)
-                strokeWidth = dp(1)
+                textSize = 14f
+                cornerRadius = dp(11)
+                minHeight = dp(45)
+                insetTop = 0
+                insetBottom = 0
+                elevation = 0f
+                setTextColor(if (chosen) onGreen else pale)
+                backgroundTintList = ColorStateList.valueOf(if (chosen) green else panel)
+                strokeWidth = 0
+                isSelected = chosen
                 contentDescription = "Show $label prayer timetable"
                 setOnClickListener { offset = choice; draw() }
             }
-            bar.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f))
+            bar.addView(tab, LinearLayout.LayoutParams(0, dp(45), 1f))
         }
         root.addView(bar)
     }
@@ -530,6 +536,28 @@ class OfflineDashboard(
             }
             choice.addView(MaterialRadioButton(activity).apply { this.id = id; text = description; setTextColor(ink); isChecked = mode == current })
         }
+        // Appearance is shared with the year browser and persists across restarts.
+        val currentAppearance = SalahPalette.appearance(activity)
+        val appearanceGroup = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
+        val appearanceIds = mutableMapOf<String, Int>()
+        listOf(
+            SalahPalette.CLASSIC to "Classic dark — original emerald design",
+            SalahPalette.SYSTEM to "Material You — system light/dark and wallpaper colours"
+        ).forEach { (value, description) ->
+            val id = View.generateViewId()
+            appearanceIds[value] = id
+            appearanceGroup.addView(MaterialRadioButton(activity).apply {
+                this.id = id
+                text = description
+                setTextColor(ink)
+                isChecked = value == currentAppearance
+                setPadding(0, dp(5), 0, dp(5))
+            })
+        }
+        box.addView(text("Appearance", 15f, ink, true))
+        box.addView(appearanceGroup)
+        add(box, text("Classic preserves the previous dashboard colours. Material You follows the phone.", 12f, pale), 4)
+        add(box, space(12))
         box.addView(text("Layout", 15f, ink, true))
         box.addView(choice)
         fun option(label: String, key: String, default: Boolean): MaterialSwitch {
@@ -557,14 +585,18 @@ class OfflineDashboard(
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Apply") { _, _ ->
                 val selected = ids.entries.firstOrNull { it.value == choice.checkedRadioButtonId }?.key ?: current
+                val chosenAppearance = appearanceIds.entries.firstOrNull {
+                    it.value == appearanceGroup.checkedRadioButtonId
+                }?.key ?: currentAppearance
                 prefs.edit()
+                    .putString(SalahPalette.APPEARANCE_KEY, chosenAppearance)
                     .putString(MODE, selected.name)
                     .putBoolean(SHOW_NEXT, next.isChecked)
                     .putBoolean(SHOW_PREVIOUS, previous.isChecked)
                     .putBoolean(HIJRI, hijri.isChecked)
                     .putBoolean(USE_24H, hour24.isChecked)
                     .apply()
-                draw()
+                if (chosenAppearance != currentAppearance) activity.recreate() else draw()
             }.create()
         dialog.show()
     }
