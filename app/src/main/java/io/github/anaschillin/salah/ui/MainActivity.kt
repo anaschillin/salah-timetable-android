@@ -19,6 +19,8 @@ import android.widget.Toast
 import io.github.anaschillin.salah.core.PrayerEvents
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.TextTableParser
+import io.github.anaschillin.salah.core.PdfTimetableParser
+import io.github.anaschillin.salah.core.UnrecognisedTimetable
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
 import io.github.anaschillin.salah.store.TimetableDb
@@ -95,7 +97,7 @@ class MainActivity : Activity() {
         if (table == null) {
             paragraph("No approved timetable. Select a supported PDF to begin. The PDF stays on your device.")
             button("Choose PDF") { choosePdf() }
-            paragraph("First prototype: text-based ISO-date tables with explicit Beginning/Jamaat headings. Other mosque layouts are not yet supported.")
+            paragraph("Supported text PDFs: approved Mosque A annual/monthly, Mosque B 2026 annual and explicit ISO-date tables. Scanned PDFs and unknown layouts need separate verification.")
             return
         }
         val zone = db.mosqueZone() ?: ZoneId.systemDefault()
@@ -157,13 +159,17 @@ class MainActivity : Activity() {
                 val bytes = PdfTextExtractor.readSelectedPdf(applicationContext, uri)
                 val digest = TextTableParser.sha256(bytes)
                 val pages = PdfTextExtractor.extract(applicationContext, bytes)
-                val imported = TextTableParser.parse(pages, digest)
+                val imported = PdfTimetableParser.parse(pages, digest)
                 runOnUiThread { pending = imported; showReview(imported) }
             } catch (error: Exception) {
                 // Never log a PDF or its extracted contents.
                 runOnUiThread {
                     showHome()
-                    message(error.message?.take(180) ?: "This PDF could not be imported")
+                    AlertDialog.Builder(this)
+                        .setTitle("PDF not imported")
+                        .setMessage(if (error is UnrecognisedTimetable) error.message ?: "Unrecognised PDF" else
+                            "This PDF could not be processed on this device. No timetable was saved.")
+                        .setPositiveButton("OK", null).show()
                 }
             }
         }
@@ -174,6 +180,7 @@ class MainActivity : Activity() {
         paragraph("Import is not active yet. Review source coverage and sample times.")
         paragraph("Dates: ${candidate.start} – ${candidate.end}; ${candidate.rows.size} rows")
         paragraph("Missing dates within range: ${candidate.missingDates}; missing daily beginnings: ${candidate.missingBeginnings}")
+        paragraph("Recognised layout: ${candidate.layout}")
         paragraph("SHA-256: ${candidate.sourceHash.take(16)}…")
         val name = EditText(this).apply {
             hint = "Mosque name"
