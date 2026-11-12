@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**0.2.8 Material 3 preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
+**0.2.9 Material 3 startup fix preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
 
 The original PDF importer and dashboard changes are included in `main`; the Material 3 redesign is developed separately for review.
 
