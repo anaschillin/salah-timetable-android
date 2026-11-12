@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M3 fallback palette is used pre-Android 12; Android 12+ gets wallpaper colours. -->
+    <style name="Theme.SalahTimetable" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/salah_primary</item>
+        <item name="colorOnPrimary">@color/salah_on_primary</item>
+        <item name="colorSurface">@color/salah_surface</item>
+        <item name="colorSurfaceVariant">@color/salah_surface_variant</item>
+        <item name="colorOnSurface">@color/salah_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/salah_on_surface_variant</item>
+        <item name="colorOutline">@color/salah_outline</item>
+        <item name="android:colorBackground">@color/salah_background</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
