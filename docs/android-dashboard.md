@@ -14,7 +14,7 @@ This app includes an Android-native presentation layer on top of the same locall
 
 ## Important provenance choices
 
-- **Jumu'ah:** on Fridays, the publication's combined Dhuhr/Jumu'ah column appears under Jumu'ah, not as an additional Dhuhr Jamaat. Sunrise is a contextual event beneath Fajr in Detailed mode, never a congregational prayer. Standard and Compact retain their existing sunrise footer.
+- **Jumu'ah:** on Fridays, the midday row and live summary are labelled **Jumu'ah** rather than Dhuhr, including yesterday/tomorrow and the full-year browser. The published Dhuhr beginning time and Friday Jumu'ah Jamaat remain unmodified; other weekdays remain labelled Dhuhr. The publication's combined Dhuhr/Jumu'ah column is not treated as an additional Jamaat. Sunrise is a contextual event beneath Fajr in Detailed mode, never a congregational prayer. Standard and Compact retain their existing sunrise footer.
 - **Iftar:** in the currently inspected Nuneaton calendar, `Maghrib (Iftaar)` labels a published Jamaat column that can differ from sunset/Maghrib beginning (for example, 8 Nov 2026, 16:27 versus 16:24). The dashboard therefore does **not** display the existing core `IFTAR` field as if it were sunset. It displays Maghrib beginning and Maghrib Jamaat as separate values; the detailed mode explains the source wording. Correcting the internal Iftar alias is a separate source-adapter task.
 - **Hijri date:** the optional date shown in this preview comes from Android/JDK's calculated Hijrah calendar, **not** from the printed Hijri column on the PDF and not from a local moonsighting authority. It is clearly marked calculated.
 - **No background images** in this first dashboard increment, so no third-party image downloads or embedded external assets are needed. Backgrounds, monthly calendar, kiosk mode, full review and multiple mosques are separate milestones.
@@ -95,7 +95,7 @@ permissions, cloud dependencies, URL importers or external storage APIs.
 **Device test required:** long-range scrolling, month/date lookup and
 existing Preview APK update preserving saved data before merging.
 
-## Material 3 visual theme (0.2.10 preview)
+## Material 3 visual theme (0.2.11 preview)
 
 Both activities use native Material 3 components. The default **Classic dark**
 appearance intentionally restores the previous dashboard palette (deep navy
@@ -113,7 +113,7 @@ SharedPreferences and applies to both dashboard and timetable browser.
 - No internet or user-granted permission, WebView, remotely loaded assets or data migration. Material's AndroidX dependency contributes only its package-local signature receiver permission, checked by CI.
   The existing app ID and pinned Preview signing certificate are unchanged.
 
-The installed Preview is version `0.2.10-poc-preview` (versionCode 14).
+The installed Preview is version `0.2.11-poc-preview` (versionCode 15).
 Test light/dark appearance, large fonts, split-screen widths, date browsing,
 PDF review, and an in-place upgrade preserving the SQLite timetable and
 SharedPreferences. Android UI/device verification is still required.
