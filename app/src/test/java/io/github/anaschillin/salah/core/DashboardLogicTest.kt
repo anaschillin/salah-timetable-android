@@ -59,9 +59,46 @@ class DashboardLogicTest {
             PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 35),
         ))
         val line = DashboardLogic.lines(friday)[1]
+        assertEquals("Jumu'ah", line.name)
         assertEquals("Jumu'ah", line.jamaatLabel)
+        // The label changes, not the two values published by the mosque.
+        assertEquals(LocalTime.of(11, 54), line.beginning)
         assertEquals(LocalTime.of(12, 35), line.jamaat)
         assertNull(DashboardLogic.lines(friday)[0].jamaat)
+    }
+
+    @Test fun fridayLiveSummaryUsesJumuahForBeginningAndPreviousJamaat() {
+        val friday = DayRow(LocalDate.of(2026, 11, 6), mapOf(
+            PrayerField.DHUHR_BEGIN to LocalTime.of(11, 54),
+            PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 35),
+        ))
+        val fridayTable = Timetable(listOf(friday), hash)
+        val next = DashboardLogic.nextBeginning(fridayTable, zone,
+            Instant.parse("2026-11-06T11:53:00Z"))
+        assertEquals(PrayerField.DHUHR_BEGIN, next?.event?.field)
+        assertEquals("Jumu'ah", next?.name)
+        assertEquals(LocalTime.of(11, 54), next?.beginning)
+        assertEquals(LocalTime.of(12, 35), next?.jamaat)
+
+        val previous = DashboardLogic.previousJamaat(fridayTable, zone,
+            Instant.parse("2026-11-06T12:36:00Z"))
+        assertEquals(PrayerField.JUMUAH_JAMAAT, previous?.event?.field)
+        assertEquals("Jumu'ah", previous?.name)
+    }
+
+    @Test fun weekdayMiddayRemainsDhuhr() {
+        val line = DashboardLogic.lines(monday)[1]
+        assertEquals("Dhuhr", line.name)
+        assertEquals("Jamaat", line.jamaatLabel)
+        assertEquals(LocalTime.of(11, 55), line.beginning)
+        assertEquals(LocalTime.of(13, 0), line.jamaat)
+
+        val next = DashboardLogic.nextBeginning(table, zone,
+            Instant.parse("2026-11-09T11:50:00Z"))
+        assertEquals("Dhuhr", next?.name)
+        val previous = DashboardLogic.previousJamaat(table, zone,
+            Instant.parse("2026-11-09T13:01:00Z"))
+        assertEquals("Dhuhr", previous?.name)
     }
 
     @Test fun missingTimesStayMissingEvenIfIftarFieldExists() {
