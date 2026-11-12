@@ -108,7 +108,7 @@ timetable browser, cards, text, selected tabs and system bars.
 - Display options use Material radio controls, switches and a Material dialog.
 - PDF review uses outlined Material input fields; the browser keeps its
   recycled year-long list and existing range/date selectors.
-- No internet permission, WebView, remotely loaded assets or data migration.
+- No internet or user-granted permission, WebView, remotely loaded assets or data migration. Material's AndroidX dependency contributes only its package-local signature receiver permission, checked by CI.
   The existing app ID and pinned Preview signing certificate are unchanged.
 
 The installed Preview is version `0.2.8-poc-preview` (versionCode 12).
