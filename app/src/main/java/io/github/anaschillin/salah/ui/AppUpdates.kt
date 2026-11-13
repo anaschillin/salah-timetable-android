@@ -1,7 +1,7 @@
 package io.github.anaschillin.salah.ui
 
 import android.app.Activity
-import android.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -30,7 +30,7 @@ object AppUpdates {
         } else {
             installed?.versionCode?.toLong() ?: -1L
         }
-        AlertDialog.Builder(activity)
+        MaterialAlertDialogBuilder(activity)
             .setTitle("App updates")
             .setMessage(
                 "Installed: $installedName (build $installedCode)\n\n" +

@@ -8,7 +8,7 @@
         android:usesCleartextTraffic="false"
         android:hasFragileUserData="false"
         android:label="${appDisplayName}"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.SalahTimetable">
         <!-- Non-exported, app-private year and date browsing screen. -->
         <activity android:name=".ui.TimetableBrowserActivity" android:exported="false" />
         <activity

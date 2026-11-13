@@ -1,9 +1,7 @@
 package io.github.anaschillin.salah.ui
 
-import android.app.Activity
-import android.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,8 +10,9 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -33,11 +32,11 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 
 /** Deliberately dependency-light native prototype: no runtime permissions required. */
-class MainActivity : Activity() {
-    private val backgroundColor = Color.rgb(12, 26, 33)
-    private val foregroundColor = Color.rgb(235, 245, 241)
-    private val accent = Color.rgb(115, 208, 173)
-    private val muted = Color.rgb(169, 193, 187)
+class MainActivity : AppCompatActivity() {
+    private val backgroundColor by lazy { SalahPalette.background(this) }
+    private val foregroundColor by lazy { SalahPalette.onSurface(this) }
+    private val accent by lazy { SalahPalette.primary(this) }
+    private val muted by lazy { SalahPalette.muted(this) }
     private val pickPdfCode = 201
     private lateinit var db: TimetableDb
     private lateinit var body: LinearLayout
@@ -54,9 +53,9 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        SalahPalette.configureAppearance(this)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = backgroundColor
-        window.navigationBarColor = backgroundColor
+        SalahPalette.applySystemBars(this)
         db = TimetableDb(applicationContext)
         try { active = db.load() }
         catch (_: Exception) { Toast.makeText(this, "Saved timetable cannot be loaded. Your data was not changed.", Toast.LENGTH_LONG).show() }
@@ -92,11 +91,9 @@ class MainActivity : Activity() {
     }
     private fun heading(message: String) { body.addView(text(message, 27f, accent)) }
     private fun paragraph(message: String) { body.addView(text(message, 15f, muted)) }
-    private fun button(label: String, action: () -> Unit) {
-        body.addView(Button(this).apply {
-            text = label
-            setOnClickListener { action() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+    private fun button(label: String, primary: Boolean = true, action: () -> Unit) {
+        body.addView(SalahPalette.button(this, label, primary, action),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(10)
         })
     }
@@ -125,7 +122,7 @@ class MainActivity : Activity() {
     }
 
     private fun confirmErase() {
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("Delete all local Salah data?")
             .setMessage("The approved timetable, mosque information, source fingerprint and display preferences will be deleted from this app. Your original PDF will remain untouched.")
             .setNegativeButton("Cancel", null)
@@ -168,7 +165,7 @@ class MainActivity : Activity() {
                 // Never log a PDF or its extracted contents.
                 runOnUiThread {
                     showHome()
-                    AlertDialog.Builder(this)
+                    MaterialAlertDialogBuilder(this)
                         .setTitle("PDF not imported")
                         .setMessage(if (error is UnrecognisedTimetable) error.message ?: "Unrecognised PDF" else
                             "This PDF could not be processed on this device. No timetable was saved.")
@@ -185,22 +182,28 @@ class MainActivity : Activity() {
         paragraph("Missing dates within range: ${candidate.missingDates}; missing daily beginnings: ${candidate.missingBeginnings}")
         paragraph("Recognised layout: ${candidate.layout}")
         paragraph("SHA-256: ${candidate.sourceHash.take(16)}…")
-        val name = EditText(this).apply {
-            hint = "Mosque name"
+        val name = TextInputEditText(this).apply {
             setText(db.mosqueName() ?: "My Mosque")
             setSingleLine()
             setTextColor(foregroundColor)
             setHintTextColor(muted)
         }
-        val timezone = EditText(this).apply {
-            hint = "Timezone (e.g. Europe/London)"
+        val timezone = TextInputEditText(this).apply {
             setText(db.mosqueZone()?.id ?: ZoneId.systemDefault().id)
             setSingleLine()
             setTextColor(foregroundColor)
             setHintTextColor(muted)
         }
-        body.addView(name)
-        body.addView(timezone)
+        body.addView(TextInputLayout(this).apply {
+            hint = "Mosque name"
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            addView(name)
+        })
+        body.addView(TextInputLayout(this).apply {
+            hint = "Timezone (e.g. Europe/London)"
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            addView(timezone)
+        })
         candidate.rows.take(3).forEach { row ->
             body.addView(text(row.date.toString(), 18f, accent))
             paragraph(row.times.entries.joinToString(" • ") { "${it.key.title} ${it.value}" })
@@ -213,11 +216,11 @@ class MainActivity : Activity() {
             if (mosqueName.length !in 1..100) { message("Mosque name must be 1–100 characters"); return@button }
             val save = { saveApproved(candidate, mosqueName, zone) }
             if (active == null) save()
-            else AlertDialog.Builder(this).setTitle("Replace approved timetable?")
+            else MaterialAlertDialogBuilder(this).setTitle("Replace approved timetable?")
                 .setMessage("This replaces all previously saved prayer dates in this prototype. No automatic merge is performed.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Replace") { _, _ -> save() }.show()
         }
-        button("Reject this import") { pending = null; showHome() }
+        button("Reject this import", primary = false) { pending = null; showHome() }
     }
     private fun saveApproved(table: Timetable, mosqueName: String, zone: ZoneId) {
         try {

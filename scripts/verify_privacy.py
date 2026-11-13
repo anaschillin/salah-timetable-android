@@ -10,13 +10,26 @@ def inspect(path: Path) -> None:
     doc = ET.parse(path).getroot()
     grants = [node.attrib.get(NS + 'name', '<unnamed>') for node in doc
               if node.tag.startswith('uses-permission')]
-    assert not grants, f'{path}: unexpected permissions: {grants}'
+    # AndroidX Core (transitive dependency of Material Components) adds this
+    # app-private, signature-level permission for non-exported dynamic
+    # receivers on older Android versions. It cannot grant network, storage
+    # or any user/device capability to this app.
+    package = doc.attrib.get('package', '')
+    internal_receiver = f'{package}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+    unexpected = [name for name in grants if name != internal_receiver or not package]
+    assert not unexpected, f'{path}: unexpected permissions: {unexpected}'
+    if internal_receiver in grants:
+        declared = {node.attrib.get(NS + 'name'): node.attrib.get(NS + 'protectionLevel')
+                    for node in doc.findall('permission')}
+        assert declared.get(internal_receiver) == 'signature', (
+            f'{path}: internal receiver permission is not signature-protected'
+        )
     app = doc.find('application')
     assert app is not None, f'{path}: no application'
     assert app.get(NS + 'allowBackup') == 'false', f'{path}: backups enabled'
     assert app.get(NS + 'usesCleartextTraffic') == 'false', f'{path}: cleartext enabled'
     assert app.get(NS + 'dataExtractionRules'), f'{path}: missing extraction restrictions'
-    print(f'OK: {path.relative_to(ROOT)} — zero declared permissions')
+    print(f'OK: {path.relative_to(ROOT)} — no external permissions ({len(grants)} internal signature permission(s))')
 
 inspect(ROOT / 'app/src/main/AndroidManifest.xml')
 for xml_name in ('backup_rules.xml', 'data_extraction_rules.xml'):

@@ -1,21 +1,22 @@
 package io.github.anaschillin.salah.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.radiobutton.MaterialRadioButton
+import com.google.android.material.shape.MaterialShapeDrawable
+import com.google.android.material.shape.ShapeAppearanceModel
 import android.widget.LinearLayout
-import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import io.github.anaschillin.salah.core.DashboardLogic
 import io.github.anaschillin.salah.core.DashboardLogic.Highlight
@@ -34,7 +35,7 @@ import java.util.Locale
 
 /**
  * HA-independent, native Android dashboard. No WebView, network permission,
- * image downloads, third-party UI libraries, or background services.
+ * image downloads or background services. Uses native Material 3 Views.
  */
 class OfflineDashboard(
     private val activity: Activity,
@@ -46,12 +47,13 @@ class OfflineDashboard(
     private val onBrowse: () -> Unit,
 ) {
     private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val panel = Color.rgb(23, 43, 50)
-    private val panelMuted = Color.rgb(30, 53, 60)
-    private val ink = Color.rgb(236, 246, 241)
-    private val pale = Color.rgb(169, 193, 187)
-    private val green = Color.rgb(115, 208, 173)
-    private val stroke = Color.rgb(58, 91, 93)
+    private val panel = SalahPalette.container(activity)
+    private val panelMuted = SalahPalette.containerHigh(activity)
+    private val ink = SalahPalette.onSurface(activity)
+    private val pale = SalahPalette.muted(activity)
+    private val green = SalahPalette.primary(activity)
+    private val onGreen = SalahPalette.onPrimary(activity)
+    private val stroke = SalahPalette.outline(activity)
     private var offset = 0
     private var lastToday: LocalDate = LocalDate.now(zone)
     private var clock: TextView? = null
@@ -134,13 +136,6 @@ class OfflineDashboard(
     private fun dp(n: Int): Int = (activity.resources.displayMetrics.density * n + 0.5f).toInt()
     private fun fill() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     private fun space(n: Int) = View(activity).apply { layoutParams = LinearLayout.LayoutParams(dp(1), dp(n)) }
-    private fun colorBg(color: Int, radius: Float = 18f, edge: Int? = null): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radius.toInt()).toFloat()
-            if (edge != null) setStroke(dp(1), edge)
-        }
-
     private fun text(value: String, size: Float, color: Int = ink, strong: Boolean = false): TextView =
         TextView(activity).apply {
             text = value
@@ -161,15 +156,7 @@ class OfflineDashboard(
     private fun section(name: String) = text(name, 13f, pale, true).apply { letterSpacing = 0.09f }
 
     private fun action(label: String, primary: Boolean = false, onClick: () -> Unit): Button =
-        Button(activity).apply {
-            text = label
-            isAllCaps = false
-            textSize = 14f
-            minHeight = dp(48)
-            setTextColor(if (primary) Color.rgb(8, 28, 27) else ink)
-            background = colorBg(if (primary) green else panelMuted, 13f, if (primary) null else stroke)
-            setOnClickListener { onClick() }
-        }
+        SalahPalette.button(activity, label, primary, onClick)
 
     private fun draw() {
         root.removeAllViews()
@@ -267,21 +254,35 @@ class OfflineDashboard(
         root.addView(bar)
     }
 
+    /** Keep the original soft segmented day selector, backed by Material buttons. */
     private fun dateTabs() {
         val bar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = colorBg(panel, 14f, stroke)
+            background = MaterialShapeDrawable(
+                ShapeAppearanceModel.builder().setAllCornerSizes(dp(14).toFloat()).build()
+            ).apply {
+                fillColor = ColorStateList.valueOf(panel)
+                setStroke(dp(1).toFloat(), ColorStateList.valueOf(stroke))
+            }
         }
         listOf(-1 to "Yesterday", 0 to "Today", 1 to "Tomorrow").forEach { (choice, label) ->
-            val tab = text(label, 14f, if (choice == offset) Color.rgb(9, 35, 32) else pale, choice == offset).apply {
-                gravity = Gravity.CENTER
+            val chosen = choice == offset
+            val tab = MaterialButton(activity).apply {
+                text = label
+                isAllCaps = false
+                textSize = 14f
+                cornerRadius = dp(11)
                 minHeight = dp(45)
-                background = if (choice == offset) colorBg(green, 11f) else colorBg(panel, 11f)
-                setOnClickListener { offset = choice; draw() }
-                isFocusable = true
+                insetTop = 0
+                insetBottom = 0
+                elevation = 0f
+                setTextColor(if (chosen) onGreen else pale)
+                backgroundTintList = ColorStateList.valueOf(if (chosen) green else panel)
+                strokeWidth = 0
+                isSelected = chosen
                 contentDescription = "Show $label prayer timetable"
-                isSelected = choice == offset
+                setOnClickListener { offset = choice; draw() }
             }
             bar.addView(tab, LinearLayout.LayoutParams(0, dp(45), 1f))
         }
@@ -302,7 +303,12 @@ class OfflineDashboard(
     private fun card(padding: Int = 18): LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-        background = colorBg(panel, 18f, stroke)
+        background = MaterialShapeDrawable(
+            ShapeAppearanceModel.builder().setAllCornerSizes(dp(18).toFloat()).build()
+        ).apply {
+            fillColor = ColorStateList.valueOf(panel)
+            setStroke(dp(1).toFloat(), ColorStateList.valueOf(stroke))
+        }
     }
 
     /** One shared summary shell, like Home Assistant's summary-shell. */
@@ -528,16 +534,37 @@ class OfflineDashboard(
                 Mode.STANDARD -> "Standard — live cards and daily timetable"
                 Mode.DETAILED -> "Detailed — includes published metadata"
             }
-            choice.addView(RadioButton(activity).apply { this.id = id; text = description; setTextColor(ink); isChecked = mode == current })
+            choice.addView(MaterialRadioButton(activity).apply { this.id = id; text = description; setTextColor(ink); isChecked = mode == current })
         }
+        // Appearance is shared with the year browser and persists across restarts.
+        val currentAppearance = SalahPalette.appearance(activity)
+        val appearanceGroup = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
+        val appearanceIds = mutableMapOf<String, Int>()
+        listOf(
+            SalahPalette.CLASSIC to "Classic dark — original emerald design",
+            SalahPalette.SYSTEM to "Material You — system light/dark and wallpaper colours"
+        ).forEach { (value, description) ->
+            val id = View.generateViewId()
+            appearanceIds[value] = id
+            appearanceGroup.addView(MaterialRadioButton(activity).apply {
+                this.id = id
+                text = description
+                setTextColor(ink)
+                isChecked = value == currentAppearance
+                setPadding(0, dp(5), 0, dp(5))
+            })
+        }
+        box.addView(text("Appearance", 15f, ink, true))
+        box.addView(appearanceGroup)
+        add(box, text("Classic preserves the previous dashboard colours. Material You follows the phone.", 12f, pale), 4)
+        add(box, space(12))
         box.addView(text("Layout", 15f, ink, true))
         box.addView(choice)
-        fun option(label: String, key: String, default: Boolean): Switch {
-            val toggle = Switch(activity).apply {
+        fun option(label: String, key: String, default: Boolean): MaterialSwitch {
+            val toggle = MaterialSwitch(activity).apply {
                 text = label
                 setTextColor(ink)
                 isChecked = prefs.getBoolean(key, default)
-                thumbTintList = ColorStateList.valueOf(green)
                 setPadding(0, dp(10), 0, dp(10))
             }
             box.addView(toggle)
@@ -552,20 +579,24 @@ class OfflineDashboard(
         }.getOrNull() ?: "Unknown"
         add(box, text("Installed preview: $installedVersion", 12f, pale), 8)
         add(box, text("Approved source: ${table.rows.size} dates • SHA-256 ${table.sourceHash.take(12)}…", 12f, pale), 6)
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle("Display options")
             .setView(scroll)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Apply") { _, _ ->
                 val selected = ids.entries.firstOrNull { it.value == choice.checkedRadioButtonId }?.key ?: current
+                val chosenAppearance = appearanceIds.entries.firstOrNull {
+                    it.value == appearanceGroup.checkedRadioButtonId
+                }?.key ?: currentAppearance
                 prefs.edit()
+                    .putString(SalahPalette.APPEARANCE_KEY, chosenAppearance)
                     .putString(MODE, selected.name)
                     .putBoolean(SHOW_NEXT, next.isChecked)
                     .putBoolean(SHOW_PREVIOUS, previous.isChecked)
                     .putBoolean(HIJRI, hijri.isChecked)
                     .putBoolean(USE_24H, hour24.isChecked)
                     .apply()
-                draw()
+                if (chosenAppearance != currentAppearance) activity.recreate() else draw()
             }.create()
         dialog.show()
     }

@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='11'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='15'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i 'Signer #1 certificate SHA-256 digest: 84de5179bd9e6fc41b274d0c40908e833e1e82b1284c95a32f66cb30dbc19890'
           mkdir -p dist
           cp "$APK" dist/salah-timetable-android-preview.apk
