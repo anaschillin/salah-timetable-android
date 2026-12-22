@@ -13,6 +13,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -103,7 +104,21 @@ class MaterialStartupTest {
             assertTrue(containsText(root, "Test Masjid"))
             assertTrue(containsText(root, "Yesterday"))
             assertTrue(containsText(root, "Tomorrow"))
+            assertTrue(containsText(root, "Islamic midnight"))
+            assertTrue(containsText(root, "Last third begins"))
             assertTrue(containsMaterialButton(root))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun IslamicNightCanBeHiddenViaSavedPreference() {
+        approvedTimetable()
+        app.getSharedPreferences(OfflineDashboard.PREFS, 0)
+            .edit().putBoolean("show_islamic_night", false).commit()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            assertFalse(containsText(controller.get().window.decorView, "ISLAMIC NIGHT"))
         } finally {
             controller.pause().stop().destroy()
         }

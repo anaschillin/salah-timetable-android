@@ -23,6 +23,7 @@ import io.github.anaschillin.salah.core.DashboardLogic.Highlight
 import io.github.anaschillin.salah.core.DashboardLogic.Mode
 import io.github.anaschillin.salah.core.DashboardLogic.SummaryPlacement
 import io.github.anaschillin.salah.core.DashboardLogic.SummaryArrangement
+import io.github.anaschillin.salah.core.IslamicNight
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
 import java.time.Instant
@@ -74,6 +75,7 @@ class OfflineDashboard(
         private const val SHOW_NEXT = "show_next_beginning"
         private const val SHOW_PREVIOUS = "show_previous_jamaat"
         private const val HIJRI = "show_calculated_hijri"
+        private const val SHOW_NIGHT = "show_islamic_night"
         private const val USE_24H = "use_24h"
     }
 
@@ -199,6 +201,9 @@ class OfflineDashboard(
             }
             if (mode != Mode.COMPACT || prefs.getBoolean("compact_expanded", false) || offset != 0) {
                 add(root, dailyTimetable(day, mode))
+                if (prefs.getBoolean(SHOW_NIGHT, true)) {
+                    add(root, nightCard(date), 12)
+                }
             }
             if (mode == Mode.DETAILED) {
                 add(root, space(12))
@@ -505,6 +510,30 @@ class OfflineDashboard(
         return box
     }
 
+    private fun nightCard(date: LocalDate): View = card(16).apply {
+        val use24 = prefs.getBoolean(USE_24H, true)
+        val period = IslamicNight.forEvening(table, date, zone)
+        add(this, section("ISLAMIC NIGHT"))
+        add(this, text("Night following the selected date", 13f, pale), 6)
+        if (period == null) {
+            add(this, text("Unavailable from the approved timetable", 16f, ink, true), 8)
+            add(this, text("Requires valid published Maghrib beginning and the following day's Fajr beginning.", 13f, pale), 4)
+        } else {
+            val dayFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
+            val zoneFormat = DateTimeFormatter.ofPattern("z", Locale.UK)
+            fun label(at: java.time.ZonedDateTime): String =
+                "${at.format(dayFormat)} · ${DashboardLogic.displayTime(at.toLocalTime(), use24)} ${at.format(zoneFormat)}"
+
+            add(this, text("Maghrib (sunset): ${label(period.sunset)}", 14f, pale), 8)
+            add(this, text("Islamic midnight", 13f, pale), 8)
+            add(this, text(label(period.midpoint), 20f, ink, true))
+            add(this, text("Last third begins", 13f, pale), 8)
+            add(this, text(label(period.lastThirdStarts), 20f, green, true))
+            add(this, text("Fajr: ${label(period.fajr)}", 14f, pale), 8)
+            add(this, text("Derived from the published beginnings; displayed to the minute. Not separate published times.", 12f, pale), 8)
+        }
+    }
+
     private fun details(day: io.github.anaschillin.salah.core.DayRow): View = card(16).apply {
         val use24 = prefs.getBoolean(USE_24H, true)
         add(this, section("ADDITIONAL PUBLISHED INFORMATION"))
@@ -573,6 +602,7 @@ class OfflineDashboard(
         val next = option("Show next beginning", SHOW_NEXT, true)
         val previous = option("Show previous Jamaat", SHOW_PREVIOUS, true)
         val hijri = option("Show calculated Hijri date", HIJRI, true)
+        val night = option("Show Islamic night times", SHOW_NIGHT, true)
         val hour24 = option("Use 24-hour clock", USE_24H, true)
         val installedVersion = runCatching {
             activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
@@ -594,6 +624,7 @@ class OfflineDashboard(
                     .putBoolean(SHOW_NEXT, next.isChecked)
                     .putBoolean(SHOW_PREVIOUS, previous.isChecked)
                     .putBoolean(HIJRI, hijri.isChecked)
+                    .putBoolean(SHOW_NIGHT, night.isChecked)
                     .putBoolean(USE_24H, hour24.isChecked)
                     .apply()
                 if (chosenAppearance != currentAppearance) activity.recreate() else draw()
