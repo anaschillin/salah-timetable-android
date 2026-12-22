@@ -45,7 +45,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 python3 scripts/verify_privacy.py
 ```
 
-The GitHub Actions workflow publishes `salah-timetable-preview-apk` as a ZIP containing `salah-timetable-android-preview.apk` after tests, build and privacy checks pass. It uses the pinned, public test-only Preview signing key, not a production signing identity. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
+The GitHub Actions workflow publishes `salah-timetable-preview-apk` as a ZIP containing `salah-timetable-android-preview.apk` after tests, build and privacy checks pass. Successful pushes to repository `feature/*` branches also publish a [GitHub prerelease](https://github.com/anaschillin/salah-timetable-android/releases) with a directly downloadable APK and SHA-256 checksum, tagged to the tested commit. PR checks and main builds continue to upload artifacts without publishing releases. It uses the pinned, public test-only Preview signing key, not a production signing identity. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
 
 ## Next milestones
 

@@ -45,7 +45,7 @@ app and note the selected mosque, the date coverage, the daily prayers and the s
 source SHA-256 displayed under **Display options**. Do **not** remove the app or
 select Delete saved timetable.
 
-Download the newer Preview APK from this repo's successful GitHub Actions run.
+Download the newer Preview APK directly from the corresponding [GitHub prerelease](https://github.com/anaschillin/salah-timetable-android/releases) under Assets (no ZIP extraction required), or from this repo's successful GitHub Actions run. Feature-branch prereleases are tagged to the tested commit and include a SHA-256 checksum. A browser signed in to GitHub with access to this private repository is required.
 Open it normally and choose **Update** when Android offers that action; if Android
 shows a signing conflict or requires removing the old Preview app, cancel and
 report the exact message.

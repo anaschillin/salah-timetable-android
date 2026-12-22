@@ -8,6 +8,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.verify.outputs.version_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -29,11 +31,16 @@ jobs:
       - name: Enforce manifest privacy contract
         run: python3 scripts/verify_privacy.py
       - name: Verify preview identity and pinned test certificate
+        id: verify
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='16'"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='16'" <<< "$BADGING"
+          VERSION_NAME="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<< "$BADGING")"
+          [[ "$VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          printf 'version_name=%s\n' "$VERSION_NAME" >> "$GITHUB_OUTPUT"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i 'Signer #1 certificate SHA-256 digest: 84de5179bd9e6fc41b274d0c40908e833e1e82b1284c95a32f66cb30dbc19890'
           mkdir -p dist
           cp "$APK" dist/salah-timetable-android-preview.apk
@@ -44,3 +51,41 @@ jobs:
           path: dist/salah-timetable-android-preview.apk
           if-no-files-found: error
           retention-days: 14
+
+  preview-release:
+    # Publish only builds from trusted, same-repository feature-branch pushes
+    # (or manual reruns on those branches). Never grant write access to a PR
+    # build or publish from main, forks, or tag pushes.
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/heads/feature/') }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download verified preview APK
+        uses: actions/download-artifact@v4
+        with:
+          name: salah-timetable-preview-apk
+          path: dist
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ needs.build.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          cd dist
+          APK=salah-timetable-android-preview.apk
+          test -s "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+          [[ "$VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          TAG="preview-${VERSION_NAME}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          NOTES="Private testing build from ${GITHUB_REF_NAME} at ${GITHUB_SHA}.
+          CI: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          Install the APK over the existing Preview app to retain local data. Signed with the test-only Preview key; not a production release."
+          gh release create "$TAG" "$APK" "$APK.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Salah Timetable ${VERSION_NAME} — build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "$NOTES" --prerelease --latest=false
+          printf '### Preview prerelease\n[Download APK and SHA-256](https://github.com/%s/releases/tag/%s)\n' \
+            "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"

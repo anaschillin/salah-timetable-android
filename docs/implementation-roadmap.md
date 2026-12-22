@@ -20,7 +20,7 @@ Planning date: 22 December 2026. Scope: improve everyday usability while keeping
 - One source of truth: approved PDF rows and masjid IANA timezone. No inferred Jamaat values. Separate derived night guidance from published times.
 - Keep no INTERNET permission, external storage permission, ads, analytics, accounts, cloud backups or automatic updates. Widgets should read private data only. Any alarm/notification or reboot permissions require explicit scope review and an updated privacy test before implementation.
 - Existing app ID, Preview test certificate and DB preserved. Increment Preview version code for each independently testable feature; do not merge until CI and physical phone/tablet smoke tests pass.
-- Validate each Android feature in isolated branch/PR; use existing CI to produce installable signed Preview artifacts. Confirm existing imports survive installation over previous Preview. Public-release security assessment of PDF parser and full source audit remain release blockers.
+- Validate each Android feature in isolated branch/PR; use CI to produce installable signed Preview artifacts and automatically publish a test-only GitHub prerelease on successful same-repository feature-branch pushes. Confirm existing imports survive installation over previous Preview. Public-release security assessment of PDF parser and full source audit remain release blockers.
 - User-visible missing, stale and disabled states are required. Never fill coverage gaps with guessed prayer times.
 
 ## First change: Islamic night
