@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**0.2.11 Friday Jumu'ah labels preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
+**0.2.12 Islamic night times preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
 
 The original PDF importer and dashboard changes are included in `main`; the Material 3 redesign is developed separately for review.
 
@@ -20,6 +20,7 @@ The original PDF importer and dashboard changes are included in `main`; the Mate
 - Native Android dashboard, Today/Yesterday/Tomorrow tabs, live next beginning and previous Jamaat countdowns.
 - **Second Timetable tab:** full-year scrolling view, calendar date lookup, month jumping and saved 5/10/14/30/60/custom-day windows. Missing source dates are identified, not filled in.
 - Compact/Standard/Detailed display modes, optional independent countdown cards, responsive single/two-card layout, 24h/12h preference, and optional **calculated** Hijri date.
+- Optional Islamic night card: derives midnight and the start of the last third from the selected day's approved Maghrib beginning and the next day's approved Fajr beginning, using the masjid timezone. Missing or ambiguous endpoints remain unavailable. Compact mode shows the card only with the expanded/selected daily view.
 - Material 3 UI retains the original dark emerald look by default (**Classic**), while **Material You** is an optional appearance following the phone's light/dark and Android 12+ wallpaper colours. Material controls, outlined import fields and responsive cards remain. Display preferences stay private.
 - **App updates guide:** installed version and a one-tap link to the signed Preview build list in an external browser; manual system installer, no in-app networking, APK installer permission, credential storage, or automatic updates.
 
@@ -44,9 +45,11 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 python3 scripts/verify_privacy.py
 ```
 
-The GitHub Actions workflow publishes `salah-timetable-preview-apk` as a ZIP containing `salah-timetable-android-preview.apk` after tests, build and privacy checks pass. It uses the pinned, public test-only Preview signing key, not a production signing identity. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
+The GitHub Actions workflow publishes `salah-timetable-preview-apk` as a ZIP containing `salah-timetable-android-preview.apk` after tests, build and privacy checks pass. Successful pushes to repository `feature/*` branches also publish a [GitHub prerelease](https://github.com/anaschillin/salah-timetable-android/releases) with a directly downloadable APK and SHA-256 checksum, tagged to the tested commit. PR checks and main builds continue to upload artifacts without publishing releases. It uses the pinned, public test-only Preview signing key, not a production signing identity. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
 
 ## Next milestones
+
+See the [implementation roadmap](docs/implementation-roadmap.md) for the next phases and acceptance gates.
 
 - Independently compare every approved source field and all 365 days against the original Nuneaton PDF; review Iftar/Maghrib alias and preserve Istewa.
 - Test dashboard on different screen widths, fonts, orientations, timezone boundaries and device dates.
