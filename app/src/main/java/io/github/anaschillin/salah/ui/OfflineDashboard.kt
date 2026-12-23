@@ -20,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import io.github.anaschillin.salah.core.DashboardLogic
 import io.github.anaschillin.salah.core.DashboardLogic.Highlight
+import io.github.anaschillin.salah.core.DashboardLogic.LiveSummary
 import io.github.anaschillin.salah.core.DashboardLogic.Mode
 import io.github.anaschillin.salah.core.DashboardLogic.SummaryPlacement
 import io.github.anaschillin.salah.core.DashboardLogic.SummaryArrangement
@@ -60,8 +61,7 @@ class OfflineDashboard(
     private var clock: TextView? = null
     // Cached at draw time. Compare current events every tick so an event crossing,
     // a manual clock change or a resumed activity cannot leave stale highlights.
-    private var visibleNext: Highlight? = null
-    private var visiblePrevious: Highlight? = null
+    private var visibleSummary: LiveSummary? = null
     private var lastPlacement: SummaryPlacement? = null
     private val counters = mutableListOf<Triple<TextView, Highlight, Boolean>>()
     private val root = LinearLayout(activity).apply {
@@ -73,6 +73,7 @@ class OfflineDashboard(
         const val PREFS = "offline_dashboard_settings"
         private const val MODE = "mode"
         private const val SHOW_NEXT = "show_next_beginning"
+        private const val SHOW_NEXT_JAMAAT = "show_next_jamaat"
         private const val SHOW_PREVIOUS = "show_previous_jamaat"
         private const val HIJRI = "show_calculated_hijri"
         private const val SHOW_NIGHT = "show_islamic_night"
@@ -88,14 +89,14 @@ class OfflineDashboard(
             val mode = currentMode()
             val requested = DashboardLogic.summaryPlacement(
                 actualWidthDp, mode, prefs.getBoolean(SHOW_NEXT, true),
-                prefs.getBoolean(SHOW_PREVIOUS, true)
+                prefs.getBoolean(SHOW_PREVIOUS, true), prefs.getBoolean(SHOW_NEXT_JAMAAT, true)
             )
             if (lastPlacement != requested) root.post {
                 if (root.isAttachedToWindow &&
                     lastPlacement != DashboardLogic.summaryPlacement(
                         measuredWidthDp(), currentMode(),
                         prefs.getBoolean(SHOW_NEXT, true),
-                        prefs.getBoolean(SHOW_PREVIOUS, true)
+                        prefs.getBoolean(SHOW_PREVIOUS, true), prefs.getBoolean(SHOW_NEXT_JAMAAT, true)
                     )
                 ) draw()
             }
@@ -114,21 +115,27 @@ class OfflineDashboard(
 
     fun view(): View = root.also { draw() }
 
+    private fun currentSummary(now: Instant): LiveSummary {
+        val summary = DashboardLogic.liveSummary(table, zone, now)
+        return LiveSummary(
+            summary.nextBeginning.takeIf { prefs.getBoolean(SHOW_NEXT, true) },
+            summary.nextJamaat.takeIf { prefs.getBoolean(SHOW_NEXT_JAMAAT, true) },
+            summary.previousJamaat.takeIf { prefs.getBoolean(SHOW_PREVIOUS, true) },
+        )
+    }
+
     /** Called by MainActivity's existing lifecycle-bound clock ticker. */
     fun tick() {
         val now = Instant.now()
-        val today = LocalDate.now(zone)
-        if (today != lastToday ||
-            (offset == 0 && (
-                (prefs.getBoolean(SHOW_NEXT, true) &&
-                    DashboardLogic.nextBeginning(table, zone, now) != visibleNext) ||
-                (prefs.getBoolean(SHOW_PREVIOUS, true) &&
-                    DashboardLogic.previousJamaat(table, zone, now) != visiblePrevious)
-            ))) {
-            lastToday = today
-            draw()
-            return
+        if (now.atZone(zone).toLocalDate() != lastToday ||
+            (offset == 0 && currentSummary(now) != visibleSummary)) {
+            draw(now)
+        } else {
+            updateCounters(now)
         }
+    }
+
+    private fun updateCounters(now: Instant) {
         clock?.text = now.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.UK))
         for ((label, highlight, elapsed) in counters) {
             label.text = DashboardLogic.duration(highlight.event.at.toInstant(), now, elapsed)
@@ -160,19 +167,19 @@ class OfflineDashboard(
     private fun action(label: String, primary: Boolean = false, onClick: () -> Unit): Button =
         SalahPalette.button(activity, label, primary, onClick)
 
-    private fun draw() {
+    private fun draw(now: Instant = Instant.now()) {
         root.removeAllViews()
         counters.clear()
         clock = null
-        visibleNext = null
-        visiblePrevious = null
-        val today = LocalDate.now(zone)
+        val summary = currentSummary(now)
+        visibleSummary = summary
+        val today = now.atZone(zone).toLocalDate()
         lastToday = today
         val date = DashboardLogic.selectedDate(today, offset)
         val mode = currentMode()
         val placement = DashboardLogic.summaryPlacement(
             measuredWidthDp(), mode, prefs.getBoolean(SHOW_NEXT, true),
-            prefs.getBoolean(SHOW_PREVIOUS, true))
+            prefs.getBoolean(SHOW_PREVIOUS, true), prefs.getBoolean(SHOW_NEXT_JAMAAT, true))
         lastPlacement = placement
         header(mode)
         add(root, space(12))
@@ -183,7 +190,7 @@ class OfflineDashboard(
         dateTitle(date)
         if (offset == 0 && placement.arrangement != SummaryArrangement.HIDDEN) {
             add(root, space(12))
-            highlights(placement)
+            highlights(placement, summary)
         }
         add(root, space(14))
         val day = DashboardLogic.rowForDate(table, date)
@@ -219,7 +226,7 @@ class OfflineDashboard(
             gravity = Gravity.CENTER
         })
         add(root, space(14))
-        tick()
+        updateCounters(now)
     }
 
     private fun header(mode: Mode) {
@@ -316,66 +323,56 @@ class OfflineDashboard(
         }
     }
 
-    /** One shared summary shell, like Home Assistant's summary-shell. */
-    private fun highlights(placement: SummaryPlacement) {
-        val showNext = prefs.getBoolean(SHOW_NEXT, true)
-        val showPrevious = prefs.getBoolean(SHOW_PREVIOUS, true)
-        if (!showNext && !showPrevious) return
-        val now = Instant.now()
-        val next = if (showNext) DashboardLogic.nextBeginning(table, zone, now) else null
-        val previous = if (showPrevious) DashboardLogic.previousJamaat(table, zone, now) else null
-        visibleNext = next
-        visiblePrevious = previous
+    private data class SummaryPanel(val title: String, val highlight: Highlight?, val elapsed: Boolean)
+
+    /** One shared summary shell; up to two panels per row on wider screens. */
+    private fun highlights(placement: SummaryPlacement, summary: LiveSummary) {
+        val items = mutableListOf<SummaryPanel>()
+        if (prefs.getBoolean(SHOW_NEXT, true))
+            items += SummaryPanel("NEXT SALAH", summary.nextBeginning, false)
+        if (prefs.getBoolean(SHOW_NEXT_JAMAAT, true))
+            items += SummaryPanel("NEXT JAMAAT", summary.nextJamaat, false)
+        if (prefs.getBoolean(SHOW_PREVIOUS, true))
+            items += SummaryPanel("PREVIOUS JAMAAT", summary.previousJamaat, true)
+        if (items.isEmpty()) return
 
         val shell = card(16)
-        val overline = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        overline.addView(section("PRAYER SUMMARY"),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        overline.addView(text(if (showNext && showPrevious) "BEGINNING  +  JAMAAT" else "LIVE", 10f, pale))
-        shell.addView(overline)
+        shell.addView(section("PRAYER SUMMARY"))
         shell.addView(View(activity).apply { setBackgroundColor(stroke) },
             fill().apply { topMargin = dp(10); bottomMargin = dp(13); height = dp(1) })
 
-        fun panel(title: String, data: Highlight?, elapsed: Boolean, side: Boolean, large: Boolean = false): View =
-            highlightContent(title, data, elapsed, sideTimes = side, enlarged = large)
+        fun panel(item: SummaryPanel, side: Boolean, large: Boolean = false): View =
+            highlightContent(item.title, item.highlight, item.elapsed, sideTimes = side, enlarged = large)
+        fun separator() {
+            shell.addView(View(activity).apply { setBackgroundColor(stroke) },
+                fill().apply { topMargin = dp(14); bottomMargin = dp(14); height = dp(1) })
+        }
 
         if (placement.arrangement == SummaryArrangement.PAIRED) {
             val pair = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-            if (showNext) {
-                pair.addView(panel("NEXT BEGINNING", next, false, false),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        rightMargin = dp(12)
-                    })
-            }
-            // Give the vertical rule an explicit height (never WRAP_CONTENT):
-            // Android may otherwise stretch an empty View within ScrollView.
+            pair.addView(panel(items[0], false),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = dp(12)
+                })
+            // An explicit divider height prevents stretching inside ScrollView.
             pair.addView(View(activity).apply { setBackgroundColor(stroke) },
                 LinearLayout.LayoutParams(dp(1), dp(154)))
-            if (showPrevious) {
-                pair.addView(panel("PREVIOUS JAMAAT", previous, true, false),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        leftMargin = dp(12)
-                    })
-            }
+            pair.addView(panel(items[1], false),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    leftMargin = dp(12)
+                })
             shell.addView(pair)
-        } else if (placement.arrangement == SummaryArrangement.SINGLE) {
-            shell.addView(panel(
-                if (showNext) "NEXT BEGINNING" else "PREVIOUS JAMAAT",
-                if (showNext) next else previous,
-                !showNext, placement.timesOnRight, true
-            ))
-        } else {
-            // Compact and phone-width Standard/Detailed share the same compact
-            // stacked panels and horizontal separator, not two oversized cards.
-            if (showNext) shell.addView(panel("NEXT BEGINNING", next, false, placement.timesOnRight))
-            if (showNext && showPrevious) {
-                shell.addView(View(activity).apply { setBackgroundColor(stroke) },
-                    fill().apply { topMargin = dp(14); bottomMargin = dp(14); height = dp(1) })
+            // With three panels, the previous Jamaat fills the next row.
+            if (items.size == 3) {
+                separator()
+                shell.addView(panel(items[2], true))
             }
-            if (showPrevious) shell.addView(panel("PREVIOUS JAMAAT", previous, true, placement.timesOnRight))
+        } else {
+            items.forEachIndexed { index, item ->
+                if (index > 0) separator()
+                shell.addView(panel(item, placement.timesOnRight,
+                    placement.arrangement == SummaryArrangement.SINGLE))
+            }
         }
         root.addView(shell)
     }
@@ -416,7 +413,7 @@ class OfflineDashboard(
         add(primary, count, 3)
         counters += Triple(count, data, elapsed)
         val eventDate = data.event.at.toLocalDate()
-        val localToday = LocalDate.now(zone)
+        val localToday = lastToday
         val dateNote = when (eventDate) {
             localToday -> "Today"
             localToday.minusDays(1) -> "Yesterday"
@@ -426,7 +423,11 @@ class OfflineDashboard(
         add(primary, text("$dateNote • ${if (elapsed) "elapsed" else "remaining"}", 11f, pale), 3)
 
         val use24Hour = prefs.getBoolean(USE_24H, true)
-        val jamaatLabel = if (data.name == "Jumu'ah") "Jumu'ah" else "Jamaat"
+        val jamaatLabel = when {
+            data.name != "Jumu'ah" -> "Jamaat"
+            DashboardLogic.rowForDate(table, eventDate)?.times?.containsKey(PrayerField.JUMUAH_JAMAAT) == true -> "Jumu'ah"
+            else -> "Midday Jamaat"
+        }
         if (sideTimes) {
             wrap.addView(primary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.45f))
             val divider = View(activity).apply { setBackgroundColor(stroke) }
@@ -499,7 +500,10 @@ class OfflineDashboard(
                 box.addView(sunrise)
             }
             if (line.jamaatLabel == "Jumu'ah") {
-                add(box, text("Friday • the published midday Jamaat column is Jumu'ah", 11f, pale))
+                val sourceNote = if (day.times.containsKey(PrayerField.JUMUAH_JAMAAT))
+                    "Friday • published Jumu'ah Jamaat"
+                else "Friday • no separate Jumu'ah time; showing published midday Jamaat if available"
+                add(box, text(sourceNote, 11f, pale))
             }
         }
         if (DashboardLogic.sunrisePosition(mode) == DashboardLogic.SunrisePosition.FOOTER) {
@@ -599,7 +603,8 @@ class OfflineDashboard(
             box.addView(toggle)
             return toggle
         }
-        val next = option("Show next beginning", SHOW_NEXT, true)
+        val next = option("Show next Salah", SHOW_NEXT, true)
+        val nextJamaat = option("Show next Jamaat", SHOW_NEXT_JAMAAT, true)
         val previous = option("Show previous Jamaat", SHOW_PREVIOUS, true)
         val hijri = option("Show calculated Hijri date", HIJRI, true)
         val night = option("Show Islamic night times", SHOW_NIGHT, true)
@@ -622,6 +627,7 @@ class OfflineDashboard(
                     .putString(SalahPalette.APPEARANCE_KEY, chosenAppearance)
                     .putString(MODE, selected.name)
                     .putBoolean(SHOW_NEXT, next.isChecked)
+                    .putBoolean(SHOW_NEXT_JAMAAT, nextJamaat.isChecked)
                     .putBoolean(SHOW_PREVIOUS, previous.isChecked)
                     .putBoolean(HIJRI, hijri.isChecked)
                     .putBoolean(SHOW_NIGHT, night.isChecked)

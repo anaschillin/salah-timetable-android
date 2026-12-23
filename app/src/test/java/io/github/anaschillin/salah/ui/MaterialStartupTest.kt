@@ -75,6 +75,16 @@ class MaterialStartupTest {
         return false
     }
 
+    private fun findButton(root: View, label: String): MaterialButton? {
+        if (root is MaterialButton && root.text.toString() == label) return root
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                findButton(root.getChildAt(index), label)?.let { return it }
+            }
+        }
+        return null
+    }
+
     private fun containsMaterialButton(root: View): Boolean {
         if (root is MaterialButton) return true
         if (root is ViewGroup) {
@@ -104,9 +114,33 @@ class MaterialStartupTest {
             assertTrue(containsText(root, "Test Masjid"))
             assertTrue(containsText(root, "Yesterday"))
             assertTrue(containsText(root, "Tomorrow"))
+            assertTrue(containsText(root, "NEXT SALAH"))
+            assertTrue(containsText(root, "NEXT JAMAAT"))
+            assertTrue(containsText(root, "PREVIOUS JAMAAT"))
             assertTrue(containsText(root, "Islamic midnight"))
             assertTrue(containsText(root, "Last third begins"))
             assertTrue(containsMaterialButton(root))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun nextJamaatCanBeShownIndependentlyAndOnlyOnToday() {
+        approvedTimetable()
+        app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit()
+            .putBoolean("show_next_beginning", false)
+            .putBoolean("show_previous_jamaat", false)
+            .putBoolean("show_next_jamaat", true).commit()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val root = controller.get().window.decorView
+            assertTrue(containsText(root, "NEXT JAMAAT"))
+            assertFalse(containsText(root, "NEXT SALAH"))
+            assertFalse(containsText(root, "PREVIOUS JAMAAT"))
+            findButton(root, "Tomorrow")!!.performClick()
+            assertFalse(containsText(root, "PRAYER SUMMARY"))
+            findButton(root, "Today")!!.performClick()
+            assertTrue(containsText(root, "NEXT JAMAAT"))
         } finally {
             controller.pause().stop().destroy()
         }
