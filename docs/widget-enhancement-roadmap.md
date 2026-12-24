@@ -1,0 +1,123 @@
+# Home-screen widget enhancement roadmap
+
+Planning date: 24 December 2026.
+
+## Scope and baseline
+
+PR [#9](https://github.com/anaschillin/salah-timetable-android/pull/9) introduces and refines two native home-screen widgets. Preview `0.2.17` (version code 21) is the baseline for this roadmap: compact Daily Begin/Jamaat and Next Salah/Jamaat layouts, adaptive sizing, next Jamaat emphasis, past-row dimming, light/dark palettes, manual refresh and explicit snapshot timestamps. CI and real-device acceptance remain required before merging. The current PR is intentionally limited to this widget increment. None of the backlog below is implemented or authorized for release by this document.
+
+The supplied widget design references are inspiration for the following independently designed enhancements. All work must preserve the app's offline, published-mosque-timetable approach. Refer to the [overall implementation roadmap](implementation-roadmap.md) for non-widget milestones.
+
+## Prioritized backlog
+
+| ID | Enhancement | Priority | Suggested follow-up PR |
+| --- | --- | --- | --- |
+| W1 | Event-driven refresh and automatic prayer transitions | High | Widget timing and reliability |
+| W2 | Live next Salah/Jamaat countdowns | High | Live widget countdowns |
+| W3 | Stale snapshot, missing coverage and renewal guidance | High | Widget timing and reliability |
+| W4 | Dedicated square countdown widget | Medium | Additional widget variants |
+| W5 | Wide, compact five-prayer Jamaat strip | Medium | Additional widget variants |
+| W6 | Per-widget appearance and content options | Medium | Widget customization |
+| W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
+| W8 | Accessibility and adaptive layout refinements | Medium | Widget customization and every subsequent PR |
+| W9 | Local prayer reminders | Medium | Optional reminder scheduling |
+| W10 | Lock-screen widget feasibility | Later | Separate device/platform feasibility PR |
+
+### W1 — Event-driven refresh and automatic transitions
+
+Replace reliance on periodic host updates alone with a bounded, local refresh strategy. Reuse `DashboardLogic` and the approved timetable event model; keep next Salah and next Jamaat independent.
+
+- Determine the next relevant published event or mosque-local midnight, whichever occurs first. Recompute on delivery using current time and approved data, not cached target assumptions.
+- Investigate Android-supported scheduling mechanisms and their delivery, battery and permission constraints before choosing one. Prefer permission-free, inexact scheduling where practical; exact alarm access is a separate opt-in decision, not part of PR #9.
+- Recalculate after import/replacement/deletion, settings or timezone changes, clock changes, device reboot where supported and necessary, and widget add/remove/resize. Cancel obsolete schedules when no widgets remain. No continuous background polling or foreground service.
+- Handle delayed or skipped callbacks, Doze, Samsung battery restrictions, DST gaps/overlaps, day rollover and end-of-coverage. After Isha, show tomorrow's published Fajr only if the next civil day's row and event are known.
+
+**Acceptance:** transition each event independently; stale callbacks cannot restore obsolete values; Friday/next-day rollover and changed Jamaat times use the approved row. Device tests show actual scheduling behaviour rather than promising exact or guaranteed refresh. No new permission without review and privacy-CI coverage.
+
+### W2 — Live countdowns
+
+- Provide a clear time-to-event display for next Jamaat and optionally next Salah. Show the prayer name, published time and date when not today. Keep the timetable snapshot timestamp visible.
+- Investigate native RemoteViews Chronometer countdown support (including launcher/API differences) and use a monotonic time base where appropriate. Do not run per-second app background jobs. Validate how counters behave when clock/timezone changes, the display sleeps or the launcher delays refreshing.
+- Integrate with W1: a countdown must stop or transition safely when a target is reached. Never display a negative countdown, continue counting an expired event as upcoming, or imply a new event if its published value is unavailable. If reliable rollover cannot be achieved, retain static times and an honest snapshot label.
+- Consider non-colour-only urgent emphasis in the final 10 minutes (e.g. amber and a label), with adequate contrast; make this optional.
+
+**Acceptance:** verify before/at/after target, overdue refresh, midnight, DST, time changes, missing/expired data, screen-off/resume, manual refresh, 12/24-hour preference, and Samsung/stock Android launcher behaviour. Countdown urgency must stay meaningful under large text and accessibility settings.
+
+### W3 — Stale snapshots and timetable coverage
+
+- Differentiate a stale rendered snapshot from missing/expired approved source coverage and from storage/read failures. A local annual PDF is not inherently stale merely because it was imported months ago.
+- Show the last successful refresh; when the app can determine that a snapshot is outdated, show a short explicit status and a retry/Refresh action. Investigate host-side expiry limitations: if background execution is suspended, do not promise that a stale banner appears automatically.
+- For missing days or source expiry, show no approved times and open the app to review/import a new PDF. Consider an opt-in renewal warning before coverage ends, based on actual coverage rather than elapsed time since import.
+
+**Acceptance:** simulate missed refresh, date change, failed database load, deletion, replacement, expired annual coverage and missing internal dates. Never silently fall back to fabricated prayer times.
+
+### W4 — Dedicated square countdown widget
+
+- Provide a launcher-selectable, compact approximately 2×2 widget, centred on the next Jamaat or next Salah with a large published time, countdown (only after W2 is reliable), mosque name and refresh access.
+- Keep a readable static date/time fallback at unsupported sizes or when data is unavailable; allow resize within tested bounds. Do not replace existing widget variants.
+
+**Acceptance:** fits actual 2×2 launcher placements, scales without clipping, accurately distinguishes today's and tomorrow's events, and survives add/remove, resize and upgrade.
+
+### W5 — Wide Jamaat strip
+
+- Provide a separate horizontal approximately 4×1 five-prayer Jamaat-only widget: Fajr, Dhuhr/Jumu'ah, Asr, Maghrib and Isha, with the corresponding published times and next Jamaat indicator.
+- Keep the current 4×1 upcoming Salah/Jamaat widget separate. Use adaptive sizing, a concise date/snapshot indicator and accessible refresh; missing times show a dash. Widen or fall back safely on launchers whose actual cell dimensions cannot support all columns.
+
+**Acceptance:** all five labels and 12/24-hour times are legible at supported widths, Friday and end-of-day states are correct, past/next status is conveyed without colour dependence, and no data is clipped.
+
+### W6 — Per-widget appearance and content settings
+
+- Consider an Android widget configuration screen and reconfiguration action. Save settings privately by widget ID, clean up removed instances, and retain defaults for existing placements.
+- Provide useful controls: follow system/light/dark or Classic palette; optional dynamic Material colours where supported; compact/comfortable density, text size where practical, mosque name/date, next event priority (Jamaat or Salah), past dimming, and optional countdown/urgency once supported.
+- Keep settings local with no external image downloads or networking. Preserve the app-wide 12/24-hour setting by default; only add per-widget overrides if useful. Consider supporting mosque selection only after multi-mosque data storage is implemented.
+
+**Acceptance:** independent widget instances retain chosen settings after restart and APK upgrade; existing widgets still render after migration; invalid preferences fall back safely; contrast and fit remain acceptable across all themes.
+
+### W7 — Additional timetable context
+
+- Optional published Sunrise beneath Fajr or within a larger widget, clearly contextual rather than a sixth prayer or Jamaat. Hide or explicitly mark missing values.
+- Optional Hijri date or separate Hijri widget, explicitly labelled calculated if derived from the existing Hijrah calendar. Do not imply a printed or local moonsighting date unless that data source is genuinely supported.
+- Continue correct Friday Jumu'ah labelling and use the published midday Jamaat rules. Display a Khutbah time only if explicit source support is introduced and validated; do not derive it from Dhuhr or Jumu'ah.
+- In an expanded upcoming view, consider the following published event, including tomorrow's time when it differs. Don't squeeze additional content into the smallest widgets.
+
+**Acceptance:** correct Friday and non-Friday rows, source provenance, missing values, next-day changes and selection of optional fields; no fabricated Khutbah, Sunrise, Hijri source or Jamaat values.
+
+### W8 — Accessibility and responsive layout
+
+- Test compact and expanded configurations on different launcher grids, small/large phones and tablets, portrait/landscape, large font and display scaling, long mosque names and 12-hour times.
+- Use accessible descriptions for prayer, Beginning, Jamaat, time and status; ensure reading order, visible non-colour cues for next/past states, sufficient contrast in normal/highlight/urgent states, and practical touch targets for refresh and opening the app.
+- Investigate spacing, rounded highlight treatment, and typography that preserve table alignment and compact sizing without excessive dead space. Prefer native supported RemoteViews features; evaluate Glance only if it offers measurable benefits and can preserve compatibility, privacy and dependency constraints.
+
+**Acceptance:** TalkBack and real launcher checks; no clipping, overlap, unreadably small text, hidden controls or giant unused space. Validate both default and resized widgets with manual and automatic refresh.
+
+### W9 — Local prayer reminders
+
+- Optional per-prayer Beginning and/or Jamaat notifications, configurable offsets (including 10/15 minutes before), channels and privacy-conscious lock-screen text. Off by default; no background activity or permission prompts when disabled.
+- Use the same approved event model; handle schedules after import, replacement, deletion, reboot, timezone changes and permission revocation. Don't send outdated or duplicate reminders after a delayed callback.
+- Review notification and exact-alarm permissions separately, with explicit approval, platform policy verification and manifest allowlist/privacy tests. Fajr and Tahajjud alarms belong to the separate overall roadmap; they are not required for widget delivery.
+
+**Acceptance:** opt-in, denial, revocation, disabled behaviour, event offsets, cancellation, timezone/DST and battery-restricted devices work as designed; do not claim guaranteed notification delivery.
+
+### W10 — Lock-screen widget feasibility
+
+Investigate platform and launcher support, particularly Samsung One UI and relevant Android versions. Distinguish supported home-screen widgets from lock-screen/AOD integration; do not advertise compatibility until demonstrated on actual supported devices. Minimize prayer/time visibility on the lock screen when the user prefers privacy. No unsupported system hooks or new privileged permissions.
+
+**Acceptance:** document supported environments and limitations, validate placement and behaviour on physical devices, and keep unsupported devices unaffected.
+
+## Delivery sequence and release gates
+
+1. Finish and device-test PR #9; merge only after approval. No backlog implementation in that PR.
+2. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
+3. W2: add countdowns against that foundation, with safe expiry behaviour.
+4. W4 + W5: add individually selectable widget variants without replacing existing placements.
+5. W6 + W7 + W8: add configuration and context incrementally; include W8 checks in every PR.
+6. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
+7. W10: feasibility first, then a separate implementation if supported.
+
+For each code PR, increment version code/name for the installable preview, retain the existing preview app ID and pinned signing certificate, and publish the test APK through the existing GitHub Actions pipeline. Run pure Kotlin event/model tests, Robolectric RemoteViews/lifecycle tests, Android build and privacy checks; verify XML resources, upgrade/data retention, no-timetable and coverage gaps, Friday and next-day rollovers, ambiguous/nonexistent local times, multiple widget sizes and light/dark display.
+
+Real-device gates: Samsung Galaxy S24 Ultra / One UI (current feedback device), plus a stock Android launcher and tablet/other sizing configuration where available. Record actual update behaviour under screen lock, idle/Doze and battery saver when testing timing-related features. Keep the no-INTERNET, no-analytics, no-cloud and approved-PDF-only contract. No additional permission, scheduling guarantee, data source, or major UI framework change without a separate reviewed decision. Public release remains subject to the broader project's security and PDF audit gates.
+
+## Out of scope
+
+General app UI redesign, multi-mosque and multi-year storage, new PDF source adapters, calendar browsing, Qibla and prayer tracking remain in the [overall implementation roadmap](implementation-roadmap.md). They should not be bundled into widget follow-up PRs except when a separately approved prerequisite is necessary.

@@ -8,7 +8,7 @@ Planning date: 22 December 2026. Scope: improve everyday usability while keeping
 | --- | --- | --- |
 | 0.2.12 | Islamic night card and pure calculation model | Maghrib beginning to next-day Fajr beginning; midpoint and start of last third, selected dates, DST, missing values and persisted display switch. No new permissions. |
 | 0.2.13 | Live next Jamaat and shared dashboard event state | Independent next Salah/Jamaat and optional counters; Friday semantics, rollover, missing rows, timezone and refresh tests. |
-| 0.2.14–0.2.16 | Native home-screen widgets | Start with daily timetable and combined next Salah/Jamaat; scalable sizes, selectable 12/24h, light/dark, source name, local store, tap to app, deletion/re-import refresh and truthful stale/empty states. No continuous background polling or new permissions for the first widget preview. |
+| 0.2.14–0.2.17 | Native home-screen widgets | Start with daily timetable and combined next Salah/Jamaat; scalable sizes, selectable 12/24h, light/dark, source name, local store, tap to app, deletion/re-import refresh and truthful stale/empty states. No continuous background polling or new permissions for the first widget preview. |
 | Next | Material 3 Expressive polish | Keep Classic and Material You choices and compact/standard/detailed layouts; review responsive typography, shapes, hierarchy, contrast and accessibility. Use stable native Material APIs; no wholesale UI rewrite unless separately approved. |
 | Next | Salah/Jamaat reminders | Opt-in per prayer/event with configurable offsets, channels and privacy-conscious lock-screen text. Establish narrowly scoped manifest allowlist and feature-off behavior first. Verify permission denial, scheduling reliability, timezone changes, battery restrictions, reboot, import, deletion, missing dates and notification revocation. |
 | Next | Fajr and Tahajjud alarms | Separate opt-in alarms with configurable offsets and snooze; use derived last-third times only when valid. Verify Android exact-alarm capability and permission policy; no claim of guaranteed delivery, no silent fallback to wrong times. |
@@ -42,3 +42,7 @@ Device feedback showed excessive unused height with the original 4×4/4×3 defau
 
 ### Second widget sizing follow-up (0.2.16)
 The daily card is now allowed to shrink to 156dp. The upcoming card requests 4×1 and uses a compact horizontal refresh control on short hosts; larger sizes use a two-column layout. The timestamp specifies the snapshot date, so same-day events omit redundant dates while next-day events explicitly retain their date. Actual cells depend on launcher grid and font size; manual re-add or resize may be needed.
+
+
+### Widget visual follow-up (0.2.17)
+Next Jamaat has primary visual emphasis in both upcoming layouts; the daily table highlights the next published congregation today and dims passed published times as of the snapshot. No live countdowns or new permissions are added. Further work is tracked separately in the [home-screen widget enhancement roadmap](widget-enhancement-roadmap.md); the current PR remains limited to widget presentation and its acceptance tests.
