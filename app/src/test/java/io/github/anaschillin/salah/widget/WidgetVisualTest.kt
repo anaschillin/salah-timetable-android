@@ -64,6 +64,7 @@ class WidgetVisualTest {
             }
             if (name == "upcoming-compact-stretched") {
                 assertTrue("Larger host must permit a reference-sized hero", primary.textSize >= 36 * density)
+                assertTrue("Tomorrow secondary time must remain prominent", secondary.textSize >= 21 * density)
             }
         }
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
