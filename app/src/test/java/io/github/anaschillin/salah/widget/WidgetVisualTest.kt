@@ -53,7 +53,7 @@ class WidgetVisualTest {
             val primary = root.findViewById<TextView>(R.id.widget_next_jamaat)
             val secondary = root.findViewById<TextView>(R.id.widget_next_salah)
             assertTrue("Refresh icon must fit", refresh.height >= refresh.lineHeight - 2 * density)
-            assertTrue("Jamaat must be visually dominant", primary.textSize >= secondary.textSize * 1.2f)
+            assertTrue("$name: Jamaat must be visually dominant (${primary.textSize} vs ${secondary.textSize})", primary.textSize >= secondary.textSize * 1.2f)
             for (event in listOf(primary, secondary)) {
                 val layout = event.layout
                 assertTrue("$name: label and complete time must fit two lines", layout.lineCount == 2 &&
