@@ -49,6 +49,16 @@ class WidgetTest {
             assertEquals("Widget Masjid", daily.findViewById<TextView>(R.id.widget_mosque).text.toString())
             assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_table).visibility)
             assertEquals("14:15", daily.findViewById<TextView>(R.id.widget_jamaat_2).text.toString())
+            assertEquals(context.getColor(R.color.widget_highlight),
+                (daily.findViewById<View>(R.id.widget_row_2).background as android.graphics.drawable.ColorDrawable).color)
+            assertEquals(context.getColor(R.color.widget_highlight_ink),
+                daily.findViewById<TextView>(R.id.widget_jamaat_2).currentTextColor)
+            val passed = WidgetUpdater.loadSnapshot(context, Instant.parse("2026-12-24T14:16:00Z"))
+            WidgetUpdater.dailyViews(context, passed).reapply(context, daily)
+            assertEquals(android.graphics.Color.TRANSPARENT,
+                (daily.findViewById<View>(R.id.widget_row_2).background as? android.graphics.drawable.ColorDrawable)?.color ?: android.graphics.Color.TRANSPARENT)
+            assertEquals(context.getColor(R.color.widget_past),
+                daily.findViewById<TextView>(R.id.widget_jamaat_2).currentTextColor)
             val compact = WidgetUpdater.upcomingViews(context, snapshot).apply(context, FrameLayout(context))
             assertTrue(compact.findViewById<TextView>(R.id.widget_next_jamaat).text.toString().endsWith("14:15"))
             val oneRow = WidgetUpdater.upcomingViews(context, snapshot, 286, 76).apply(context, FrameLayout(context))

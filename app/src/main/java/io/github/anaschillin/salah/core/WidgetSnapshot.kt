@@ -17,7 +17,9 @@ data class WidgetSnapshot(
     val compactNextSalah: String = nextSalah,
     val compactNextJamaat: String = nextJamaat,
 ) {
-    data class Row(val name: String, val beginning: String, val jamaat: String)
+    enum class RowState { NORMAL, NEXT_JAMAAT, PAST }
+    data class Row(val name: String, val beginning: String, val jamaat: String,
+        val state: RowState = RowState.NORMAL)
 
     companion object {
         fun create(
@@ -38,11 +40,25 @@ data class WidgetSnapshot(
             val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
             val updateStamp = "${local.format(dateFormat)} · ${DashboardLogic.displayTime(local.toLocalTime(), use24Hour)}"
             val day = DashboardLogic.rowForDate(table, today)
-            val lines = day?.let { DashboardLogic.lines(it) }?.map { line ->
-                Row(line.name, DashboardLogic.displayTime(line.beginning, use24Hour),
-                    DashboardLogic.displayTime(line.jamaat, use24Hour))
-            }.orEmpty()
             val live = DashboardLogic.liveSummary(table, zone, now)
+            // Only mark published times as passed when their local instant is unambiguous.
+            fun passed(time: java.time.LocalTime?): Boolean {
+                if (time == null) return false
+                val dateTime = today.atTime(time)
+                val offset = zone.rules.getValidOffsets(dateTime).singleOrNull() ?: return false
+                return !dateTime.toInstant(offset).isAfter(now)
+            }
+            val lines = day?.let { DashboardLogic.lines(it) }?.map { line ->
+                val next = live.nextJamaat
+                val state = when {
+                    next != null && next.event.at.toLocalDate() == today &&
+                        next.name == line.name && next.event.at.toLocalTime() == line.jamaat -> RowState.NEXT_JAMAAT
+                    passed(line.jamaat) && (line.beginning == null || passed(line.beginning)) -> RowState.PAST
+                    else -> RowState.NORMAL
+                }
+                Row(line.name, DashboardLogic.displayTime(line.beginning, use24Hour),
+                    DashboardLogic.displayTime(line.jamaat, use24Hour), state)
+            }.orEmpty()
             fun event(data: DashboardLogic.Highlight?): String {
                 if (data == null) return "—"
                 val at = data.event.at

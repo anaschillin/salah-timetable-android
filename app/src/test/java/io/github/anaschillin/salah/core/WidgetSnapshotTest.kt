@@ -32,6 +32,8 @@ class WidgetSnapshotTest {
         assertEquals("4:00 pm", snap.rows.first { it.name == "Maghrib" }.beginning)
         assertEquals("—", snap.rows.first { it.name == "Asr" }.jamaat)
         assertTrue(snap.updated.contains("4:05 pm"))
+        assertEquals(WidgetSnapshot.RowState.NEXT_JAMAAT, snap.rows.first { it.name == "Maghrib" }.state)
+        assertEquals(WidgetSnapshot.RowState.NORMAL, snap.rows.first { it.name == "Isha" }.state)
     }
 
     @Test fun snapshotShowsNextDayWithExplicitDateAndRefreshStamp() {
@@ -42,6 +44,9 @@ class WidgetSnapshotTest {
         assertEquals("Fajr · Fri 25 Dec 07:00", snap.nextJamaat)
         assertEquals("Fajr · 07:00\nFri 25 Dec", snap.compactNextJamaat)
         assertTrue(snap.updated.contains("23:00"))
+        assertEquals(WidgetSnapshot.RowState.PAST, snap.rows.first { it.name == "Maghrib" }.state)
+        assertTrue(snap.rows.none { it.state == WidgetSnapshot.RowState.NEXT_JAMAAT })
+        assertEquals(WidgetSnapshot.RowState.NORMAL, snap.rows.first { it.name == "Isha" }.state)
     }
 
     @Test fun emptyAndOutOfCoverageStatesNeverInventTimes() {

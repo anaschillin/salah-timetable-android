@@ -3,4 +3,7 @@
     <color name="widget_ink">#EEF8F4</color>
     <color name="widget_muted">#BACDC7</color>
     <color name="widget_accent">#73D0AD</color>
+    <color name="widget_past">#9DB2B5</color>
+    <color name="widget_highlight">#6FD3AB</color>
+    <color name="widget_highlight_ink">#06231A</color>
 </resources>

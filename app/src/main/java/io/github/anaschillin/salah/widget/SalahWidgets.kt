@@ -127,10 +127,27 @@ object WidgetUpdater {
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
             val beginnings = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
+            val rowIds = intArrayOf(R.id.widget_row_0, R.id.widget_row_1, R.id.widget_row_2, R.id.widget_row_3, R.id.widget_row_4)
             for (index in names.indices) {
                 val row = snapshot.rows.getOrNull(index)
-                for (id in intArrayOf(names[index], beginnings[index], jamaats[index]))
+                val highlight = row?.state == WidgetSnapshot.RowState.NEXT_JAMAAT
+                val ink = context.getColor(when (row?.state) {
+                    WidgetSnapshot.RowState.NEXT_JAMAAT -> R.color.widget_highlight_ink
+                    WidgetSnapshot.RowState.PAST -> R.color.widget_past
+                    else -> R.color.widget_ink
+                })
+                setInt(rowIds[index], "setBackgroundColor",
+                    if (highlight) context.getColor(R.color.widget_highlight) else android.graphics.Color.TRANSPARENT)
+                for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
+                    setTextColor(id, ink)
+                }
+                val description = when (row?.state) {
+                    WidgetSnapshot.RowState.NEXT_JAMAAT -> "${row?.name ?: "Prayer"}, next Jamaat as of last refresh"
+                    WidgetSnapshot.RowState.PAST -> "${row?.name ?: "Prayer"}, published Jamaat time passed as of last refresh"
+                    else -> row?.name ?: "Prayer"
+                }
+                setContentDescription(names[index], description)
                 setTextViewText(names[index], row?.name ?: "—")
                 setTextViewText(beginnings[index], row?.beginning ?: "—")
                 setTextViewText(jamaats[index], row?.jamaat ?: "—")
