@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_body" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_background" android:padding="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/widget_mosque" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:textColor="@color/widget_ink" android:textStyle="bold" android:textSize="17sp"
+                android:maxLines="1" android:ellipsize="end" android:text="Salah Timetable" />
+            <TextView android:id="@+id/widget_updated" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:textColor="@color/widget_muted" android:textSize="12sp" android:maxLines="2" />
+        </LinearLayout>
+        <TextView android:id="@+id/widget_refresh" android:layout_width="wrap_content" android:layout_height="48dp"
+            android:minWidth="48dp" android:minHeight="48dp" android:gravity="center" android:text="Refresh" android:contentDescription="Refresh prayer widget"
+            android:includeFontPadding="false" android:textColor="@color/widget_accent" android:textStyle="bold" android:textSize="13sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_weight="1" android:gravity="center_vertical" android:includeFontPadding="false"
+        android:textColor="@color/widget_muted" android:textSize="13sp" android:text="Loading timetable…" />
+    <LinearLayout android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:orientation="vertical" android:gravity="center_vertical" android:paddingEnd="4dp">
+            <TextView android:id="@+id/widget_label_salah" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:textColor="@color/widget_muted" android:textSize="12sp" android:text="Next Salah" />
+            <TextView android:id="@+id/widget_next_salah" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:textColor="@color/widget_accent" android:textStyle="bold"
+                android:textSize="16sp" android:text="—" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="4dp">
+            <TextView android:id="@+id/widget_label_jamaat" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:textColor="@color/widget_muted" android:textSize="12sp" android:text="Next Jamaat" />
+            <TextView android:id="@+id/widget_next_jamaat" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:textColor="@color/widget_accent" android:textStyle="bold"
+                android:textSize="16sp" android:text="—" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

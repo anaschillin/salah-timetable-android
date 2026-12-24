@@ -8,6 +8,11 @@ object WidgetSizing {
         else -> 13f
     }
 
+    // Launcher option heights are in dp. Unknown size uses the expanded layout.
+    fun compactUpcoming(heightDp: Int): Boolean = heightDp in 1..115
+
+    fun compactUpcomingTextSp(widthDp: Int): Float = if (widthDp >= 320) 15f else 13f
+
     fun upcomingTextSp(widthDp: Int, heightDp: Int): Float = when {
         widthDp >= 320 && heightDp >= 240 -> 23f
         widthDp >= 270 && heightDp >= 180 -> 19f

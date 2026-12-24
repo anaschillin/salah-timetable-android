@@ -138,18 +138,23 @@ object WidgetUpdater {
             attachActions(context, this, DailyTimetableWidget::class.java)
         }
 
-    internal fun upcomingViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0): RemoteViews =
-        RemoteViews(context.packageName, R.layout.widget_upcoming).apply {
+    internal fun upcomingViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0): RemoteViews {
+        val compact = WidgetSizing.compactUpcoming(heightDp)
+        val layout = if (compact) R.layout.widget_upcoming else R.layout.widget_upcoming_expanded
+        return RemoteViews(context.packageName, layout).apply {
             common(this, snapshot)
             setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
-            val size = WidgetSizing.upcomingTextSp(widthDp, heightDp)
-            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, maxOf(17f, size - 2f))
+            val size = if (compact) WidgetSizing.compactUpcomingTextSp(widthDp)
+                else WidgetSizing.upcomingTextSp(widthDp, heightDp)
+            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP,
+                if (compact) 14f else maxOf(17f, size - 2f))
             for (id in intArrayOf(R.id.widget_next_salah, R.id.widget_next_jamaat))
                 setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
             for (id in intArrayOf(R.id.widget_label_salah, R.id.widget_label_jamaat))
-                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(12f, size - 4f))
-            setTextViewText(R.id.widget_next_salah, snapshot.nextSalah)
-            setTextViewText(R.id.widget_next_jamaat, snapshot.nextJamaat)
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else maxOf(12f, size - 4f))
+            setTextViewText(R.id.widget_next_salah, snapshot.compactNextSalah)
+            setTextViewText(R.id.widget_next_jamaat, snapshot.compactNextJamaat)
             attachActions(context, this, UpcomingPrayerWidget::class.java)
         }
+    }
 }

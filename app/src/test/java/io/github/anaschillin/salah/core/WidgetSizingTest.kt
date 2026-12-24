@@ -1,6 +1,8 @@
 package io.github.anaschillin.salah.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class WidgetSizingTest {
@@ -9,6 +11,15 @@ class WidgetSizingTest {
         assertEquals(16f, WidgetSizing.upcomingTextSp(230, 130), 0f)
         assertEquals(13f, WidgetSizing.dailyTextSp(0, 0), 0f)
         assertEquals(16f, WidgetSizing.upcomingTextSp(0, 0), 0f)
+    }
+
+    @Test fun oneRowUsesCompactLayoutAndExpandedSizesUseTwoColumns() {
+        assertTrue(WidgetSizing.compactUpcoming(72))
+        assertTrue(WidgetSizing.compactUpcoming(115))
+        assertFalse(WidgetSizing.compactUpcoming(116))
+        assertFalse(WidgetSizing.compactUpcoming(0))
+        assertEquals(13f, WidgetSizing.compactUpcomingTextSp(250), 0f)
+        assertEquals(15f, WidgetSizing.compactUpcomingTextSp(350), 0f)
     }
 
     @Test fun largerWidgetsUseMoreReadableTypeButNarrowOnesDoNotOvergrow() {

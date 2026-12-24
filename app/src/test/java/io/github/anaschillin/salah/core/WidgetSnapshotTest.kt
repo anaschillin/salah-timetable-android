@@ -28,6 +28,7 @@ class WidgetSnapshotTest {
         assertTrue(snap.nextSalah.startsWith("Isha"))
         assertTrue(snap.nextJamaat.startsWith("Maghrib"))
         assertTrue(snap.nextJamaat.endsWith("4:10 pm"))
+        assertEquals("Maghrib · 4:10 pm", snap.compactNextJamaat)
         assertEquals("4:00 pm", snap.rows.first { it.name == "Maghrib" }.beginning)
         assertEquals("—", snap.rows.first { it.name == "Asr" }.jamaat)
         assertTrue(snap.updated.contains("4:05 pm"))
@@ -39,6 +40,7 @@ class WidgetSnapshotTest {
         assertEquals("Thu 24 Dec", snap.date)
         assertEquals("Fajr · Fri 25 Dec 06:00", snap.nextSalah)
         assertEquals("Fajr · Fri 25 Dec 07:00", snap.nextJamaat)
+        assertEquals("Fajr · 07:00\nFri 25 Dec", snap.compactNextJamaat)
         assertTrue(snap.updated.contains("23:00"))
     }
 
