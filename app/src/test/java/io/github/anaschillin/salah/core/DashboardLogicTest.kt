@@ -249,4 +249,92 @@ class DashboardLogicTest {
         assertEquals("Fajr", DashboardLogic.lines(withSunrise).first().name)
     }
 
+
+    @Test fun upcomingSalahAndJamaatAreIndependentBetweenBeginningAndCongregation() {
+        val now = Instant.parse("2026-11-08T16:25:00Z")
+        val state = DashboardLogic.liveSummary(table, zone, now)
+        assertEquals(PrayerField.ISHA_BEGIN, state.nextBeginning?.event?.field)
+        assertEquals(PrayerField.MAGHRIB_JAMAAT, state.nextJamaat?.event?.field)
+        assertEquals(PrayerField.DHUHR_JAMAAT, state.previousJamaat?.event?.field)
+        assertEquals("00:02:00", state.nextJamaat?.event?.countdown(now))
+        assertEquals(LocalTime.of(16, 27), state.nextJamaat?.jamaat)
+    }
+
+    @Test fun nextJamaatRollsAtExactEventAndPreviousUpdatesTogether() {
+        val at = Instant.parse("2026-11-08T16:27:00Z")
+        val before = DashboardLogic.liveSummary(table, zone, at.minusSeconds(1))
+        val after = DashboardLogic.liveSummary(table, zone, at)
+        assertEquals(PrayerField.MAGHRIB_JAMAAT, before.nextJamaat?.event?.field)
+        assertEquals(PrayerField.ISHA_JAMAAT, after.nextJamaat?.event?.field)
+        assertEquals(PrayerField.MAGHRIB_JAMAAT, after.previousJamaat?.event?.field)
+        assertEquals(before.nextBeginning, after.nextBeginning)
+    }
+
+    @Test fun nextJamaatAfterIshaRollsToTomorrowAndDoesNotInventBeyondCoverage() {
+        val upcoming = DashboardLogic.nextJamaat(table, zone, Instant.parse("2026-11-08T22:00:00Z"))
+        assertEquals(PrayerField.FAJR_JAMAAT, upcoming?.event?.field)
+        assertEquals(monday.date, upcoming?.event?.at?.toLocalDate())
+        assertNull(DashboardLogic.nextJamaat(table, zone, Instant.parse("2026-11-09T20:01:00Z")))
+        assertNull(DashboardLogic.nextJamaat(table, zone, Instant.parse("2026-11-07T23:00:00Z")))
+    }
+
+    @Test fun missingJamaatDoesNotUseBeginningSunriseSehriOrIftar() {
+        val onlyBeginnings = DayRow(sunday.date, mapOf(
+            PrayerField.FAJR_BEGIN to LocalTime.of(5, 0),
+            PrayerField.SUNRISE to LocalTime.of(7, 0),
+            PrayerField.SEHRI_END to LocalTime.of(4, 50),
+            PrayerField.IFTAR to LocalTime.of(16, 20)))
+        val incomplete = Timetable(listOf(onlyBeginnings), hash)
+        val now = Instant.parse("2026-11-08T00:00:00Z")
+        assertEquals(PrayerField.FAJR_BEGIN, DashboardLogic.nextBeginning(incomplete, zone, now)?.event?.field)
+        assertNull(DashboardLogic.nextJamaat(incomplete, zone, now))
+    }
+
+    @Test fun nextJamaatUsesMasjidTimezoneAndRecomputesAfterClockChanges() {
+        val dubai = ZoneId.of("Asia/Dubai")
+        val first = DashboardLogic.nextJamaat(table, dubai, Instant.parse("2026-11-08T02:39:59Z"))
+        assertEquals(Instant.parse("2026-11-08T02:40:00Z"), first?.event?.at?.toInstant())
+        val later = DashboardLogic.nextJamaat(table, dubai, Instant.parse("2026-11-08T02:40:00Z"))
+        assertEquals(PrayerField.DHUHR_JAMAAT, later?.event?.field)
+        assertEquals(first, DashboardLogic.nextJamaat(table, dubai, Instant.parse("2026-11-08T02:39:59Z")))
+    }
+
+    @Test fun fridayPrefersExplicitJumuahAndPreservesPublishedMiddayFallback() {
+        val friday = DayRow(LocalDate.of(2026, 11, 6), mapOf(
+            PrayerField.DHUHR_BEGIN to LocalTime.of(11, 54),
+            PrayerField.DHUHR_JAMAAT to LocalTime.of(12, 10),
+            PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 35)))
+        val now = Instant.parse("2026-11-06T12:00:00Z")
+        val explicit = DashboardLogic.nextJamaat(Timetable(listOf(friday), hash), zone, now)
+        assertEquals(PrayerField.JUMUAH_JAMAAT, explicit?.event?.field)
+        assertEquals("Jumu'ah", explicit?.name)
+        assertEquals(LocalTime.of(12, 35), explicit?.jamaat)
+        val fallbackRow = friday.copy(times = friday.times - PrayerField.JUMUAH_JAMAAT)
+        val fallback = DashboardLogic.nextJamaat(Timetable(listOf(fallbackRow), hash), zone, now)
+        assertEquals(PrayerField.DHUHR_JAMAAT, fallback?.event?.field)
+        assertEquals(LocalTime.of(12, 10), fallback?.jamaat)
+        assertEquals(fallback?.jamaat, DashboardLogic.lines(fallbackRow)[1].jamaat)
+    }
+
+    @Test fun DSTGapAndOverlapEventsAreNotSilentlyShiftedOrDuplicated() {
+        for (date in listOf(LocalDate.of(2026, 3, 29), LocalDate.of(2026, 10, 25))) {
+            val row = DayRow(date, mapOf(PrayerField.FAJR_JAMAAT to LocalTime.of(1, 30)))
+            val t = Timetable(listOf(row), hash)
+            val before = date.atStartOfDay(zone).toInstant()
+            assertNull(DashboardLogic.nextJamaat(t, zone, before))
+            assertNull(DashboardLogic.previousJamaat(t, zone, before.plusSeconds(4 * 3600L)))
+        }
+    }
+
+    @Test fun summaryPlacementSupportsAllThreeIndependentSwitches() {
+        val mode = DashboardLogic.Mode.STANDARD
+        assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
+            DashboardLogic.summaryPlacement(380, mode, false, false, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
+            DashboardLogic.summaryPlacement(380, mode, true, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.PAIRED,
+            DashboardLogic.summaryPlacement(700, mode, true, true, true).arrangement)
+        assertEquals(DashboardLogic.SummaryArrangement.COMPACT,
+            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.COMPACT, true, true, true).arrangement)
+    }
 }

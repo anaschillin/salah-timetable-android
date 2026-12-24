@@ -5,7 +5,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -31,8 +30,9 @@ object DashboardLogic {
         mode: Mode,
         showNext: Boolean,
         showPrevious: Boolean,
+        showNextJamaat: Boolean = false,
     ): SummaryPlacement {
-        val count = listOf(showNext, showPrevious).count { it }
+        val count = listOf(showNext, showPrevious, showNextJamaat).count { it }
         if (count == 0) return SummaryPlacement(SummaryArrangement.HIDDEN, false)
         val inlineTimes = contentWidthDp >= 340
         if (mode == Mode.COMPACT) return SummaryPlacement(SummaryArrangement.COMPACT, inlineTimes)
@@ -62,6 +62,19 @@ object DashboardLogic {
         val jamaat: LocalTime?,
     )
 
+    /** A single clock snapshot for the dashboard and future widgets. */
+    data class LiveSummary(
+        val nextBeginning: Highlight?,
+        val nextJamaat: Highlight?,
+        val previousJamaat: Highlight?,
+    )
+
+    fun liveSummary(table: Timetable, zone: ZoneId, now: Instant): LiveSummary = LiveSummary(
+        nextBeginning(table, zone, now),
+        nextJamaat(table, zone, now),
+        previousJamaat(table, zone, now),
+    )
+
     fun rowForDate(table: Timetable, date: LocalDate): DayRow? = table.rows.firstOrNull { it.date == date }
 
     /** The selected date never changes the actual live event calculation. */
@@ -76,7 +89,7 @@ object DashboardLogic {
         return listOf(
             PrayerLine("Fajr", t[PrayerField.FAJR_BEGIN], t[PrayerField.FAJR_JAMAAT]),
             PrayerLine(if (friday) "Jumu'ah" else "Dhuhr", t[PrayerField.DHUHR_BEGIN],
-                t[if (friday) PrayerField.JUMUAH_JAMAAT else PrayerField.DHUHR_JAMAAT],
+                t[PrayerEvents.middayJamaatField(day)],
                 if (friday) "Jumu'ah" else "Jamaat"),
             PrayerLine("Asr", t[PrayerField.ASR_BEGIN], t[PrayerField.ASR_JAMAAT]),
             PrayerLine("Maghrib", t[PrayerField.MAGHRIB_BEGIN], t[PrayerField.MAGHRIB_JAMAAT]),
@@ -98,8 +111,8 @@ object DashboardLogic {
         val source = rowForDate(table, event.at.toLocalDate())
         val pair = mapping(event.field)
         val begins = pair?.first?.let { source?.times?.get(it) }
-        val jamaatField = if (pair?.first == PrayerField.DHUHR_BEGIN && event.at.dayOfWeek.value == 5) {
-            PrayerField.JUMUAH_JAMAAT
+        val jamaatField = if (pair?.first == PrayerField.DHUHR_BEGIN && source != null) {
+            PrayerEvents.middayJamaatField(source)
         } else pair?.second
         val jamaat = jamaatField?.let { source?.times?.get(it) }
         val friday = event.at.dayOfWeek.value == 5
@@ -120,24 +133,13 @@ object DashboardLogic {
     fun nextBeginning(table: Timetable, zone: ZoneId, now: Instant): Highlight? =
         PrayerEvents.next(table, zone, now, false)?.let { highlight(table, it) }
 
+    /** Independent next published congregation, never a prayer beginning. */
+    fun nextJamaat(table: Timetable, zone: ZoneId, now: Instant): Highlight? =
+        PrayerEvents.next(table, zone, now, true)?.let { highlight(table, it) }
+
     /** Most recent published Jamaat in the current or immediately preceding civil day. */
-    fun previousJamaat(table: Timetable, zone: ZoneId, now: Instant): Highlight? {
-        val today = now.atZone(zone).toLocalDate()
-        val event = table.rows.asSequence()
-            .filter { it.date == today || it.date == today.minusDays(1) }
-            .flatMap { row -> row.times.asSequence()
-                .filter { (field, _) ->
-                    field.congregation &&
-                        (field != PrayerField.JUMUAH_JAMAAT || row.date.dayOfWeek.value == 5) &&
-                        (field != PrayerField.DHUHR_JAMAAT ||
-                            row.date.dayOfWeek.value != 5 ||
-                            !row.times.containsKey(PrayerField.JUMUAH_JAMAAT))
-                }
-                .map { (field, at) -> PrayerEvent(field, ZonedDateTime.of(row.date, at, zone)) } }
-            .filter { !it.at.toInstant().isAfter(now) }
-            .maxByOrNull { it.at.toInstant() }
-        return event?.let { highlight(table, it) }
-    }
+    fun previousJamaat(table: Timetable, zone: ZoneId, now: Instant): Highlight? =
+        PrayerEvents.previousJamaat(table, zone, now)?.let { highlight(table, it) }
 
     /** A missing source value stays absent: no implied sunrise, Iftar, or Jamaat. */
     fun displayTime(time: LocalTime?, use24Hour: Boolean): String = time?.format(

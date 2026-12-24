@@ -53,26 +53,48 @@ data class PrayerEvent(val field: PrayerField, val at: ZonedDateTime) {
 }
 
 object PrayerEvents {
+    /** Use the explicit Friday field when present, otherwise the published midday field. */
+    fun middayJamaatField(row: DayRow): PrayerField =
+        if (row.date.dayOfWeek.value == 5 && row.times.containsKey(PrayerField.JUMUAH_JAMAAT))
+            PrayerField.JUMUAH_JAMAAT else PrayerField.DHUHR_JAMAAT
+
+    private fun events(row: DayRow, zone: ZoneId, jamaat: Boolean): Sequence<PrayerEvent> =
+        row.times.asSequence()
+            .filter { (field, _) ->
+                field.congregation == jamaat &&
+                    field != PrayerField.SUNRISE &&
+                    field != PrayerField.SEHRI_END &&
+                    field != PrayerField.IFTAR &&
+                    (field !in listOf(PrayerField.DHUHR_JAMAAT, PrayerField.JUMUAH_JAMAAT) ||
+                        field == middayJamaatField(row))
+            }
+            .mapNotNull { (field, time) ->
+                // A published wall-clock time has no offset. Never silently move a
+                // prayer in a DST gap or choose one of two ambiguous occurrences.
+                val local = row.date.atTime(time)
+                val offset = zone.rules.getValidOffsets(local).singleOrNull()
+                    ?: return@mapNotNull null
+                PrayerEvent(field, ZonedDateTime.ofStrict(local, offset, zone))
+            }
+
     /** Never skip a missing civil day and misrepresent a future event as the next prayer. */
     fun next(timetable: Timetable, zone: ZoneId, now: Instant, jamaat: Boolean): PrayerEvent? {
-        val localDate = now.atZone(zone).toLocalDate()
+        val today = now.atZone(zone).toLocalDate()
+        if (timetable.rows.none { it.date == today }) return null
         return timetable.rows.asSequence()
-            .filter { !it.date.isBefore(localDate) && !it.date.isAfter(localDate.plusDays(1)) }
-            .flatMap { row -> row.times.asSequence()
-                .filter { (field, _) ->
-                    field.congregation == jamaat &&
-                        field != PrayerField.SUNRISE &&
-                        field != PrayerField.SEHRI_END &&
-                        field != PrayerField.IFTAR &&
-                        // Jumu'ah is a Friday-only congregation; where the source
-                        // provides both midday columns, prefer Jumu'ah on Friday.
-                        (field != PrayerField.JUMUAH_JAMAAT || row.date.dayOfWeek.value == 5) &&
-                        (field != PrayerField.DHUHR_JAMAAT ||
-                            row.date.dayOfWeek.value != 5 ||
-                            !row.times.containsKey(PrayerField.JUMUAH_JAMAAT))
-                }
-                .map { (field, time) -> PrayerEvent(field, ZonedDateTime.of(row.date, time, zone)) } }
+            .filter { it.date == today || it.date == today.plusDays(1) }
+            .flatMap { events(it, zone, jamaat) }
             .filter { it.at.toInstant().isAfter(now) }
             .minByOrNull { it.at.toInstant() }
+    }
+
+    /** The exact event becomes previous at its published instant, not one second later. */
+    fun previousJamaat(timetable: Timetable, zone: ZoneId, now: Instant): PrayerEvent? {
+        val today = now.atZone(zone).toLocalDate()
+        return timetable.rows.asSequence()
+            .filter { it.date == today || it.date == today.minusDays(1) }
+            .flatMap { events(it, zone, true) }
+            .filter { !it.at.toInstant().isAfter(now) }
+            .maxByOrNull { it.at.toInstant() }
     }
 }
