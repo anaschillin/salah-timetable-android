@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import android.widget.TextView
+import io.github.anaschillin.salah.R
 import io.github.anaschillin.salah.core.DayRow
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
@@ -46,6 +48,13 @@ class WidgetVisualTest {
         val root = views.apply(context, FrameLayout(context))
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, h)
+        if (name.startsWith("upcoming-compact")) {
+            val refresh = root.findViewById<TextView>(R.id.widget_refresh)
+            val primary = root.findViewById<TextView>(R.id.widget_next_jamaat)
+            val secondary = root.findViewById<TextView>(R.id.widget_next_salah)
+            assertTrue("Refresh icon must fit", refresh.height >= refresh.lineHeight)
+            assertTrue("Jamaat must be visually dominant", primary.textSize >= secondary.textSize * 1.2f)
+        }
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bitmap.density = context.resources.displayMetrics.densityDpi
         root.draw(Canvas(bitmap))

@@ -129,9 +129,9 @@ object WidgetUpdater {
             common(context, this, snapshot)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
             val size = WidgetSizing.dailyTextSp(widthDp, heightDp)
-            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, maxOf(17f, size + 1f))
+            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, size)
             for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat))
-                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, size - 2f))
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
             val beginnings = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
@@ -173,7 +173,7 @@ object WidgetUpdater {
             val salah = snapshot.salahDisplay
             // Native TextView autosizing measures the actual RemoteViews bounds, including
             // host padding, 12-hour time strings and the selected font size.
-            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 15f else 17f)
+            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 12f else 14f)
             fun label(event: WidgetSnapshot.EventDisplay?, suffix: String, fallback: String): String {
                 if (event == null) return fallback
                 return "${event.name} $suffix" + (event.date?.let { " · $it" } ?: "")
