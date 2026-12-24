@@ -40,9 +40,9 @@ The **Dashboard | Timetable** tabs separate the live summary from longer-range l
 
 Two native RemoteViews widgets read approved local rows, mosque timezone and 12/24-hour preference:
 
-- **Daily Salah timetable:** launcher-dependent 4×2 target, 156dp minimum height, five Begin/Jamaat rows; highlights the next published Jamaat today and dims passed published times as of the snapshot.
-- **Next Salah and Jamaat:** launcher-dependent 4×1 target; next Jamaat emphasized alongside independent next Salah, compact refresh control at short heights and explicit dates for next-day events. Both support adaptive text sizing.
-- Both show mosque name, refresh timestamp, manual refresh, missing/expired coverage status and tap-to-open. Resize within launcher-supported bounds; re-add/resize if necessary.
+- **Daily Salah timetable:** launcher-dependent 4×2 target, 156dp minimum height, five Begin/Jamaat rows; uses a rounded highlight for the next published Jamaat today, heavier Jamaat typography and muted Beginning times and dims passed published times as of the snapshot.
+- **Next Salah and Jamaat:** launcher-dependent 4×1 target; large next Jamaat time alongside the smaller right-aligned independent next Salah, compact refresh control at short heights and explicit dates for next-day events. Both support adaptive text sizing.
+- Both show mosque name, date, refresh timestamp, manual refresh, missing/expired coverage status and tap-to-open. Resize within launcher-supported bounds; re-add/resize if necessary.
 - The host requests refreshes approximately every 30 minutes (not guaranteed). App open, approved import, deletion, setting changes and resize also trigger updates. The widgets are snapshots, not live counters. No new permissions, background polling or exact alarms. Further features are in the [widget enhancement roadmap](widget-enhancement-roadmap.md).
 
 ## Appearance

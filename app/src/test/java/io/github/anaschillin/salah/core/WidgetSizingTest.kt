@@ -22,6 +22,13 @@ class WidgetSizingTest {
         assertEquals(15f, WidgetSizing.compactUpcomingTextSp(350), 0f)
     }
 
+    @Test fun heroTimeIsLargerAndTwelveHourFormatUsesLessSpace() {
+        val hero = WidgetSizing.heroTimeSp(350, 76, true, false)
+        assertTrue(hero > WidgetSizing.secondaryTimeSp(hero))
+        assertTrue(WidgetSizing.heroTimeSp(350, 76, true, true) < hero)
+        assertTrue(WidgetSizing.heroTimeSp(250, 72, true, true) < hero)
+    }
+
     @Test fun largerWidgetsUseMoreReadableTypeButNarrowOnesDoNotOvergrow() {
         assertEquals(18f, WidgetSizing.dailyTextSp(350, 320), 0f)
         assertEquals(23f, WidgetSizing.upcomingTextSp(350, 300), 0f)

@@ -108,10 +108,15 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
-    private fun common(view: RemoteViews, snapshot: WidgetSnapshot) {
+    private fun common(view: RemoteViews, snapshot: WidgetSnapshot, compact: Boolean = false) {
         view.setTextViewText(R.id.widget_mosque, snapshot.mosque)
         view.setTextViewText(R.id.widget_updated,
-            if (snapshot.updated.isEmpty()) "Tap to open app" else "As of ${snapshot.updated}")
+            if (snapshot.updated.isEmpty()) "Tap to open app" else if (compact) "As of ${snapshot.updated}"
+            else "As of ${snapshot.updated.substringAfter(" · ")}")
+        if (!compact) {
+            view.setTextViewText(R.id.widget_date, snapshot.date)
+            view.setContentDescription(R.id.widget_updated, "As of ${snapshot.updated}")
+        }
         view.setTextViewText(R.id.widget_status, snapshot.status)
         view.setViewVisibility(R.id.widget_status, if (snapshot.status.isEmpty()) View.GONE else View.VISIBLE)
     }
@@ -127,7 +132,7 @@ object WidgetUpdater {
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
             val beginnings = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
-            val rowIds = intArrayOf(R.id.widget_row_0, R.id.widget_row_1, R.id.widget_row_2, R.id.widget_row_3, R.id.widget_row_4)
+            val backgrounds = intArrayOf(R.id.widget_highlight_0, R.id.widget_highlight_1, R.id.widget_highlight_2, R.id.widget_highlight_3, R.id.widget_highlight_4)
             for (index in names.indices) {
                 val row = snapshot.rows.getOrNull(index)
                 val highlight = row?.state == WidgetSnapshot.RowState.NEXT_JAMAAT
@@ -136,11 +141,11 @@ object WidgetUpdater {
                     WidgetSnapshot.RowState.PAST -> R.color.widget_past
                     else -> R.color.widget_ink
                 })
-                setInt(rowIds[index], "setBackgroundColor",
-                    if (highlight) context.getColor(R.color.widget_highlight) else android.graphics.Color.TRANSPARENT)
+                setViewVisibility(backgrounds[index], if (highlight) View.VISIBLE else View.GONE)
                 for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
-                    setTextColor(id, ink)
+                    setTextColor(id, if (id == beginnings[index] && row?.state != WidgetSnapshot.RowState.PAST && !highlight)
+                        context.getColor(R.color.widget_muted) else ink)
                 }
                 val description = when (row?.state) {
                     WidgetSnapshot.RowState.NEXT_JAMAAT -> "${row?.name ?: "Prayer"}, next Jamaat as of last refresh"
@@ -159,18 +164,25 @@ object WidgetUpdater {
         val compact = WidgetSizing.compactUpcoming(heightDp)
         val layout = if (compact) R.layout.widget_upcoming else R.layout.widget_upcoming_expanded
         return RemoteViews(context.packageName, layout).apply {
-            common(this, snapshot)
+            common(this, snapshot, compact)
             setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
-            val size = if (compact) WidgetSizing.compactUpcomingTextSp(widthDp)
-                else WidgetSizing.upcomingTextSp(widthDp, heightDp)
-            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP,
-                if (compact) 14f else maxOf(17f, size - 2f))
-            for (id in intArrayOf(R.id.widget_next_salah, R.id.widget_next_jamaat))
-                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
+            val jamaat = snapshot.jamaatDisplay
+            val salah = snapshot.salahDisplay
+            val use12h = listOfNotNull(jamaat?.time, salah?.time).any { it.contains(' ') }
+            val hero = WidgetSizing.heroTimeSp(widthDp, heightDp, compact, use12h)
+            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 12f else 17f)
+            setTextViewTextSize(R.id.widget_next_jamaat, TypedValue.COMPLEX_UNIT_SP, hero)
+            setTextViewTextSize(R.id.widget_next_salah, TypedValue.COMPLEX_UNIT_SP, WidgetSizing.secondaryTimeSp(hero))
             for (id in intArrayOf(R.id.widget_label_salah, R.id.widget_label_jamaat))
-                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else maxOf(12f, size - 4f))
-            setTextViewText(R.id.widget_next_salah, snapshot.compactNextSalah)
-            setTextViewText(R.id.widget_next_jamaat, snapshot.compactNextJamaat)
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 13f)
+            fun label(event: WidgetSnapshot.EventDisplay?, suffix: String, fallback: String): String {
+                if (event == null) return fallback
+                return "${event.name} $suffix" + (event.date?.let { " · $it" } ?: "")
+            }
+            setTextViewText(R.id.widget_label_jamaat, label(jamaat, "jamaat", "Next Jamaat"))
+            setTextViewText(R.id.widget_label_salah, label(salah, "begins", "Next Salah"))
+            setTextViewText(R.id.widget_next_jamaat, jamaat?.time ?: "—")
+            setTextViewText(R.id.widget_next_salah, salah?.time ?: "—")
             attachActions(context, this, UpcomingPrayerWidget::class.java)
         }
     }

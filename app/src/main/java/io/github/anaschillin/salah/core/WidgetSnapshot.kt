@@ -16,7 +16,10 @@ data class WidgetSnapshot(
     val status: String,
     val compactNextSalah: String = nextSalah,
     val compactNextJamaat: String = nextJamaat,
+    val salahDisplay: EventDisplay? = null,
+    val jamaatDisplay: EventDisplay? = null,
 ) {
+    data class EventDisplay(val name: String, val time: String, val date: String?)
     enum class RowState { NORMAL, NEXT_JAMAAT, PAST }
     data class Row(val name: String, val beginning: String, val jamaat: String,
         val state: RowState = RowState.NORMAL)
@@ -71,10 +74,17 @@ data class WidgetSnapshot(
                 val whenDate = if (at.toLocalDate() == today) "" else "\n${at.format(dateFormat)}"
                 return "${data.name} · $time$whenDate"
             }
+            fun display(data: DashboardLogic.Highlight?): EventDisplay? {
+                if (data == null) return null
+                val at = data.event.at
+                return EventDisplay(data.name, DashboardLogic.displayTime(at.toLocalTime(), use24Hour),
+                    if (at.toLocalDate() == today) null else at.format(dateFormat))
+            }
             return WidgetSnapshot(mosque ?: "My Mosque", local.format(dateFormat), updateStamp,
                 lines, event(live.nextBeginning), event(live.nextJamaat),
                 if (day == null) "No approved times for this date" else "",
-                compactEvent(live.nextBeginning), compactEvent(live.nextJamaat))
+                compactEvent(live.nextBeginning), compactEvent(live.nextJamaat),
+                display(live.nextBeginning), display(live.nextJamaat))
         }
     }
 }
