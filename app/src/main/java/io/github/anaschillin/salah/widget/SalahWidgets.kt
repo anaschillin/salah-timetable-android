@@ -108,15 +108,10 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
-    private fun common(view: RemoteViews, snapshot: WidgetSnapshot, compact: Boolean = false) {
+    private fun common(view: RemoteViews, snapshot: WidgetSnapshot) {
         view.setTextViewText(R.id.widget_mosque, snapshot.mosque)
         view.setTextViewText(R.id.widget_updated,
-            if (snapshot.updated.isEmpty()) "Tap to open app" else if (compact) "As of ${snapshot.updated}"
-            else "As of ${snapshot.updated.substringAfter(" · ")}")
-        if (!compact) {
-            view.setTextViewText(R.id.widget_date, snapshot.date)
-            view.setContentDescription(R.id.widget_updated, "As of ${snapshot.updated}")
-        }
+            if (snapshot.updated.isEmpty()) "Tap to open app" else "As of ${snapshot.updated}")
         view.setTextViewText(R.id.widget_status, snapshot.status)
         view.setViewVisibility(R.id.widget_status, if (snapshot.status.isEmpty()) View.GONE else View.VISIBLE)
     }
@@ -164,17 +159,13 @@ object WidgetUpdater {
         val compact = WidgetSizing.compactUpcoming(heightDp)
         val layout = if (compact) R.layout.widget_upcoming else R.layout.widget_upcoming_expanded
         return RemoteViews(context.packageName, layout).apply {
-            common(this, snapshot, compact)
+            common(this, snapshot)
             setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
             val jamaat = snapshot.jamaatDisplay
             val salah = snapshot.salahDisplay
-            val use12h = listOfNotNull(jamaat?.time, salah?.time).any { it.contains(' ') }
-            val hero = WidgetSizing.heroTimeSp(widthDp, heightDp, compact, use12h)
-            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 12f else 17f)
-            setTextViewTextSize(R.id.widget_next_jamaat, TypedValue.COMPLEX_UNIT_SP, hero)
-            setTextViewTextSize(R.id.widget_next_salah, TypedValue.COMPLEX_UNIT_SP, WidgetSizing.secondaryTimeSp(hero))
-            for (id in intArrayOf(R.id.widget_label_salah, R.id.widget_label_jamaat))
-                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 13f)
+            // Native TextView autosizing measures the actual RemoteViews bounds, including
+            // host padding, 12-hour time strings and the selected font size.
+            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 14f else 17f)
             fun label(event: WidgetSnapshot.EventDisplay?, suffix: String, fallback: String): String {
                 if (event == null) return fallback
                 return "${event.name} $suffix" + (event.date?.let { " · $it" } ?: "")

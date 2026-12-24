@@ -35,6 +35,39 @@ class WidgetTest {
     }
     @After fun cleanup() { context.deleteDatabase("salah_offline.db") }
 
+    private fun assertCompactBounds(snapshot: io.github.anaschillin.salah.core.WidgetSnapshot) {
+        val density = context.resources.displayMetrics.density
+        for ((wdp, hdp) in listOf(250 to 72, 286 to 76, 350 to 90)) {
+            val root = WidgetUpdater.upcomingViews(context, snapshot, wdp, hdp).apply(context, FrameLayout(context)) as android.view.ViewGroup
+            val w = (wdp * density).toInt()
+            val h = (hdp * density).toInt()
+            root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, w, h)
+            assertTrue("Safe horizontal inset", root.paddingLeft >= (12 * density).toInt())
+            for (id in listOf(R.id.widget_mosque, R.id.widget_updated, R.id.widget_label_jamaat, R.id.widget_label_salah, R.id.widget_next_jamaat, R.id.widget_next_salah)) {
+                val child = root.findViewById<TextView>(id)
+                val rect = android.graphics.Rect(0, 0, child.width, child.height)
+                root.offsetDescendantRectToMyCoords(child, rect)
+                assertTrue("Non-empty bounds for $id at $wdp x $hdp", rect.width() > 0 && rect.height() > 0)
+                assertTrue("Content inside widget for $id", rect.left >= root.paddingLeft && rect.right <= w && rect.top >= 0 && rect.bottom <= h)
+            }
+        }
+    }
+
+    @Test fun tomorrowLabelsAndTimesFitCompactBounds() {
+        val today = LocalDate.of(2026, 12, 24)
+        val table = Timetable(listOf(
+            DayRow(today, mapOf(PrayerField.ISHA_BEGIN to LocalTime.of(18, 0), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))),
+            DayRow(today.plusDays(1), mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 8), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0)))
+        ), "test")
+        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone,
+            Instant.parse("2026-12-24T20:15:00Z"), true)
+        val view = WidgetUpdater.upcomingViews(context, snap, 286, 76).apply(context, FrameLayout(context))
+        assertEquals("Fajr jamaat · Fri 25 Dec", view.findViewById<TextView>(R.id.widget_label_jamaat).text.toString())
+        assertEquals("07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertCompactBounds(snap)
+    }
+
     @Test fun widgetsReadApprovedRowsAndClearAfterDeletion() {
         val db = TimetableDb(context)
         try {
@@ -47,7 +80,7 @@ class WidgetTest {
             assertTrue(snapshot.nextJamaat.endsWith("14:15"))
             val daily = WidgetUpdater.dailyViews(context, snapshot).apply(context, FrameLayout(context))
             assertEquals("Widget Masjid", daily.findViewById<TextView>(R.id.widget_mosque).text.toString())
-            assertEquals("Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_date).text.toString())
+            assertTrue(daily.findViewById<TextView>(R.id.widget_updated).text.toString().contains("Thu 24 Dec"))
             assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_table).visibility)
             assertEquals("14:15", daily.findViewById<TextView>(R.id.widget_jamaat_2).text.toString())
             assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_highlight_2).visibility)
@@ -63,7 +96,8 @@ class WidgetTest {
             val oneRow = WidgetUpdater.upcomingViews(context, snapshot, 286, 76).apply(context, FrameLayout(context))
             assertEquals("14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
             assertEquals("Asr jamaat", oneRow.findViewById<TextView>(R.id.widget_label_jamaat).text.toString())
-            assertTrue(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).textSize > oneRow.findViewById<TextView>(R.id.widget_next_salah).textSize)
+            assertTrue(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize > oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
+            assertCompactBounds(snapshot)
             assertEquals(View.VISIBLE, oneRow.findViewById<View>(R.id.widget_events).visibility)
             db.erase()
             val empty = WidgetUpdater.loadSnapshot(context, now)
