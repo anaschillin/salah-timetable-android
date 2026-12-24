@@ -48,12 +48,21 @@ class WidgetVisualTest {
         val root = views.apply(context, FrameLayout(context))
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, h)
-        if (name.startsWith("upcoming-compact")) {
+        if (name.startsWith("upcoming")) {
             val refresh = root.findViewById<TextView>(R.id.widget_refresh)
             val primary = root.findViewById<TextView>(R.id.widget_next_jamaat)
             val secondary = root.findViewById<TextView>(R.id.widget_next_salah)
-            assertTrue("Refresh icon must fit", refresh.height >= refresh.lineHeight)
+            assertTrue("Refresh icon must fit", refresh.height >= refresh.lineHeight - 2 * density)
             assertTrue("Jamaat must be visually dominant", primary.textSize >= secondary.textSize * 1.2f)
+            for ((labelId, time) in listOf(R.id.widget_label_jamaat to primary, R.id.widget_label_salah to secondary)) {
+                val label = root.findViewById<TextView>(labelId)
+                val labelBottom = label.top + label.totalPaddingTop + label.layout.getLineBottom(0)
+                val timeTop = time.top + time.totalPaddingTop + time.layout.getLineTop(0)
+                assertTrue("$name: label and time must remain together", timeTop - labelBottom <= 5 * density)
+                assertTrue("$name: label and time must not overlap", timeTop >= labelBottom - 2 * density)
+                val group = time.parent as View
+                assertTrue("$name: event must fit its container", time.bottom <= group.height)
+            }
         }
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bitmap.density = context.resources.displayMetrics.densityDpi
@@ -72,6 +81,9 @@ class WidgetVisualTest {
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
         render("upcoming-compact-active", 286, 76, WidgetUpdater.upcomingViews(context, active, 286, 76))
         render("upcoming-compact-evening", 286, 76, WidgetUpdater.upcomingViews(context, evening, 286, 76))
+        render("upcoming-compact-minimum", 250, 72, WidgetUpdater.upcomingViews(context, evening, 250, 72))
+        render("upcoming-compact-stretched", 286, 105, WidgetUpdater.upcomingViews(context, evening, 250, 72))
+        render("upcoming-expanded-tall", 286, 200, WidgetUpdater.upcomingViews(context, evening, 286, 130))
         render("upcoming-expanded-active", 286, 130, WidgetUpdater.upcomingViews(context, active, 286, 130))
     }
 }

@@ -15,20 +15,20 @@
     <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:gravity="center_vertical" android:includeFontPadding="false" android:textColor="@color/widget_muted" android:textSize="13sp" android:text="Loading timetable…" />
     <LinearLayout android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="bottom" android:visibility="gone">
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1.45" android:layout_height="match_parent" android:orientation="vertical" android:gravity="bottom">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1.45" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="bottom">
             <TextView android:id="@+id/widget_label_jamaat" android:layout_width="match_parent" android:layout_height="17dp"
                 android:gravity="start|bottom" android:textColor="@color/widget_accent" android:textStyle="bold" android:textSize="11sp" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:paddingEnd="4dp"
                 android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp" />
-            <TextView android:id="@+id/widget_next_jamaat" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-                android:gravity="start|bottom" android:textColor="@color/widget_ink" android:textStyle="bold" android:textSize="44sp" android:includeFontPadding="false" android:maxLines="1" android:paddingEnd="4dp"
+            <TextView android:id="@+id/widget_next_jamaat" android:layout_width="match_parent" android:layout_height="45dp"
+                android:gravity="start|top" android:textColor="@color/widget_ink" android:textStyle="bold" android:textSize="44sp" android:includeFontPadding="false" android:maxLines="1" android:paddingEnd="4dp"
                 android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="44sp" android:autoSizeStepGranularity="1sp" />
         </LinearLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:gravity="bottom">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="bottom">
             <TextView android:id="@+id/widget_label_salah" android:layout_width="match_parent" android:layout_height="16dp"
                 android:gravity="end|bottom" android:textColor="@color/widget_muted" android:textSize="10sp" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
                 android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp" />
             <TextView android:id="@+id/widget_next_salah" android:layout_width="match_parent" android:layout_height="32dp"
-                android:gravity="end|bottom" android:textColor="@color/widget_ink" android:textStyle="bold" android:textSize="27sp" android:includeFontPadding="false" android:maxLines="1"
+                android:gravity="end|top" android:textColor="@color/widget_ink" android:textStyle="bold" android:textSize="27sp" android:includeFontPadding="false" android:maxLines="1"
                 android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="27sp" android:autoSizeStepGranularity="1sp" />
         </LinearLayout>
     </LinearLayout>
