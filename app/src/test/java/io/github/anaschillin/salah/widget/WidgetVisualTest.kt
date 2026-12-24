@@ -1,0 +1,68 @@
+package io.github.anaschillin.salah.widget
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import io.github.anaschillin.salah.core.DayRow
+import io.github.anaschillin.salah.core.PrayerField
+import io.github.anaschillin.salah.core.Timetable
+import io.github.anaschillin.salah.core.WidgetSnapshot
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Synthetic reference snapshots using actual Android RemoteViews, never user database data. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WidgetVisualTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val today = LocalDate.of(2026, 12, 24)
+    private val zone = ZoneId.of("Europe/London")
+    private val times = mapOf(
+        PrayerField.FAJR_BEGIN to LocalTime.of(6, 8), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
+        PrayerField.DHUHR_BEGIN to LocalTime.of(12, 10), PrayerField.DHUHR_JAMAAT to LocalTime.of(13, 0),
+        PrayerField.ASR_BEGIN to LocalTime.of(14, 9), PrayerField.ASR_JAMAAT to LocalTime.of(15, 0),
+        PrayerField.MAGHRIB_BEGIN to LocalTime.of(15, 55), PrayerField.MAGHRIB_JAMAAT to LocalTime.of(15, 58),
+        PrayerField.ISHA_BEGIN to LocalTime.of(18, 3), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
+    private val table = Timetable(listOf(DayRow(today, times), DayRow(today.plusDays(1), times)), "synthetic visual fixture")
+    private fun snapshot(at: String) = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse(at), true)
+
+    private fun render(name: String, widthDp: Int, heightDp: Int, views: RemoteViews) {
+        val density = context.resources.displayMetrics.density
+        val w = (widthDp * density).toInt()
+        val h = (heightDp * density).toInt()
+        val root = views.apply(context, FrameLayout(context))
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, w, h)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bitmap.density = context.resources.displayMetrics.densityDpi
+        root.draw(Canvas(bitmap))
+        val dir = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
+        val file = File(dir, "$name.png")
+        file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        assertTrue(file.length() > 1000L)
+        bitmap.recycle()
+    }
+
+    @Test fun renderReferenceStates() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val evening = snapshot("2026-12-24T20:33:00Z")
+        render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
+        render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
+        render("upcoming-compact-active", 286, 76, WidgetUpdater.upcomingViews(context, active, 286, 76))
+        render("upcoming-compact-evening", 286, 76, WidgetUpdater.upcomingViews(context, evening, 286, 76))
+        render("upcoming-expanded-active", 286, 130, WidgetUpdater.upcomingViews(context, active, 286, 130))
+    }
+}

@@ -28,6 +28,27 @@ jobs:
           gradle-version: '8.13'
       - name: Test and assemble debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Upload native widget previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: widget-visual-previews
+          path: app/build/widget-previews/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Record synthetic preview image bytes for visual review
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64
+          from pathlib import Path
+          for path in sorted(Path("app/build/widget-previews").glob("*.png")):
+              data = base64.b64encode(path.read_bytes()).decode("ascii")
+              print("WIDGET_PREVIEW_START " + path.name)
+              for i in range(0, len(data), 1000):
+                  print("WIDGET_PNG " + data[i:i+1000])
+              print("WIDGET_PREVIEW_END " + path.name)
+          PY
       - name: Enforce manifest privacy contract
         run: python3 scripts/verify_privacy.py
       - name: Verify preview identity and pinned test certificate
@@ -37,7 +58,7 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
-          grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='24'" <<< "$BADGING"
+          grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='25'" <<< "$BADGING"
           VERSION_NAME="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<< "$BADGING")"
           [[ "$VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
           printf 'version_name=%s\n' "$VERSION_NAME" >> "$GITHUB_OUTPUT"
@@ -56,7 +77,7 @@ jobs:
     # Publish only builds from trusted, same-repository feature-branch pushes
     # (or manual reruns on those branches). Never grant write access to a PR
     # build or publish from main, forks, or tag pushes.
-    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/heads/feature/') }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/heads/feature/') && !startsWith(github.event.head_commit.message, 'visual-review:') }}
     needs: build
     runs-on: ubuntu-latest
     permissions:

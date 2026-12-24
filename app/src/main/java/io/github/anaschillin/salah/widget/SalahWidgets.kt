@@ -108,17 +108,25 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
-    private fun common(view: RemoteViews, snapshot: WidgetSnapshot) {
-        view.setTextViewText(R.id.widget_mosque, snapshot.mosque)
+    private fun common(context: Context, view: RemoteViews, snapshot: WidgetSnapshot) {
+        val heading = android.text.SpannableStringBuilder(snapshot.mosque)
+        heading.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (snapshot.date.isNotEmpty()) {
+            val start = heading.length
+            heading.append(" · ").append(snapshot.date)
+            heading.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        view.setTextViewText(R.id.widget_mosque, heading)
         view.setTextViewText(R.id.widget_updated,
-            if (snapshot.updated.isEmpty()) "Tap to open app" else "As of ${snapshot.updated}")
+            if (snapshot.updated.isEmpty()) "Tap to open app" else "As of ${snapshot.updated.substringAfter(" · ")}")
+        view.setContentDescription(R.id.widget_updated, "As of ${snapshot.updated}")
         view.setTextViewText(R.id.widget_status, snapshot.status)
         view.setViewVisibility(R.id.widget_status, if (snapshot.status.isEmpty()) View.GONE else View.VISIBLE)
     }
 
     internal fun dailyViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_daily).apply {
-            common(this, snapshot)
+            common(context, this, snapshot)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
             val size = WidgetSizing.dailyTextSp(widthDp, heightDp)
             setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, maxOf(17f, size + 1f))
@@ -159,13 +167,13 @@ object WidgetUpdater {
         val compact = WidgetSizing.compactUpcoming(heightDp)
         val layout = if (compact) R.layout.widget_upcoming else R.layout.widget_upcoming_expanded
         return RemoteViews(context.packageName, layout).apply {
-            common(this, snapshot)
+            common(context, this, snapshot)
             setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
             val jamaat = snapshot.jamaatDisplay
             val salah = snapshot.salahDisplay
             // Native TextView autosizing measures the actual RemoteViews bounds, including
             // host padding, 12-hour time strings and the selected font size.
-            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 14f else 17f)
+            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 15f else 17f)
             fun label(event: WidgetSnapshot.EventDisplay?, suffix: String, fallback: String): String {
                 if (event == null) return fallback
                 return "${event.name} $suffix" + (event.date?.let { " · $it" } ?: "")

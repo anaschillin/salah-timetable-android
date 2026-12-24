@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**Development Preview — not a public release.** The current build configuration is version `0.2.20-poc-preview` (version code 24). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
+**Development Preview — not a public release.** The current build configuration is version `0.2.21-poc-preview` (version code 25). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
 
 ## What works in the preview
 
@@ -44,7 +44,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 python3 scripts/verify_privacy.py
 ```
 
-The GitHub Actions workflow publishes `salah-timetable-preview-apk` as a ZIP containing `salah-timetable-android-preview.apk` after tests, build and privacy checks pass. Successful pushes to repository `feature/*` branches also publish a [GitHub prerelease](https://github.com/anaschillin/salah-timetable-android/releases) with a directly downloadable APK and SHA-256 checksum, tagged to the tested commit. PR checks and main builds continue to upload artifacts without publishing releases. It uses the pinned, public test-only Preview signing key, not a production signing identity. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
+The GitHub Actions workflow publishes `salah-timetable-preview-apk` as a ZIP containing `salah-timetable-android-preview.apk` after tests, build and privacy checks pass. Visual-review commits (prefix `visual-review:`) generate synthetic widget PNGs for review and do not publish a prerelease. Successful other pushes to repository `feature/*` branches also publish a [GitHub prerelease](https://github.com/anaschillin/salah-timetable-android/releases) with a directly downloadable APK and SHA-256 checksum, tagged to the tested commit. PR checks and main builds continue to upload artifacts without publishing releases. It uses the pinned, public test-only Preview signing key, not a production signing identity. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
 
 ## Roadmaps and current quality gates
 
