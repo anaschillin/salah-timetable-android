@@ -48,8 +48,9 @@ class WidgetTest {
                 val child = root.findViewById<TextView>(id)
                 val rect = android.graphics.Rect(0, 0, child.width, child.height)
                 root.offsetDescendantRectToMyCoords(child, rect)
-                assertTrue("Non-empty bounds for $id at $wdp x $hdp", rect.width() > 0 && rect.height() > 0)
-                assertTrue("Content inside widget for $id", rect.left >= root.paddingLeft && rect.right <= w && rect.top >= 0 && rect.bottom <= h)
+                val name = child.resources.getResourceEntryName(id)
+                assertTrue("Non-empty bounds for $name at $wdp x $hdp: $rect", rect.width() > 0 && rect.height() > 0)
+                assertTrue("Content inside widget for $name at $wdp x $hdp: $rect", rect.left >= root.paddingLeft && rect.right <= w && rect.top >= 0 && rect.bottom <= h)
             }
         }
     }
