@@ -180,10 +180,23 @@ object WidgetUpdater {
                 if (event == null) return fallback
                 return "${event.name} $suffix" + (event.date?.let { " · $it" } ?: "")
             }
-            setTextViewText(R.id.widget_label_jamaat, label(jamaat, "jamaat", "Next Jamaat"))
-            setTextViewText(R.id.widget_label_salah, label(salah, "begins", "Next Salah"))
-            setTextViewText(R.id.widget_next_jamaat, jamaat?.time ?: "—")
-            setTextViewText(R.id.widget_next_salah, salah?.time ?: "—")
+            // A single styled two-line text layout allows the host to size each
+            // complete label/time pair against its actual available height.
+            fun eventText(title: String, time: String, primary: Boolean): CharSequence {
+                val text = android.text.SpannableStringBuilder(title).append('\n').append(time)
+                val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                val split = title.length + 1
+                text.setSpan(android.text.style.RelativeSizeSpan(if (primary) 0.31f else 0.46f), 0, split, flags)
+                text.setSpan(android.text.style.ForegroundColorSpan(context.getColor(
+                    if (primary) R.color.widget_accent else R.color.widget_muted)), 0, split, flags)
+                if (primary) text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, split, flags)
+                text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), split, text.length, flags)
+                return text
+            }
+            val primaryLabel = label(jamaat, "jamaat", "Next Jamaat")
+            val secondaryLabel = label(salah, "begins", "Next Salah")
+            setTextViewText(R.id.widget_next_jamaat, eventText(primaryLabel, jamaat?.time ?: "—", true))
+            setTextViewText(R.id.widget_next_salah, eventText(secondaryLabel, salah?.time ?: "—", false))
             attachActions(context, this, UpcomingPrayerWidget::class.java)
         }
     }

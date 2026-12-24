@@ -44,7 +44,7 @@ class WidgetTest {
             root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, w, h)
             assertTrue("Safe horizontal inset", root.paddingLeft >= (12 * density).toInt())
-            for (id in listOf(R.id.widget_mosque, R.id.widget_updated, R.id.widget_label_jamaat, R.id.widget_label_salah, R.id.widget_next_jamaat, R.id.widget_next_salah)) {
+            for (id in listOf(R.id.widget_mosque, R.id.widget_updated, R.id.widget_next_jamaat, R.id.widget_next_salah)) {
                 val child = root.findViewById<TextView>(id)
                 val rect = android.graphics.Rect(0, 0, child.width, child.height)
                 root.offsetDescendantRectToMyCoords(child, rect)
@@ -64,8 +64,7 @@ class WidgetTest {
         val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone,
             Instant.parse("2026-12-24T20:15:00Z"), true)
         val view = WidgetUpdater.upcomingViews(context, snap, 286, 76).apply(context, FrameLayout(context))
-        assertEquals("Fajr jamaat · Fri 25 Dec", view.findViewById<TextView>(R.id.widget_label_jamaat).text.toString())
-        assertEquals("07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("Fajr jamaat · Fri 25 Dec\n07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
         assertCompactBounds(snap)
     }
 
@@ -95,8 +94,7 @@ class WidgetTest {
             val compact = WidgetUpdater.upcomingViews(context, snapshot).apply(context, FrameLayout(context))
             assertTrue(compact.findViewById<TextView>(R.id.widget_next_jamaat).text.toString().endsWith("14:15"))
             val oneRow = WidgetUpdater.upcomingViews(context, snapshot, 286, 76).apply(context, FrameLayout(context))
-            assertEquals("14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
-            assertEquals("Asr jamaat", oneRow.findViewById<TextView>(R.id.widget_label_jamaat).text.toString())
+            assertEquals("Asr jamaat\n14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
             assertTrue(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize > oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
             assertCompactBounds(snapshot)
             assertEquals(View.VISIBLE, oneRow.findViewById<View>(R.id.widget_events).visibility)
