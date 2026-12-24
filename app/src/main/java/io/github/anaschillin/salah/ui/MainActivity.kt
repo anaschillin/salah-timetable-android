@@ -25,6 +25,7 @@ import io.github.anaschillin.salah.core.UnrecognisedTimetable
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
 import io.github.anaschillin.salah.store.TimetableDb
+import io.github.anaschillin.salah.widget.WidgetUpdater
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -78,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         }
         showHome()
     }
-    override fun onStart() { super.onStart(); handler.post(tick) }
+    override fun onStart() { super.onStart(); handler.post(tick); WidgetUpdater.refresh(this) }
     override fun onStop() { handler.removeCallbacks(tick); super.onStop() }
     override fun onDestroy() { io.shutdown(); db.close(); super.onDestroy() }
 
@@ -133,6 +134,7 @@ class MainActivity : AppCompatActivity() {
                     getSharedPreferences(TimetableBrowserActivity.PREFS, MODE_PRIVATE).edit().clear().apply()
                     active = null
                     pending = null
+                    WidgetUpdater.refresh(this)
                     showHome()
                 } catch (_: Exception) {
                     message("Could not delete saved data; try again")
@@ -227,6 +229,7 @@ class MainActivity : AppCompatActivity() {
             db.approve(table, mosqueName, zone)
             active = table
             pending = null
+            WidgetUpdater.refresh(this)
             showHome()
         } catch (_: Exception) { message("Save failed. The previous approved timetable is unchanged.") }
     }
