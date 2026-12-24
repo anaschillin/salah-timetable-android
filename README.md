@@ -6,9 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**0.2.16 responsive home screen widgets preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
-
-The original PDF importer and dashboard changes are included in `main`; the Material 3 redesign is developed separately for review.
+**Development Preview — not a public release.** The current build configuration is version `0.2.17-poc-preview` (version code 21). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
 
 ## What works in the preview
 
@@ -18,11 +16,11 @@ The original PDF importer and dashboard changes are included in `main`; the Mate
 - Explicit approval before saving; missing prayers and days remain missing, not calculated.
 - Transactional local SQLite storage, mosque name/timezone, source SHA-256, replacement and deletion.
 - Native Android dashboard, Today/Yesterday/Tomorrow tabs, independent live next Salah, next Jamaat and previous Jamaat countdowns.
-- **Native home-screen widgets:** long-press the launcher, choose Daily Salah timetable or Next Salah and Jamaat. The default targets are 4×2 cells for daily and 4×1 for upcoming (launcher-dependent); the upcoming widget places Salah and Jamaat side by side and keeps tomorrow's date explicit. Larger widgets scale text. Both use the approved timetable, show date and last refresh, support manual refresh and open the app when tapped. Android requests periodic refreshes roughly every 30 minutes; these are snapshots, not live countdowns. They also refresh on app open, import, deletion and display setting changes. No additional permissions.
-- **Second Timetable tab:** full-year scrolling view, calendar date lookup, month jumping and saved 5/10/14/30/60/custom-day windows. Missing source dates are identified, not filled in.
+- **Native home-screen widgets:** long-press the launcher, choose Daily Salah timetable or Next Salah and Jamaat. The default targets are 4×2 cells for daily and 4×1 for upcoming (launcher-dependent); the upcoming widget places Jamaat and Salah side by side, emphasizes the next Jamaat and keeps tomorrow's date explicit. The daily widget highlights today's next published congregation and dims passed published times as of the refresh. Larger widgets scale text. Both use the approved timetable, show date and last refresh, support manual refresh and open the app when tapped. Android requests periodic refreshes roughly every 30 minutes; these are snapshots, not live countdowns. They also refresh on app open, import, deletion and display setting changes. No additional permissions.
+- **Timetable tab:** full-year scrolling view, calendar date lookup, month jumping and saved 5/10/14/30/60/custom-day windows. Missing source dates are identified, not filled in.
 - Compact/Standard/Detailed display modes, optional independent countdown cards, responsive single/two-card layout, 24h/12h preference, and optional **calculated** Hijri date.
 - Optional Islamic night card: derives midnight and the start of the last third from the selected day's approved Maghrib beginning and the next day's approved Fajr beginning, using the masjid timezone. Missing or ambiguous endpoints remain unavailable. Compact mode shows the card only with the expanded/selected daily view.
-- Material 3 UI retains the original dark emerald look by default (**Classic**), while **Material You** is an optional appearance following the phone's light/dark and Android 12+ wallpaper colours. Material controls, outlined import fields and responsive cards remain. Display preferences stay private.
+- Material 3 UI uses a dark emerald look by default (**Classic**), while **Material You** is an optional appearance following the phone's light/dark and Android 12+ wallpaper colours. Material controls, outlined import fields and responsive cards remain. Display preferences stay private.
 - **App updates guide:** installed version and a one-tap link to the signed Preview build list in an external browser; manual system installer, no in-app networking, APK installer permission, credential storage, or automatic updates.
 
 [Dashboard design and behaviour](docs/android-dashboard.md) explains published source distinctions including sunset versus the mosque's `Maghrib (Iftaar)` column, and the scope of the calculated Hijri date.
@@ -48,14 +46,11 @@ python3 scripts/verify_privacy.py
 
 The GitHub Actions workflow publishes `salah-timetable-preview-apk` as a ZIP containing `salah-timetable-android-preview.apk` after tests, build and privacy checks pass. Successful pushes to repository `feature/*` branches also publish a [GitHub prerelease](https://github.com/anaschillin/salah-timetable-android/releases) with a directly downloadable APK and SHA-256 checksum, tagged to the tested commit. PR checks and main builds continue to upload artifacts without publishing releases. It uses the pinned, public test-only Preview signing key, not a production signing identity. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
 
-## Next milestones
+## Roadmaps and current quality gates
 
-See the [implementation roadmap](docs/implementation-roadmap.md) for the next phases and acceptance gates.
-
-- Independently compare every approved source field and all 365 days against the original Nuneaton PDF; review Iftar/Maghrib alias and preserve Istewa.
-- Test dashboard on different screen widths, fonts, orientations, timezone boundaries and device dates.
-- Complete audited Ramadan, multi-source and multi-mosque import policies.
-- Monthly calendar, kiosk mode, vetted local backgrounds and optional mobile widgets after core reliability.
+- [Implementation roadmap](docs/implementation-roadmap.md): pending application improvements, security and release gates.
+- [Widget enhancement roadmap](docs/widget-enhancement-roadmap.md): pending widget timing, layout, configuration and reminder improvements.
+- [Repository instructions](AGENTS.md): required roadmap and documentation maintenance.
 
 This repository is independent of the [Home Assistant Salah Timetable integration](https://github.com/anaschillin/home-assistant-salah-timetable). Project source is MIT-licensed; third-party PDFBox-Android notices and licences apply.
 

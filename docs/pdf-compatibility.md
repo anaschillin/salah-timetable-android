@@ -1,4 +1,4 @@
-# Offline PDF compatibility (proof of concept)
+# Offline PDF compatibility
 
 The Android app imports **local, selectable-text PDFs only**. It has no URL import, cloud service, OCR, or internet permission.
 
@@ -14,10 +14,10 @@ These adapters were ported from the MIT-licensed [`home-assistant-salah-timetabl
 
 ## Important limitations
 
-- The Nuneaton Muslim Society 2026 annual PDF was inspected locally (14 pages, 365 rows). Its printed cells were compared with a desktop PDFBox 1.8 source-order extraction and independently with pypdf. This is **not** proof of PDFBox-Android 2.0.27.0 device parity. The 0.1.2 PoC preserves source-order text and accepts degraded ditto glyphs only in already-established Jamaat columns. The original PDF was **not** committed to GitHub; Android device import and review are still required.
+- The Nuneaton Muslim Society 2026 annual source contains 14 pages and 365 days. Desktop PDFBox and pypdf source-order comparisons and a device import support compatibility, but do not establish complete field-by-field Android PDFBox parity. The parser preserves source-order text and accepts degraded ditto glyphs only in established Jamaat columns. The original PDF is not included in the repository. A full comparison against the approved source is required before production distribution.
 - Original mosque PDFs may evolve layout/column placement between years. Such revisions must be explicitly reviewed and tested before being accepted.
 - The app currently replaces an approved timetable rather than merging annual/monthly/Ramadan sources. Multi-source overrides are future work.
-- Mosque A has one printed `Istewa` column, which the PoC's canonical model does not yet retain. Its published value is still parsed and validated but not displayed. Mosque A's printed Maghrib Jamaat/Iftar time is represented in both corresponding fields.
+- Mosque A has one printed `Istewa` column, which the canonical model does not yet retain. Its published value is still parsed and validated but not displayed. Mosque A's printed Maghrib Jamaat/Iftar time is represented in both corresponding fields.
 - Mosque B does not publish a Maghrib Jamaat time in its inspected layout; the app does **not** create one.
 
 ## If import fails
@@ -26,4 +26,4 @@ The app displays a persistent error dialog explaining that the PDF was not impor
 
 ## Developer checks
 
-Run `gradle :app:testDebugUnitTest :app:assembleDebug` using the Android SDK. `PublishedPdfLayoutsTest` checks synthetic annual/monthly layout recognition, representative prayer times, Friday-only Jumu'ah, missing published values, strict rejection and generic compatibility. The existing Android CI publishes a debug APK on a successful run. No production-APK claim is made until tested on a real device with known source PDFs.
+Run `gradle :app:testDebugUnitTest :app:assembleDebug` using the Android SDK. `PublishedPdfLayoutsTest` checks synthetic annual/monthly layout recognition, representative prayer times, Friday-only Jumu'ah, missing published values, strict rejection and generic compatibility. Android CI publishes the signed test-only Preview artifact after successful build, tests and privacy checks. No production-APK claim is made until tested on a real device with known source PDFs.

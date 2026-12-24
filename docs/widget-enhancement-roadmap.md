@@ -1,12 +1,8 @@
 # Home-screen widget enhancement roadmap
 
-Planning date: 24 December 2026.
+## Scope
 
-## Scope and baseline
-
-PR [#9](https://github.com/anaschillin/salah-timetable-android/pull/9) introduces and refines two native home-screen widgets. Preview `0.2.17` (version code 21) is the baseline for this roadmap: compact Daily Begin/Jamaat and Next Salah/Jamaat layouts, adaptive sizing, next Jamaat emphasis, past-row dimming, light/dark palettes, manual refresh and explicit snapshot timestamps. CI and real-device acceptance remain required before merging. The current PR is intentionally limited to this widget increment. None of the backlog below is implemented or authorized for release by this document.
-
-The supplied widget design references are inspiration for the following independently designed enhancements. All work must preserve the app's offline, published-mosque-timetable approach. Refer to the [overall implementation roadmap](implementation-roadmap.md) for non-widget milestones.
+This living backlog tracks pending home-screen widget improvements. Current widget behaviour is described in the [dashboard reference](android-dashboard.md). Items below are proposals or outstanding work, not claims of implemented features. All work must preserve the app's offline, published-mosque-timetable approach. Refer to the [overall implementation roadmap](implementation-roadmap.md) for non-widget milestones.
 
 ## Prioritized backlog
 
@@ -28,7 +24,7 @@ The supplied widget design references are inspiration for the following independ
 Replace reliance on periodic host updates alone with a bounded, local refresh strategy. Reuse `DashboardLogic` and the approved timetable event model; keep next Salah and next Jamaat independent.
 
 - Determine the next relevant published event or mosque-local midnight, whichever occurs first. Recompute on delivery using current time and approved data, not cached target assumptions.
-- Investigate Android-supported scheduling mechanisms and their delivery, battery and permission constraints before choosing one. Prefer permission-free, inexact scheduling where practical; exact alarm access is a separate opt-in decision, not part of PR #9.
+- Investigate Android-supported scheduling mechanisms and their delivery, battery and permission constraints before choosing one. Prefer permission-free, inexact scheduling where practical; exact alarm access is a separate opt-in decision, not assumed as part of this roadmap.
 - Recalculate after import/replacement/deletion, settings or timezone changes, clock changes, device reboot where supported and necessary, and widget add/remove/resize. Cancel obsolete schedules when no widgets remain. No continuous background polling or foreground service.
 - Handle delayed or skipped callbacks, Doze, Samsung battery restrictions, DST gaps/overlaps, day rollover and end-of-coverage. After Isha, show tomorrow's published Fajr only if the next civil day's row and event are known.
 
@@ -106,13 +102,12 @@ Investigate platform and launcher support, particularly Samsung One UI and relev
 
 ## Delivery sequence and release gates
 
-1. Finish and device-test PR #9; merge only after approval. No backlog implementation in that PR.
-2. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
-3. W2: add countdowns against that foundation, with safe expiry behaviour.
-4. W4 + W5: add individually selectable widget variants without replacing existing placements.
-5. W6 + W7 + W8: add configuration and context incrementally; include W8 checks in every PR.
-6. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
-7. W10: feasibility first, then a separate implementation if supported.
+1. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
+2. W2: add countdowns against that foundation, with safe expiry behaviour.
+3. W4 + W5: add individually selectable widget variants without replacing existing placements.
+4. W6 + W7 + W8: add configuration and context incrementally; include W8 checks in every PR.
+5. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
+6. W10: feasibility first, then a separate implementation if supported.
 
 For each code PR, increment version code/name for the installable preview, retain the existing preview app ID and pinned signing certificate, and publish the test APK through the existing GitHub Actions pipeline. Run pure Kotlin event/model tests, Robolectric RemoteViews/lifecycle tests, Android build and privacy checks; verify XML resources, upgrade/data retention, no-timetable and coverage gaps, Friday and next-day rollovers, ambiguous/nonexistent local times, multiple widget sizes and light/dark display.
 
@@ -120,4 +115,4 @@ Real-device gates: Samsung Galaxy S24 Ultra / One UI (current feedback device), 
 
 ## Out of scope
 
-General app UI redesign, multi-mosque and multi-year storage, new PDF source adapters, calendar browsing, Qibla and prayer tracking remain in the [overall implementation roadmap](implementation-roadmap.md). They should not be bundled into widget follow-up PRs except when a separately approved prerequisite is necessary.
+General app UI redesign, multi-mosque and multi-year storage, new PDF source adapters, monthly calendar, Qibla and prayer tracking remain in the [overall implementation roadmap](implementation-roadmap.md). They should not be bundled into widget follow-up PRs except when a separately approved prerequisite is necessary.
