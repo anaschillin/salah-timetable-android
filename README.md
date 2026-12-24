@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**0.2.14 home screen widgets preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
+**0.2.15 compact and responsive home screen widgets preview — development build, not a public release.** The offline PDF import from [PR #1](https://github.com/anaschillin/salah-timetable-android/pull/1) was verified on a real Android device with the Nuneaton Muslim Society 2026 calendar: the app displayed 365 days and published times for 8 November matching the PDF. A full field-by-field annual check and PDF parser security assessment remain open.
 
 The original PDF importer and dashboard changes are included in `main`; the Material 3 redesign is developed separately for review.
 
@@ -18,7 +18,7 @@ The original PDF importer and dashboard changes are included in `main`; the Mate
 - Explicit approval before saving; missing prayers and days remain missing, not calculated.
 - Transactional local SQLite storage, mosque name/timezone, source SHA-256, replacement and deletion.
 - Native Android dashboard, Today/Yesterday/Tomorrow tabs, independent live next Salah, next Jamaat and previous Jamaat countdowns.
-- **Native home-screen widgets:** long-press the launcher, choose Daily Salah timetable or Next Salah and Jamaat. Both use the approved timetable, show date and last refresh, support manual refresh and open the app when tapped. Android requests periodic refreshes roughly every 30 minutes; these are snapshots, not live countdowns. They also refresh on app open, import, deletion and display setting changes. No additional permissions.
+- **Native home-screen widgets:** long-press the launcher, choose Daily Salah timetable or Next Salah and Jamaat. The default target is 4×2 cells (launcher-dependent); larger widgets distribute content vertically and scale text. Both use the approved timetable, show date and last refresh, support manual refresh and open the app when tapped. Android requests periodic refreshes roughly every 30 minutes; these are snapshots, not live countdowns. They also refresh on app open, import, deletion and display setting changes. No additional permissions.
 - **Second Timetable tab:** full-year scrolling view, calendar date lookup, month jumping and saved 5/10/14/30/60/custom-day windows. Missing source dates are identified, not filled in.
 - Compact/Standard/Detailed display modes, optional independent countdown cards, responsive single/two-card layout, 24h/12h preference, and optional **calculated** Hijri date.
 - Optional Islamic night card: derives midnight and the start of the last third from the selected day's approved Maghrib beginning and the next day's approved Fajr beginning, using the masjid timezone. Missing or ambiguous endpoints remain unavailable. Compact mode shows the card only with the expanded/selected daily view.

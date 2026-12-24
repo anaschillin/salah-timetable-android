@@ -7,10 +7,13 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import io.github.anaschillin.salah.R
 import io.github.anaschillin.salah.core.WidgetSnapshot
+import io.github.anaschillin.salah.core.WidgetSizing
 import io.github.anaschillin.salah.store.TimetableDb
 import io.github.anaschillin.salah.ui.MainActivity
 import io.github.anaschillin.salah.ui.OfflineDashboard
@@ -28,6 +31,10 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        WidgetUpdater.refresh(context, goAsync())
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
         WidgetUpdater.refresh(context, goAsync())
     }
 }
@@ -49,8 +56,18 @@ object WidgetUpdater {
                 val upcoming = manager.getAppWidgetIds(ComponentName(app, UpcomingPrayerWidget::class.java))
                 if (daily.isEmpty() && upcoming.isEmpty()) return@execute
                 val snapshot = loadSnapshot(app)
-                if (daily.isNotEmpty()) manager.updateAppWidget(daily, dailyViews(app, snapshot))
-                if (upcoming.isNotEmpty()) manager.updateAppWidget(upcoming, upcomingViews(app, snapshot))
+                for (id in daily) {
+                    val options = manager.getAppWidgetOptions(id)
+                    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                    manager.updateAppWidget(id, dailyViews(app, snapshot, width, height))
+                }
+                for (id in upcoming) {
+                    val options = manager.getAppWidgetOptions(id)
+                    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                    manager.updateAppWidget(id, upcomingViews(app, snapshot, width, height))
+                }
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {
@@ -93,22 +110,27 @@ object WidgetUpdater {
 
     private fun common(view: RemoteViews, snapshot: WidgetSnapshot) {
         view.setTextViewText(R.id.widget_mosque, snapshot.mosque)
-        view.setTextViewText(R.id.widget_date, snapshot.date)
         view.setTextViewText(R.id.widget_updated,
-            if (snapshot.updated.isEmpty()) "Tap to open app" else "Updated ${snapshot.updated}")
+            if (snapshot.updated.isEmpty()) "Tap to open app" else "As of ${snapshot.updated}")
         view.setTextViewText(R.id.widget_status, snapshot.status)
         view.setViewVisibility(R.id.widget_status, if (snapshot.status.isEmpty()) View.GONE else View.VISIBLE)
     }
 
-    internal fun dailyViews(context: Context, snapshot: WidgetSnapshot): RemoteViews =
+    internal fun dailyViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_daily).apply {
             common(this, snapshot)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
+            val size = WidgetSizing.dailyTextSp(widthDp, heightDp)
+            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, maxOf(17f, size + 1f))
+            for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat))
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
             val beginnings = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
             for (index in names.indices) {
                 val row = snapshot.rows.getOrNull(index)
+                for (id in intArrayOf(names[index], beginnings[index], jamaats[index]))
+                    setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
                 setTextViewText(names[index], row?.name ?: "—")
                 setTextViewText(beginnings[index], row?.beginning ?: "—")
                 setTextViewText(jamaats[index], row?.jamaat ?: "—")
@@ -116,9 +138,16 @@ object WidgetUpdater {
             attachActions(context, this, DailyTimetableWidget::class.java)
         }
 
-    internal fun upcomingViews(context: Context, snapshot: WidgetSnapshot): RemoteViews =
+    internal fun upcomingViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_upcoming).apply {
             common(this, snapshot)
+            setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
+            val size = WidgetSizing.upcomingTextSp(widthDp, heightDp)
+            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, maxOf(17f, size - 2f))
+            for (id in intArrayOf(R.id.widget_next_salah, R.id.widget_next_jamaat))
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
+            for (id in intArrayOf(R.id.widget_label_salah, R.id.widget_label_jamaat))
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(12f, size - 4f))
             setTextViewText(R.id.widget_next_salah, snapshot.nextSalah)
             setTextViewText(R.id.widget_next_jamaat, snapshot.nextJamaat)
             attachActions(context, this, UpcomingPrayerWidget::class.java)
