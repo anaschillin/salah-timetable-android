@@ -1,6 +1,8 @@
 package io.github.anaschillin.salah.widget
 
 import android.app.PendingIntent
+import android.app.AlarmManager
+import android.os.PowerManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
@@ -23,7 +25,8 @@ import java.util.concurrent.Executors
 /** Non-exported providers, invoked by the system or their explicit PendingIntents. */
 abstract class SalahWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == WidgetUpdater.REFRESH_ACTION) {
+        if (intent.action in listOf(WidgetUpdater.REFRESH_ACTION, WidgetUpdater.SCHEDULED_ACTION,
+                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) {
             WidgetUpdater.refresh(context, goAsync())
         } else {
             super.onReceive(context, intent)
@@ -31,6 +34,10 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        WidgetUpdater.refresh(context, goAsync())
+    }
+
+    override fun onDisabled(context: Context) {
         WidgetUpdater.refresh(context, goAsync())
     }
 
@@ -44,6 +51,8 @@ class UpcomingPrayerWidget : SalahWidgetProvider()
 
 object WidgetUpdater {
     const val REFRESH_ACTION = "io.github.anaschillin.salah.widget.REFRESH"
+    const val SCHEDULED_ACTION = "io.github.anaschillin.salah.widget.SCHEDULED_REFRESH"
+    private const val REFRESH_PREFS = "widget_refresh_state"
     private val executor = Executors.newSingleThreadExecutor()
 
     /** Serial refreshes prevent an older snapshot overwriting a later import/delete. */
@@ -54,8 +63,12 @@ object WidgetUpdater {
                 val manager = AppWidgetManager.getInstance(app) ?: return@execute
                 val daily = manager.getAppWidgetIds(ComponentName(app, DailyTimetableWidget::class.java))
                 val upcoming = manager.getAppWidgetIds(ComponentName(app, UpcomingPrayerWidget::class.java))
-                if (daily.isEmpty() && upcoming.isEmpty()) return@execute
-                val snapshot = loadSnapshot(app)
+                if (daily.isEmpty() && upcoming.isEmpty()) {
+                    schedule(app, null)
+                    return@execute
+                }
+                val now = Instant.now()
+                val snapshot = loadSnapshot(app, now)
                 for (id in daily) {
                     val options = manager.getAppWidgetOptions(id)
                     val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
@@ -68,6 +81,8 @@ object WidgetUpdater {
                     val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
                     manager.updateAppWidget(id, upcomingViews(app, snapshot, width, height))
                 }
+                val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
+                schedule(app, snapshot.nextRefresh(now, interactive, upcoming.isNotEmpty()))
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {
@@ -76,11 +91,24 @@ object WidgetUpdater {
         }
     }
 
+    /** One non-wakeup, inexact alarm. No permission or idle wakeups; the host can delay delivery. */
+    private fun schedule(context: Context, at: Instant?) {
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+        val operation = PendingIntent.getBroadcast(context, 1,
+            Intent(context, DailyTimetableWidget::class.java).setAction(SCHEDULED_ACTION),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        alarm.cancel(operation)
+        if (at != null) {
+            alarm.set(AlarmManager.RTC, maxOf(at.toEpochMilli(), System.currentTimeMillis() + 500L), operation)
+        }
+    }
+
     internal fun loadSnapshot(context: Context, now: Instant = Instant.now()): WidgetSnapshot {
         val hours24 = context.getSharedPreferences(OfflineDashboard.PREFS, Context.MODE_PRIVATE)
             .getBoolean("use_24h", true)
         val db = TimetableDb(context)
-        return try {
+        val prefs = context.getSharedPreferences(REFRESH_PREFS, Context.MODE_PRIVATE)
+        val snapshot = try {
             // Read rows and metadata in the same SQLite transaction as a consistent snapshot.
             val sql = db.readableDatabase
             sql.beginTransactionNonExclusive()
@@ -95,6 +123,13 @@ object WidgetUpdater {
         } finally {
             db.close()
         }
+        // Do not show a normal timestamp on a freshly read snapshot. On a read
+        // failure, expose the last successful stamp if known, but never cached times.
+        return when {
+            snapshot.stale -> snapshot.copy(updated = prefs.getString("last_success", "") ?: "")
+            snapshot.status.isEmpty() -> snapshot.also { prefs.edit().putString("last_success", it.updated).apply() }
+            else -> snapshot.also { prefs.edit().remove("last_success").apply() }
+        }
     }
 
     private fun attachActions(context: Context, view: RemoteViews, receiver: Class<out SalahWidgetProvider>) {
@@ -108,17 +143,18 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
-    private fun common(context: Context, view: RemoteViews, snapshot: WidgetSnapshot) {
+    private fun common(context: Context, view: RemoteViews, snapshot: WidgetSnapshot, date: String = snapshot.date) {
         val heading = android.text.SpannableStringBuilder(snapshot.mosque)
         heading.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (snapshot.date.isNotEmpty()) {
+        if (date.isNotEmpty()) {
             val start = heading.length
-            heading.append(" · ").append(snapshot.date)
+            heading.append(" · ").append(date)
             heading.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         view.setTextViewText(R.id.widget_mosque, heading)
         view.setTextViewText(R.id.widget_updated,
-            if (snapshot.updated.isEmpty()) "Tap to open app" else "As of ${snapshot.updated.substringAfter(" · ")}")
+            if (snapshot.updated.isEmpty()) "" else "As of ${snapshot.updated}")
+        view.setViewVisibility(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) View.VISIBLE else View.GONE)
         view.setContentDescription(R.id.widget_updated, "As of ${snapshot.updated}")
         view.setTextViewText(R.id.widget_status, snapshot.status)
         view.setViewVisibility(R.id.widget_status, if (snapshot.status.isEmpty()) View.GONE else View.VISIBLE)
@@ -126,7 +162,7 @@ object WidgetUpdater {
 
     internal fun dailyViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_daily).apply {
-            common(context, this, snapshot)
+            common(context, this, snapshot, snapshot.dailyDate)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
             val size = WidgetSizing.dailyTextSp(widthDp, heightDp)
             setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, minOf(size, 16f))
@@ -158,7 +194,22 @@ object WidgetUpdater {
                     else -> row?.name ?: "Prayer"
                 }
                 setContentDescription(names[index], description)
-                setTextViewText(names[index], row?.name ?: "—")
+                val detail = row?.context
+                val name = row?.name ?: "—"
+                val styled = android.text.SpannableStringBuilder(name)
+                val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                styled.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, name.length, flags)
+                if (detail != null) {
+                    val start = styled.length
+                    styled.append('\n').append(detail)
+                    styled.setSpan(android.text.style.RelativeSizeSpan(0.65f), start, styled.length, flags)
+                    styled.setSpan(android.text.style.ForegroundColorSpan(
+                        if (highlight || row?.state == WidgetSnapshot.RowState.PAST) ink else context.getColor(R.color.widget_muted)),
+                        start, styled.length, flags)
+                    if (heightDp in 1..190) setTextViewTextSize(names[index], TypedValue.COMPLEX_UNIT_SP, minOf(size, 11f))
+                }
+                setTextViewText(names[index], styled)
+                setContentDescription(names[index], if (detail == null) description else "$description, $detail")
                 setTextViewText(beginnings[index], row?.beginning ?: "—")
                 setTextViewText(jamaats[index], row?.jamaat ?: "—")
             }
@@ -169,16 +220,17 @@ object WidgetUpdater {
         val compact = WidgetSizing.compactUpcoming(heightDp)
         val layout = if (compact) R.layout.widget_upcoming else R.layout.widget_upcoming_expanded
         return RemoteViews(context.packageName, layout).apply {
-            common(context, this, snapshot)
-            setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
             val jamaat = snapshot.jamaatDisplay
             val salah = snapshot.salahDisplay
+            val eventDate = jamaat?.date?.takeIf { it == salah?.date } ?: snapshot.date
+            common(context, this, snapshot, eventDate)
+            setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
             // Native TextView autosizing measures the actual RemoteViews bounds, including
             // host padding, 12-hour time strings and the selected font size.
             setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 14f else 16f)
             fun label(event: WidgetSnapshot.EventDisplay?, suffix: String, fallback: String): String {
                 if (event == null) return fallback
-                return "${event.name} $suffix" + (event.date?.let { " · $it" } ?: "")
+                return "${event.name} $suffix" + (event.date?.takeIf { it != eventDate }?.let { " · $it" } ?: "")
             }
             // A single styled two-line text layout allows the host to size each
             // complete label/time pair against its actual available height.
@@ -186,17 +238,20 @@ object WidgetUpdater {
                 val text = android.text.SpannableStringBuilder(title).append('\n').append(time)
                 val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                 val split = title.length + 1
-                text.setSpan(android.text.style.RelativeSizeSpan(if (primary) 0.31f else 0.46f), 0, split, flags)
+                text.setSpan(android.text.style.RelativeSizeSpan(if (primary) 0.30f else 0.42f), 0, split, flags)
                 text.setSpan(android.text.style.ForegroundColorSpan(context.getColor(
                     if (primary) R.color.widget_accent else R.color.widget_muted)), 0, split, flags)
                 if (primary) text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, split, flags)
                 text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), split, text.length, flags)
                 return text
             }
-            val primaryLabel = label(jamaat, "jamaat", "Next Jamaat")
+            val primaryLabel = label(jamaat, "jamaat", "Next Jamaat") +
+                (snapshot.jamaatCountdown?.let { " · in ~$it" } ?: "")
             val secondaryLabel = label(salah, "begins", "Next Salah")
             setTextViewText(R.id.widget_next_jamaat, eventText(primaryLabel, jamaat?.time ?: "—", true))
             setTextViewText(R.id.widget_next_salah, eventText(secondaryLabel, salah?.time ?: "—", false))
+            setContentDescription(R.id.widget_next_jamaat, "$primaryLabel, ${jamaat?.time ?: "—"}, ${jamaat?.date ?: eventDate}. Estimate as of ${snapshot.updated}")
+            setContentDescription(R.id.widget_next_salah, "$secondaryLabel, ${salah?.time ?: "—"}, ${salah?.date ?: eventDate}")
             attachActions(context, this, UpcomingPrayerWidget::class.java)
         }
     }

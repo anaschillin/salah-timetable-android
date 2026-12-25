@@ -21,18 +21,18 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 
 ### W1 — Event-driven refresh and automatic transitions
 
-Replace reliance on periodic host updates alone with a bounded, local refresh strategy. Reuse `DashboardLogic` and the approved timetable event model; keep next Salah and next Jamaat independent.
+Validate the permission-free inexact scheduling implementation on physical launchers. Reuse the existing approved timetable model; keep next Salah and next Jamaat independent. Exact transition delivery is not guaranteed.
 
 - Determine the next relevant published event or mosque-local midnight, whichever occurs first. Recompute on delivery using current time and approved data, not cached target assumptions.
 - Investigate Android-supported scheduling mechanisms and their delivery, battery and permission constraints before choosing one. Prefer permission-free, inexact scheduling where practical; exact alarm access is a separate opt-in decision, not assumed as part of this roadmap.
-- Recalculate after import/replacement/deletion, settings or timezone changes, clock changes, device reboot where supported and necessary, and widget add/remove/resize. Cancel obsolete schedules when no widgets remain. No continuous background polling or foreground service.
+- Recalculate after import/replacement/deletion, settings or timezone changes, clock changes, device reboot where supported and necessary, and widget add/remove/resize. Cancel obsolete schedules when no widgets remain. No idle wakeups or foreground service; best-effort one-shot minute refreshes are requested only when an upcoming widget exists and the screen is interactive.
 - Handle delayed or skipped callbacks, Doze, Samsung battery restrictions, DST gaps/overlaps, day rollover and end-of-coverage. After Isha, show tomorrow's published Fajr only if the next civil day's row and event are known.
 
 **Acceptance:** transition each event independently; stale callbacks cannot restore obsolete values; Friday/next-day rollover and changed Jamaat times use the approved row. Device tests show actual scheduling behaviour rather than promising exact or guaranteed refresh. No new permission without review and privacy-CI coverage.
 
 ### W2 — Live countdowns
 
-- Provide a clear time-to-event display for next Jamaat and optionally next Salah. Show the prayer name, published time and date when not today. Keep the timetable snapshot timestamp visible.
+- Validate the approximate hours:minutes Jamaat countdown and explore reliable live countdown alternatives. Show the published event date explicitly when not today; normal headers omit the timestamp, while the estimate remains labelled and read failures expose the last successful refresh if known.
 - Investigate native RemoteViews Chronometer countdown support (including launcher/API differences) and use a monotonic time base where appropriate. Do not run per-second app background jobs. Validate how counters behave when clock/timezone changes, the display sleeps or the launcher delays refreshing.
 - Integrate with W1: a countdown must stop or transition safely when a target is reached. Never display a negative countdown, continue counting an expired event as upcoming, or imply a new event if its published value is unavailable. If reliable rollover cannot be achieved, retain static times and an honest snapshot label.
 - Consider non-colour-only urgent emphasis in the final 10 minutes (e.g. amber and a label), with adequate contrast; make this optional.
@@ -42,7 +42,7 @@ Replace reliance on periodic host updates alone with a bounded, local refresh st
 ### W3 — Stale snapshots and timetable coverage
 
 - Differentiate a stale rendered snapshot from missing/expired approved source coverage and from storage/read failures. A local annual PDF is not inherently stale merely because it was imported months ago.
-- Show the last successful refresh; when the app can determine that a snapshot is outdated, show a short explicit status and a retry/Refresh action. Investigate host-side expiry limitations: if background execution is suspended, do not promise that a stale banner appears automatically.
+- Verify the conditional last-successful timestamp and retry on read failures. Investigate missed-refresh detection and ways to signal a stale host snapshot without relying on app execution. Investigate host-side expiry limitations: if background execution is suspended, do not promise that a stale banner appears automatically.
 - For missing days or source expiry, show no approved times and open the app to review/import a new PDF. Consider an opt-in renewal warning before coverage ends, based on actual coverage rather than elapsed time since import.
 
 **Acceptance:** simulate missed refresh, date change, failed database load, deletion, replacement, expired annual coverage and missing internal dates. Never silently fall back to fabricated prayer times.
@@ -71,7 +71,7 @@ Replace reliance on periodic host updates alone with a bounded, local refresh st
 
 ### W7 — Additional timetable context
 
-- Optional published Sunrise beneath Fajr or within a larger widget, clearly contextual rather than a sixth prayer or Jamaat. Hide or explicitly mark missing values.
+- Validate published Sunrise and Friday Khutbah sublabels at compact/expanded sizes; hide absent values. Add only reviewed Khutbah source adapters where an explicit column exists. Neither field is a prayer beginning or Jamaat.
 - Optional Hijri date or separate Hijri widget, explicitly labelled calculated if derived from the existing Hijrah calendar. Do not imply a printed or local moonsighting date unless that data source is genuinely supported.
 - Continue correct Friday Jumu'ah labelling and use the published midday Jamaat rules. Display a Khutbah time only if explicit source support is introduced and validated; do not derive it from Dhuhr or Jumu'ah.
 - In an expanded upcoming view, consider the following published event, including tomorrow's time when it differs. Don't squeeze additional content into the smallest widgets.

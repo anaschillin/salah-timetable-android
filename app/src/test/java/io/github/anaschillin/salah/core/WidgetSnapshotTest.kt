@@ -70,4 +70,42 @@ class WidgetSnapshotTest {
         assertEquals("Thu 24 Dec", snap.date)
         assertTrue(snap.updated.contains("01:00"))
     }
+    @Test fun jamaatBoundaryDimsPassedRowAndRollsToApprovedTomorrowAfterIsha() {
+        val full = Timetable(listOf(
+            DayRow(date, mapOf(PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
+                PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))),
+            DayRow(date.plusDays(1), mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 8),
+                PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0), PrayerField.SUNRISE to LocalTime.of(8, 20),
+                PrayerField.DHUHR_BEGIN to LocalTime.of(12, 11), PrayerField.JUMUAH_KHUTBAH to LocalTime.of(12, 25),
+                PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 35)))
+        ), "test")
+        val pre = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T06:59:00Z"), true)
+        assertEquals("0:01", pre.jamaatCountdown)
+        val passed = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T07:00:00Z"), true)
+        assertEquals(WidgetSnapshot.RowState.PAST, passed.rows.first().state)
+        assertEquals(WidgetSnapshot.RowState.NEXT_JAMAAT, passed.rows.last().state)
+        val evening = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T18:15:00Z"), true)
+        assertEquals("Thu 24 Dec", evening.date)
+        assertEquals("Fri 25 Dec", evening.dailyDate)
+        assertEquals(WidgetSnapshot.RowState.NEXT_JAMAAT, evening.rows.first().state)
+        assertEquals("Sunrise 08:20", evening.rows.first().context)
+        assertEquals("Khutbah 12:25", evening.rows[1].context)
+        assertEquals("12:35", evening.rows[1].jamaat)
+        assertEquals("12:45", evening.jamaatCountdown)
+        assertEquals(Instant.parse("2026-12-25T00:00:00Z"), evening.nextBoundary)
+        assertEquals(Instant.parse("2026-12-24T18:16:00Z"), evening.nextRefresh(Instant.parse("2026-12-24T18:15:00Z"), true, true))
+        assertEquals(evening.nextBoundary, evening.nextRefresh(Instant.parse("2026-12-24T18:15:00Z"), false, true))
+        val friday = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-25T12:12:00Z"), true)
+        assertEquals("Jumu'ah", friday.jamaatDisplay?.name)
+        assertNull(friday.salahDisplay) // Khutbah is contextual, never a prayer beginning.
+    }
+    @Test fun missingTomorrowDoesNotHighlightInventedFajrAndFailureIsStale() {
+        val one = Timetable(listOf(DayRow(date, mapOf(PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15)))), "test")
+        val now = Instant.parse("2026-12-24T18:15:00Z")
+        val snap = WidgetSnapshot.create(one, "Test", zone, now, true)
+        assertEquals(snap.date, snap.dailyDate)
+        assertNull(snap.jamaatCountdown)
+        assertEquals(WidgetSnapshot.RowState.PAST, snap.rows.last().state)
+        assertTrue(WidgetSnapshot.create(null, null, null, now, true, loadFailed = true).stale)
+    }
 }

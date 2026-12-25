@@ -1,6 +1,8 @@
 package io.github.anaschillin.salah.core
 
 import java.time.Instant
+import java.time.Duration
+import java.time.temporal.ChronoUnit
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -18,11 +20,22 @@ data class WidgetSnapshot(
     val compactNextJamaat: String = nextJamaat,
     val salahDisplay: EventDisplay? = null,
     val jamaatDisplay: EventDisplay? = null,
+    val dailyDate: String = date,
+    val jamaatCountdown: String? = null,
+    val nextBoundary: Instant? = null,
+    val stale: Boolean = false,
 ) {
     data class EventDisplay(val name: String, val time: String, val date: String?)
     enum class RowState { NORMAL, NEXT_JAMAAT, PAST }
     data class Row(val name: String, val beginning: String, val jamaat: String,
-        val state: RowState = RowState.NORMAL)
+        val state: RowState = RowState.NORMAL, val context: String? = null)
+
+    /** Non-waking best-effort minute ticks only when the screen is interactive. */
+    fun nextRefresh(now: Instant, interactive: Boolean, upcoming: Boolean): Instant? {
+        val minute = if (interactive && upcoming && jamaatCountdown != null)
+            now.truncatedTo(ChronoUnit.MINUTES).plusSeconds(60) else null
+        return listOfNotNull(nextBoundary, minute).filter { it.isAfter(now) }.minOrNull()
+    }
 
     companion object {
         fun create(
@@ -36,7 +49,7 @@ data class WidgetSnapshot(
             if (table == null || zone == null) {
                 val status = if (loadFailed || table != null) "Timetable unavailable — open app"
                     else "Import a mosque timetable"
-                return WidgetSnapshot("Salah Timetable", "", "", emptyList(), "—", "—", status)
+                return WidgetSnapshot("Salah Timetable", "", "", emptyList(), "—", "—", status, stale = loadFailed)
             }
             val local = now.atZone(zone)
             val today = local.toLocalDate()
@@ -51,16 +64,29 @@ data class WidgetSnapshot(
                 val offset = zone.rules.getValidOffsets(dateTime).singleOrNull() ?: return false
                 return !dateTime.toInstant(offset).isAfter(now)
             }
-            val lines = day?.let { DashboardLogic.lines(it) }?.map { line ->
+            // After the published Isha congregation, reveal tomorrow only if its actual
+            // published Fajr congregation is the next event. Never skip a missing date.
+            val nextJamaat = live.nextJamaat
+            val tomorrow = today.plusDays(1)
+            val showTomorrow = passed(day?.times?.get(PrayerField.ISHA_JAMAAT)) &&
+                nextJamaat != null && nextJamaat.name == "Fajr" && nextJamaat.event.at.toLocalDate() == tomorrow
+            val dailyDay = if (showTomorrow) DashboardLogic.rowForDate(table, tomorrow) else day
+            val dailyDate = dailyDay?.date ?: today
+            val lines = dailyDay?.let { DashboardLogic.lines(it) }?.map { line ->
                 val next = live.nextJamaat
                 val state = when {
-                    next != null && next.event.at.toLocalDate() == today &&
+                    next != null && next.event.at.toLocalDate() == dailyDate &&
                         next.name == line.name && next.event.at.toLocalTime() == line.jamaat -> RowState.NEXT_JAMAAT
-                    passed(line.jamaat) && (line.beginning == null || passed(line.beginning)) -> RowState.PAST
+                    dailyDate == today && passed(line.jamaat) -> RowState.PAST
                     else -> RowState.NORMAL
                 }
+                val detail = when (line.name) {
+                    "Fajr" -> dailyDay?.times?.get(PrayerField.SUNRISE)?.let { "Sunrise ${DashboardLogic.displayTime(it, use24Hour)}" }
+                    "Jumu'ah" -> dailyDay?.times?.get(PrayerField.JUMUAH_KHUTBAH)?.let { "Khutbah ${DashboardLogic.displayTime(it, use24Hour)}" }
+                    else -> null
+                }
                 Row(line.name, DashboardLogic.displayTime(line.beginning, use24Hour),
-                    DashboardLogic.displayTime(line.jamaat, use24Hour), state)
+                    DashboardLogic.displayTime(line.jamaat, use24Hour), state, detail)
             }.orEmpty()
             fun event(data: DashboardLogic.Highlight?): String {
                 if (data == null) return "—"
@@ -80,11 +106,20 @@ data class WidgetSnapshot(
                 return EventDisplay(data.name, DashboardLogic.displayTime(at.toLocalTime(), use24Hour),
                     if (at.toLocalDate() == today) null else at.format(dateFormat))
             }
+            val countdown = live.nextJamaat?.event?.at?.toInstant()?.let {
+                val seconds = Duration.between(now, it).seconds
+                val minutes = maxOf(1L, (seconds + 59L) / 60L)
+                "%d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60)
+            }
+            val midnight = if (day != null || today.isBefore(table.end))
+                tomorrow.atStartOfDay(zone).toInstant() else null
+            val boundary = listOfNotNull(midnight, live.nextBeginning?.event?.at?.toInstant(),
+                live.nextJamaat?.event?.at?.toInstant()).filter { it.isAfter(now) }.minOrNull()
             return WidgetSnapshot(mosque ?: "My Mosque", local.format(dateFormat), updateStamp,
                 lines, event(live.nextBeginning), event(live.nextJamaat),
                 if (day == null) "No approved times for this date" else "",
                 compactEvent(live.nextBeginning), compactEvent(live.nextJamaat),
-                display(live.nextBeginning), display(live.nextJamaat))
+                display(live.nextBeginning), display(live.nextJamaat), dailyDate.format(dateFormat), countdown, boundary)
         }
     }
 }
