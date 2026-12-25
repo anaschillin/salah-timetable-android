@@ -247,7 +247,7 @@ object WidgetUpdater {
                 setViewVisibility(backgrounds[index], if (highlight) View.VISIBLE else View.GONE)
                 for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
                     val value = if (id == beginnings[index]) row?.beginning else row?.jamaat
-                    val cellSize = if (id != names[index] && (value?.length ?: 0) > 5) minOf(size, 12f) else size
+                    val cellSize = if (id == names[index]) size else WidgetSizing.dailyTimeSp(widthDp, size, (value?.length ?: 0) > 5)
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, cellSize)
                     setTextColor(id, if (id == beginnings[index] && row?.state != WidgetSnapshot.RowState.PAST && !highlight)
                         colors.muted else ink)

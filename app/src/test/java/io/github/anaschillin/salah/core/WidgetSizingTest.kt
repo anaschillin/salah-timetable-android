@@ -19,8 +19,10 @@ class WidgetSizingTest {
     }
 
     @Test fun largerWidgetsUseMoreReadableTypeButNarrowOnesDoNotOvergrow() {
-        assertEquals(19f, WidgetSizing.dailyTextSp(350, 320), 0f)
+        assertEquals(24f, WidgetSizing.dailyTextSp(350, 320), 0f)
         assertEquals(17f, WidgetSizing.dailyTextSp(250, 240), 0f)
         assertEquals(16f, WidgetSizing.dailyTextSp(245, 320), 0f)
+        assertTrue(WidgetSizing.dailyTextSp(350, 320) > WidgetSizing.dailyTextSp(350, 180))
+        assertTrue(WidgetSizing.dailyTimeSp(350, 24f, true) > WidgetSizing.dailyTimeSp(250, 17f, true))
     }
 }
