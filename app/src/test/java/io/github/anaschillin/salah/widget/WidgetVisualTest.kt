@@ -70,6 +70,17 @@ class WidgetVisualTest {
                 assertTrue("Larger host must permit a reference-sized hero", primary.textSize >= 30 * density)
             }
         }
+        if (name.startsWith("daily")) {
+            val rows = intArrayOf(R.id.widget_row_0, R.id.widget_row_1, R.id.widget_row_2, R.id.widget_row_3, R.id.widget_row_4).map { root.findViewById<View>(it) }
+            val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4).map { root.findViewById<TextView>(it) }
+            for (i in rows.indices) {
+                assertTrue("$name: row $i text fits", names[i].layout.height <= rows[i].height)
+            }
+            if (name.contains("no-khutbah")) {
+                assertTrue("$name: Jumu'ah has no extra reserved space", kotlin.math.abs(rows[1].height - rows[2].height) <= 2 * density)
+                assertTrue("$name: Sunrise has space", rows[0].height >= rows[2].height)
+            }
+        }
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bitmap.density = context.resources.displayMetrics.densityDpi
         root.draw(Canvas(bitmap))
@@ -87,6 +98,10 @@ class WidgetVisualTest {
         render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
         render("daily-friday-minimum", 250, 156, WidgetUpdater.dailyViews(context, evening, 250, 156))
+        val noKhutbah = Timetable(listOf(DayRow(today.plusDays(1), times - PrayerField.JUMUAH_KHUTBAH)), "synthetic Friday without Khutbah")
+        val friday = WidgetSnapshot.create(noKhutbah, "My Mosque", zone, Instant.parse("2026-12-25T10:12:00Z"), true)
+        render("daily-friday-no-khutbah", 286, 256, WidgetUpdater.dailyViews(context, friday, 286, 256))
+        render("daily-friday-no-khutbah-minimum", 250, 156, WidgetUpdater.dailyViews(context, friday, 250, 156))
         val earlyFriday = snapshot("2026-12-25T01:02:00Z")
         render("upcoming-friday", 286, 76, WidgetUpdater.upcomingViews(context, earlyFriday, 286, 76))
         render("upcoming-compact-active", 286, 76, WidgetUpdater.upcomingViews(context, active, 286, 76))

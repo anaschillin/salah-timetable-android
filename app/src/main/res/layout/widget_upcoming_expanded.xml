@@ -21,8 +21,8 @@
             android:includeFontPadding="false" android:maxLines="2" android:paddingEnd="4dp" android:breakStrategy="simple"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="48sp" android:autoSizeStepGranularity="1sp" />
         <TextView android:id="@+id/widget_next_salah" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
-            android:gravity="end|bottom" android:textColor="@color/widget_ink" android:textSize="30sp"
+            android:gravity="end|bottom" android:textColor="@color/widget_ink" android:textSize="32sp"
             android:includeFontPadding="false" android:maxLines="2" android:breakStrategy="simple"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="13sp" android:autoSizeMaxTextSize="30sp" android:autoSizeStepGranularity="1sp" />
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="13sp" android:autoSizeMaxTextSize="32sp" android:autoSizeStepGranularity="1sp" />
     </LinearLayout>
 </LinearLayout>

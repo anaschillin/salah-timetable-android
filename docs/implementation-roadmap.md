@@ -16,6 +16,8 @@ This living backlog tracks outstanding improvements to the standalone, offline p
 | A8 | Additional application modes | Monthly calendar, kiosk mode, vetted local backgrounds and Ramadan details; preserve current offline defaults and source semantics. |
 | A9 | Longer-term options | Qibla compass with sensor accuracy, optional tracking only after core reliability and explicit local prayer calculation fallback only if separately approved and clearly differentiated from published values. |
 
+| A10 | Opt-in Preview APK auto-updates | Separate PR: authenticated private GitHub release checks and downloads, no prayer data transfer, encrypted local credential, verified checksum/package/certificate and newer version, Android-confirmed install, disabled offline by default. Test upgrade and revocation; no production updater with the public Preview key. |
+
 ## Architecture and constraints
 
 - Approved PDF rows and mosque IANA timezone are the source of truth. Never infer Jamaat values or fill missing dates with guesses. Separate derived Islamic night/Hijri guidance from source data.
