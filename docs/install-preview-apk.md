@@ -13,9 +13,13 @@ The test build is **Salah Timetable Preview**, application ID `io.github.anaschi
 
 Android requires the same package ID and signing certificate for an in-place update, with a non-downgraded versionCode. The Preview uses a pinned test-only certificate, so compatible upgrades preserve the database and settings. Increasing versionCode alone cannot repair a signing mismatch.
 
-## Built-in App updates guide
+## Optional automatic Preview updates
 
-The Dashboard's **App updates • version & downloads** control shows the installed version and version code and opens the GitHub build list via the external browser. This is a manual update guide: the app does not contact GitHub, check for updates automatically, download an APK or request installer permission. The browser and Android system installer handle the download and installation. CI artifacts may expire; prerelease assets can be downloaded directly.
+Install the updater-enabled Preview manually once, over the existing installation. Open **App updates • version & downloads** on the dashboard (also available before import), then choose **Enable automatic checks and downloads**. The private repository requires a GitHub fine-grained personal access token restricted to this repository with Contents: Read-only. Enter it only on the phone. It is encrypted using Android Keystore and excluded from backup. Do not use an account-wide token, send it in chat or commit it.
+
+The app checks daily on launch and via best-effort Android background scheduling, downloads only newer Preview releases from this repository, verifies the released SHA-256, package identity, pinned and installed signer and newer version code. A verified package is kept in app-private storage; open App updates and choose Install downloaded update. Android may require allowing this app to install unknown apps, then presents the system confirmation. No silent installation. Job delivery can be delayed and is scheduled again when the app opens after reboot. Disable updates to cancel scheduling, delete stored credentials and downloaded APK. The manual browser path is always available.
+
+The Preview certificate is public test-only; it does not establish publisher authenticity independently. Trust relies on the authenticated GitHub repository and HTTPS. Never enable automatic Preview updates against an untrusted repository or use the public test certificate for production. Production builds remain offline.
 
 ## Verify in-place upgrades
 
@@ -35,4 +39,4 @@ CI verifies the package ID and signing certificate; tests cover SQLite persisten
 
 The pinned Preview key is deliberately public and **not secret**. Anyone with it could sign packages under the Preview app ID. Only install builds you trust from this repository; never distribute these as production or Play Store releases. Production requires a separately managed private signing key and reviewed migration/release process. The app does not extract another application's data.
 
-The app has no network access, telemetry, broad storage permission or user-granted runtime permissions; all approved data stays private. See [README](../README.md) for the full privacy and security contract.
+The production app has no network access. Preview uses network and package-install capabilities only for explicitly enabled updates. Neither variant sends timetable data, uses telemetry or requests broad storage access. See [README](../README.md) for the full privacy and security contract.

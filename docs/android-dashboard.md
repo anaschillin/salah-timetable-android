@@ -47,7 +47,7 @@ Two native RemoteViews widgets read approved local rows, mosque timezone and 12/
 
 ## Appearance
 
-Native Material 3 controls, outlined import fields, responsive cards and segmented day selection. **Classic dark** uses deep navy, emerald highlights and subdued panels by default regardless of system theme. **Material You** follows device light/dark mode and Android 12+ wallpaper colours where supported. Appearance persists privately and applies to both dashboard and browser. Widgets use their own light/dark resources. No remote backgrounds or externally loaded assets.
+Native Material 3 controls, outlined import fields, responsive cards and segmented day selection. **Classic dark** uses deep navy, emerald highlights and subdued panels by default regardless of system theme. **Material You** follows device light/dark mode and Android 12+ wallpaper colours where supported. Appearance persists privately and applies to both dashboard and browser. Widgets use their own light/dark resources. No remote backgrounds or externally loaded assets. The separate Preview-only App updates control offers opt-in authenticated release checks/downloads; the timetable remains offline. See [installation and update instructions](install-preview-apk.md).
 
 ## Published source distinctions
 

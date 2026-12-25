@@ -8,18 +8,13 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 
-/**
- * Deliberately OFFLINE update guidance. No INTERNET permission, background
- * polling, GitHub token, APK download or REQUEST_INSTALL_PACKAGES capability.
- *
- * Github Actions artifacts for the private repository require the user's
- * own browser login and expire; package installation remains with Android.
- */
+/** Manual release guide; the Preview-only updater supplies its own controls. */
 object AppUpdates {
     private const val PREVIEW_WORKFLOWS =
         "https://github.com/anaschillin/salah-timetable-android/actions/workflows/android.yml"
 
     fun show(activity: Activity) {
+        if (PreviewUpdater.show(activity)) return
         val installed = runCatching {
             activity.packageManager.getPackageInfo(activity.packageName, 0)
         }.getOrNull()

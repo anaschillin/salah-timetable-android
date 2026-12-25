@@ -16,12 +16,12 @@ This living backlog tracks outstanding improvements to the standalone, offline p
 | A8 | Additional application modes | Monthly calendar, kiosk mode, vetted local backgrounds and Ramadan details; preserve current offline defaults and source semantics. |
 | A9 | Longer-term options | Qibla compass with sensor accuracy, optional tracking only after core reliability and explicit local prayer calculation fallback only if separately approved and clearly differentiated from published values. |
 
-| A10 | Opt-in Preview APK auto-updates | Separate PR: authenticated private GitHub release checks and downloads, no prayer data transfer, encrypted local credential, verified checksum/package/certificate and newer version, Android-confirmed install, disabled offline by default. Test upgrade and revocation; no production updater with the public Preview key. |
+| A10 | Opt-in Preview APK auto-updates | Acceptance pending: authenticated private GitHub release checks and downloads, no prayer data transfer, encrypted local credential, verified checksum/package/certificate and newer version, Android-confirmed install, disabled offline by default. Test upgrade and revocation; no production updater with the public Preview key. |
 
 ## Architecture and constraints
 
 - Approved PDF rows and mosque IANA timezone are the source of truth. Never infer Jamaat values or fill missing dates with guesses. Separate derived Islamic night/Hijri guidance from source data.
-- No INTERNET, broad storage permission, ads, analytics, accounts, cloud backups or automatic updates. Widgets read private data only. Any alarm, notification or reboot permissions require explicit scope review and updated privacy tests before implementation.
+- Production has no INTERNET or automatic updates. Preview-only opt-in APK update work is tracked in A10; no broad storage permission, ads, analytics, accounts or cloud backups. Widgets read private data only. Any alarm, notification or reboot permissions require explicit scope review and updated privacy tests before implementation.
 - Preserve app ID, Preview test certificate and database; increment version code for independently testable code changes. Confirm installation over the existing Preview preserves data.
 - Keep separate feature PRs and use CI to publish test-only signed preview artifacts/prereleases. Merge only after CI, relevant physical-device acceptance and approval.
 - Verify source coverage, missing/stale/disabled states, responsive screen sizes, font scaling, timezone boundaries, midnight, Friday and DST. Do not silently substitute data.
