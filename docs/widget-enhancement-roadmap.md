@@ -52,14 +52,14 @@ Validate the permission-free inexact scheduling implementation on physical launc
 - Validate the implemented launcher-selectable approximately 2×2 next Jamaat widget with a large published time, approximate snapshot countdown, mosque name, event date and refresh access. A next-Salah variant or configurable event priority remains a W6 proposal.
 - Keep a readable static date/time fallback at unsupported sizes or when data is unavailable; allow resize within tested bounds. Do not replace existing widget variants.
 
-**Acceptance:** fits actual 2×2 launcher placements, scales without clipping, accurately distinguishes today's and tomorrow's events, and survives add/remove, resize and upgrade.
+**Acceptance:** fits actual 2×2 launcher placements, keeps the event, published time and countdown visually adjacent even at taller host heights, scales without clipping, accurately distinguishes today's and tomorrow's events, and survives add/remove, resize and upgrade.
 
 ### W5 — Wide Jamaat strip
 
 - Validate the implemented separate horizontal approximately 4×1 five-prayer Jamaat-only widget: Fajr, Dhuhr/Jumu'ah, Asr, Maghrib and Isha, with the corresponding published times and next Jamaat indicator.
 - Keep the current 4×1 upcoming Salah/Jamaat widget separate. Use adaptive sizing, a concise date/snapshot indicator and accessible refresh; missing times show a dash. The current implementation falls back to the next published Jamaat at reported widths below 280dp; validate actual launcher bounds, including 12-hour times and long names.
 
-**Acceptance:** all five labels and 12/24-hour times are legible at supported widths, Friday and end-of-day states are correct, past/next status is conveyed without colour dependence, and no data is clipped.
+**Acceptance:** all five labels and 12/24-hour times are legible and vertically adjacent at supported widths, Friday and end-of-day states are correct, past/next status is conveyed without colour dependence, and no data is clipped.
 
 ### W6 — Per-widget appearance and content settings
 

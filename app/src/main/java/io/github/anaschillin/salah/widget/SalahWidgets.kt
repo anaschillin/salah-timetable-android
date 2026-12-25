@@ -152,15 +152,19 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
-    private fun common(context: Context, view: RemoteViews, snapshot: WidgetSnapshot, date: String = snapshot.date) {
-        val heading = android.text.SpannableStringBuilder(snapshot.mosque)
+    private fun styledHeading(context: Context, name: String, date: String): CharSequence {
+        val heading = android.text.SpannableStringBuilder(name)
         heading.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (date.isNotEmpty()) {
             val start = heading.length
             heading.append(" · ").append(date)
             heading.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        view.setTextViewText(R.id.widget_mosque, heading)
+        return heading
+    }
+
+    private fun common(context: Context, view: RemoteViews, snapshot: WidgetSnapshot, date: String = snapshot.date) {
+        view.setTextViewText(R.id.widget_mosque, styledHeading(context, snapshot.mosque, date))
         view.setTextViewText(R.id.widget_updated,
             if (snapshot.updated.isEmpty()) "" else "As of ${snapshot.updated}")
         view.setViewVisibility(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) View.VISIBLE else View.GONE)
@@ -277,9 +281,24 @@ object WidgetUpdater {
             setTextViewText(R.id.widget_status, status)
             setViewVisibility(R.id.widget_status, if (status.isEmpty()) View.GONE else View.VISIBLE)
             setViewVisibility(R.id.widget_events, if (status.isEmpty()) View.VISIBLE else View.GONE)
-            setTextViewText(R.id.widget_square_label, event?.let { "${it.name} Jamaat" } ?: "Next Jamaat")
-            setTextViewText(R.id.widget_square_time, event?.time ?: "—")
-            setTextViewText(R.id.widget_square_countdown, snapshot.jamaatCountdown?.let { "in ~$it" } ?: "")
+            val label = event?.let { "${it.name} Jamaat" } ?: "Next Jamaat"
+            val time = event?.time ?: "—"
+            val countdown = snapshot.jamaatCountdown?.let { "in ~$it" }
+            val content = android.text.SpannableStringBuilder(label).append('\n')
+            val timeStart = content.length
+            content.append(time)
+            val timeEnd = content.length
+            if (countdown != null) content.append('\n').append(countdown)
+            val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            content.setSpan(android.text.style.RelativeSizeSpan(0.38f), 0, timeStart, flags)
+            content.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_accent)), 0, timeStart, flags)
+            content.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, timeStart, flags)
+            content.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), timeStart, timeEnd, flags)
+            if (countdown != null) {
+                content.setSpan(android.text.style.RelativeSizeSpan(0.34f), timeEnd, content.length, flags)
+                content.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), timeEnd, content.length, flags)
+            }
+            setTextViewText(R.id.widget_square_time, content)
             setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. Approximate countdown ${snapshot.jamaatCountdown ?: "unavailable"} as of ${snapshot.updated}")
             attachActions(context, this, SquareJamaatWidget::class.java)
         }
@@ -291,7 +310,7 @@ object WidgetUpdater {
             val status = snapshot.status.ifEmpty { if (!hasRows) "No approved times for this date" else "" }
             val event = snapshot.jamaatDisplay
             val date = if (narrow) event?.date ?: snapshot.date else snapshot.dailyDate
-            setTextViewText(R.id.widget_mosque, "Jamaat · $date")
+            setTextViewText(R.id.widget_mosque, styledHeading(context, "Jamaat", date))
             setContentDescription(R.id.widget_mosque, "${snapshot.mosque}, Jamaat, $date")
             val stamp = if (snapshot.stale && snapshot.updated.isNotEmpty()) "\nAs of ${snapshot.updated}" else ""
             val fallback = if (!hasRows) status + stamp else event?.let { "Next: ${it.name} · ${it.time}" } ?: "No next Jamaat"
