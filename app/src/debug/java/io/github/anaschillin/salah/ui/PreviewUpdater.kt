@@ -221,7 +221,7 @@ object PreviewUpdater {
             p.edit().putLong("last", System.currentTimeMillis()).putString("status", "Checking for updates…").apply()
         }
         worker.execute {
-            val temporary = File(app.filesDir, "updates/download.part")
+            val temporary = File(app.filesDir, "updates/download.part.apk")
             try {
                 val secret = token(app)
                 val current = installed(app)

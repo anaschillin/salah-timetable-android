@@ -1,6 +1,6 @@
 # Offline PDF compatibility
 
-The Android app imports **local, selectable-text PDFs only**. It has no URL import, cloud service, OCR, or internet permission.
+The Android app imports **local, selectable-text PDFs only**. It has no URL import, cloud service, OCR, or network access for parsing. Only the separately opted-in Preview APK updater has internet capability.
 
 | Layout | Status | Source provenance |
 | --- | --- | --- |
