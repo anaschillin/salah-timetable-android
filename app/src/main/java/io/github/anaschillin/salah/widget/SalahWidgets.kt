@@ -292,8 +292,6 @@ object WidgetUpdater {
             val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             content.setSpan(android.text.style.RelativeSizeSpan(0.38f), 0, timeStart, flags)
             content.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_accent)), 0, timeStart, flags)
-            content.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, timeStart, flags)
-            content.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), timeStart, timeEnd, flags)
             if (countdown != null) {
                 content.setSpan(android.text.style.RelativeSizeSpan(0.34f), timeEnd, content.length, flags)
                 content.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), timeEnd, content.length, flags)
