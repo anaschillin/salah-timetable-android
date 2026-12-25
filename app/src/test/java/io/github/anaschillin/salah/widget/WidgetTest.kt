@@ -69,6 +69,18 @@ class WidgetTest {
         assertCompactBounds(snap)
     }
 
+    @Test fun staleTimestampShownOnlyWhenReadFails() {
+        val failed = io.github.anaschillin.salah.core.WidgetSnapshot.create(null, null, null, now, true, loadFailed = true)
+            .copy(updated = "Thu 24 Dec · 11:59")
+        val stale = WidgetUpdater.upcomingViews(context, failed, 286, 76).apply(context, FrameLayout(context))
+        assertEquals(View.VISIBLE, stale.findViewById<TextView>(R.id.widget_updated).visibility)
+        assertTrue(stale.findViewById<TextView>(R.id.widget_updated).text.toString().contains("11:59"))
+        assertEquals(View.GONE, stale.findViewById<View>(R.id.widget_events).visibility)
+        val empty = io.github.anaschillin.salah.core.WidgetSnapshot.create(null, null, null, now, true)
+        WidgetUpdater.upcomingViews(context, empty, 286, 76).reapply(context, stale)
+        assertEquals(View.GONE, stale.findViewById<TextView>(R.id.widget_updated).visibility)
+    }
+
     @Test fun widgetsReadApprovedRowsAndClearAfterDeletion() {
         val db = TimetableDb(context)
         try {

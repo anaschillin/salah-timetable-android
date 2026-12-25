@@ -87,6 +87,8 @@ class WidgetVisualTest {
         render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
         render("daily-friday-minimum", 250, 156, WidgetUpdater.dailyViews(context, evening, 250, 156))
+        val earlyFriday = snapshot("2026-12-25T01:02:00Z")
+        render("upcoming-friday", 286, 76, WidgetUpdater.upcomingViews(context, earlyFriday, 286, 76))
         render("upcoming-compact-active", 286, 76, WidgetUpdater.upcomingViews(context, active, 286, 76))
         render("upcoming-compact-evening", 286, 76, WidgetUpdater.upcomingViews(context, evening, 286, 76))
         render("upcoming-compact-minimum", 250, 72, WidgetUpdater.upcomingViews(context, evening, 250, 72))
