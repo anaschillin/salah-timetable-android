@@ -73,6 +73,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 ### W8 — Accessibility and responsive layout
 
+- Verify the spacing regression reported on Samsung: square and strip headers need breathing room; long mosque names must wrap or ellipsize without losing the published date or obstructing the 48dp refresh target. Native tests should cover minimum and default sizes; physical launcher retest is pending.
 - Test compact and expanded configurations on different launcher grids, small/large phones and tablets, portrait/landscape, large font and display scaling, long mosque names and 12-hour times.
 - Use accessible descriptions for prayer, Beginning, Jamaat, time and status; ensure reading order, visible non-colour cues for next/past states, sufficient contrast in normal/highlight/urgent states, and practical touch targets for refresh and opening the app.
 - Verify rounded highlight treatment, asymmetric visual hierarchy and typography against the supplied reference mockups at actual launcher sizes; preserve table alignment and compact sizing without excessive dead space. Prefer native supported RemoteViews features; evaluate Glance only if it offers measurable benefits and can preserve compatibility, privacy and dependency constraints.

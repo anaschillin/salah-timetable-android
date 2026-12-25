@@ -10,8 +10,8 @@ android {
         manifestPlaceholders["appDisplayName"] = "Salah Timetable"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "0.2.30-poc"
+        versionCode = 35
+        versionName = "0.2.31-poc"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -52,6 +52,28 @@ class WidgetVisualTest {
         val refresh = root.findViewById<TextView>(R.id.widget_refresh)
         assertTrue("$name: refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
         assertTrue("$name: consistent 20sp refresh glyph", kotlin.math.abs(refresh.textSize - 20 * context.resources.displayMetrics.scaledDensity) < 1f)
+        val mosque = root.findViewById<TextView>(R.id.widget_mosque)
+        val mosqueBounds = android.graphics.Rect(0, 0, mosque.width, mosque.height)
+        root.offsetDescendantRectToMyCoords(mosque, mosqueBounds)
+        val refreshBounds = android.graphics.Rect(0, 0, refresh.width, refresh.height)
+        root.offsetDescendantRectToMyCoords(refresh, refreshBounds)
+        assertTrue("$name: safe title inset", mosqueBounds.left >= 12 * density && mosqueBounds.top >= 8 * density)
+        assertTrue("$name: title does not overlap refresh", mosqueBounds.right <= refreshBounds.left)
+        assertTrue("$name: title fits its line height", mosque.layout.height <= mosque.height)
+        assertTrue("$name: bottom inset", root.paddingBottom >= 8 * density)
+        if (!name.startsWith("strip")) {
+            val date = root.findViewById<TextView>(R.id.widget_date)
+            val dateLayout = date.layout
+            if (!name.startsWith("square")) {
+                val dateBounds = android.graphics.Rect(0, 0, date.width, date.height)
+                root.offsetDescendantRectToMyCoords(date, dateBounds)
+                assertTrue("$name: date stays before refresh", dateBounds.right <= refreshBounds.left)
+            }
+            assertTrue("$name: date is never truncated", dateLayout.lineCount >= 1 &&
+                dateLayout.getLineEnd(dateLayout.lineCount - 1) == date.text.length &&
+                (0 until dateLayout.lineCount).all { dateLayout.getEllipsisCount(it) == 0 && dateLayout.getLineWidth(it) <= date.width + 1 } &&
+                dateLayout.height <= date.height)
+        }
         if (name.startsWith("upcoming")) {
             val primary = root.findViewById<TextView>(R.id.widget_next_jamaat)
             val secondary = root.findViewById<TextView>(R.id.widget_next_salah)
@@ -98,6 +120,8 @@ class WidgetVisualTest {
             }
         }
         if (name.startsWith("strip")) {
+            val row = root.findViewById<View>(R.id.widget_events)
+            assertTrue("$name: five columns use the full padded width", row.width == root.width - root.paddingLeft - root.paddingRight)
             val labelIds = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
             val valueIds = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
             for (i in labelIds.indices) {
@@ -171,6 +195,18 @@ class WidgetVisualTest {
         render("upcoming-compact-stretched", 286, 105, WidgetUpdater.upcomingViews(context, evening, 250, 72))
         render("upcoming-expanded-tall", 286, 200, WidgetUpdater.upcomingViews(context, evening, 286, 130))
         render("upcoming-expanded-active", 286, 130, WidgetUpdater.upcomingViews(context, active, 286, 130))
+    }
+
+    @Test fun renderLongMosqueNames() {
+        val longName = "Central Masjid and Islamic Community Education Centre of Example Town"
+        val active = WidgetSnapshot.create(table, longName, zone, Instant.parse("2026-12-24T14:12:00Z"), true)
+        val evening = WidgetSnapshot.create(table, longName, zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        render("square-long-name", 120, 128, WidgetUpdater.squareViews(context, active))
+        render("square-long-name-12h", 120, 128, WidgetUpdater.squareViews(context, evening))
+        render("daily-long-name", 250, 156, WidgetUpdater.dailyViews(context, active, 250, 156))
+        render("upcoming-long-name", 250, 72, WidgetUpdater.upcomingViews(context, active, 250, 72))
+        render("upcoming-expanded-long-name", 286, 130, WidgetUpdater.upcomingViews(context, evening, 286, 130))
+        render("strip-long-name", 280, 72, WidgetUpdater.stripViews(context, active, 280))
     }
 
     @Test fun renderConfiguredThemes() {

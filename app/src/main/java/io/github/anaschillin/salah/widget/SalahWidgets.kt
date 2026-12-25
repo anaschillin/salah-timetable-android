@@ -205,7 +205,13 @@ object WidgetUpdater {
     private fun common(view: RemoteViews, snapshot: WidgetSnapshot, date: String, appearance: WidgetAppearance, colors: WidgetColors) {
         base(view, colors)
         view.setTextColor(R.id.widget_updated, colors.muted)
-        view.setTextViewText(R.id.widget_mosque, styledHeading(colors, if (appearance.showMosque) snapshot.mosque else "", date))
+        val mosque = snapshot.mosque.takeIf { appearance.showMosque }.orEmpty()
+        view.setTextViewText(R.id.widget_mosque, mosque)
+        view.setContentDescription(R.id.widget_mosque, mosque)
+        view.setViewVisibility(R.id.widget_mosque, if (mosque.isEmpty()) View.GONE else View.VISIBLE)
+        view.setTextViewText(R.id.widget_date, date)
+        view.setTextColor(R.id.widget_date, colors.muted)
+        view.setContentDescription(R.id.widget_date, date)
         view.setTextViewText(R.id.widget_updated,
             if (snapshot.updated.isEmpty()) "" else "As of ${snapshot.updated}")
         view.setViewVisibility(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) View.VISIBLE else View.GONE)
