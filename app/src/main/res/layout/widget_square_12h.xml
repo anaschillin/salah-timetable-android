@@ -16,8 +16,8 @@
     <LinearLayout android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:visibility="gone">
         <TextView android:id="@+id/widget_square_time" android:layout_width="match_parent" android:layout_height="match_parent"
             android:gravity="center" android:textColor="@color/widget_ink" android:includeFontPadding="false"
-            android:textSize="30sp" android:textStyle="bold" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="18sp"
-            android:autoSizeMaxTextSize="30sp" android:autoSizeStepGranularity="1sp" android:maxLines="3"
+            android:textSize="25sp" android:textStyle="bold" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="18sp"
+            android:autoSizeMaxTextSize="25sp" android:autoSizeStepGranularity="1sp" android:maxLines="3"
             android:breakStrategy="simple" />
     </LinearLayout>
 </LinearLayout>

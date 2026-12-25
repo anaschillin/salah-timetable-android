@@ -130,19 +130,31 @@ class WidgetVisualTest {
         bitmap.recycle()
     }
 
-    @Test fun renderReferenceStates() {
+    @Test fun renderSquareStates() {
         val active = snapshot("2026-12-24T14:12:00Z")
-        val evening = snapshot("2026-12-24T20:33:00Z")
         val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        val noon12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T12:00:00Z"), false)
         render("square-minimum", 120, 128, WidgetUpdater.squareViews(context, active))
         render("square-stretched", 134, 170, WidgetUpdater.squareViews(context, active))
         render("square-tall", 150, 210, WidgetUpdater.squareViews(context, active))
         render("square-minimum-12h", 120, 128, WidgetUpdater.squareViews(context, evening12h))
         render("square-tomorrow-12h", 150, 156, WidgetUpdater.squareViews(context, evening12h))
+        render("square-noon-12h", 120, 128, WidgetUpdater.squareViews(context, noon12h))
+    }
+
+    @Test fun renderStripStates() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
         render("strip-active", 286, 76, WidgetUpdater.stripViews(context, active, 286))
         render("strip-stretched", 286, 92, WidgetUpdater.stripViews(context, active, 286))
         render("strip-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280))
         render("strip-friday-12h", 300, 80, WidgetUpdater.stripViews(context, evening12h, 300))
+    }
+
+    @Test fun renderReferenceStates() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val evening = snapshot("2026-12-24T20:33:00Z")
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
         render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
         render("daily-friday-minimum", 250, 156, WidgetUpdater.dailyViews(context, evening, 250, 156))
