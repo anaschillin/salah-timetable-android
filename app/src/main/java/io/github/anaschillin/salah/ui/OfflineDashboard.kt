@@ -27,6 +27,7 @@ import io.github.anaschillin.salah.core.DashboardLogic.SummaryArrangement
 import io.github.anaschillin.salah.core.IslamicNight
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
+import io.github.anaschillin.salah.widget.WidgetUpdater
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -633,6 +634,7 @@ class OfflineDashboard(
                     .putBoolean(SHOW_NIGHT, night.isChecked)
                     .putBoolean(USE_24H, hour24.isChecked)
                     .apply()
+                WidgetUpdater.refresh(activity)
                 if (chosenAppearance != currentAppearance) activity.recreate() else draw()
             }.create()
         dialog.show()

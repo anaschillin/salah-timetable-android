@@ -1,34 +1,30 @@
 # Salah Timetable Android — implementation roadmap
 
-Planning date: 22 December 2026. Scope: improve everyday usability while keeping the app distinctive as an offline, published-masjid-timetable application. Inspired by the feature categories discussed in [Deen Tracker's announcement](https://www.reddit.com/r/MuslimDevelopers/comments/1yr083t/deen_tracker_prayer_times_now_available_on_android/), not its design or assets.
+This living backlog tracks outstanding improvements to the standalone, offline published-mosque-timetable application. Current implemented behaviour is described in [README](../README.md) and the [dashboard reference](android-dashboard.md). See the [widget enhancement roadmap](widget-enhancement-roadmap.md) for widget-specific work.
 
-## Release milestones
+## Open milestones
 
-| Preview | Scope | Acceptance gate |
+| ID | Scope | Acceptance gate |
 | --- | --- | --- |
-| 0.2.12 | Islamic night card and pure calculation model | Maghrib beginning to next-day Fajr beginning; midpoint and start of last third, selected dates, DST, missing values and persisted display switch. No new permissions. |
-| 0.2.13 | Live next Jamaat and shared dashboard event state | Independent next Salah/Jamaat and optional counters; Friday semantics, rollover, missing rows, timezone and refresh tests. |
-| Next | Native home-screen widgets | Start with daily timetable and combined next Salah/Jamaat; scalable sizes, selectable 12/24h, light/dark, source name, local store, tap to app, deletion/re-import refresh and truthful stale/empty states. No continuous background polling or new permissions for the first widget preview. |
-| Next | Material 3 Expressive polish | Keep Classic and Material You choices and compact/standard/detailed layouts; review responsive typography, shapes, hierarchy, contrast and accessibility. Use stable native Material APIs; no wholesale UI rewrite unless separately approved. |
-| Next | Salah/Jamaat reminders | Opt-in per prayer/event with configurable offsets, channels and privacy-conscious lock-screen text. Establish narrowly scoped manifest allowlist and feature-off behavior first. Verify permission denial, scheduling reliability, timezone changes, battery restrictions, reboot, import, deletion, missing dates and notification revocation. |
-| Next | Fajr and Tahajjud alarms | Separate opt-in alarms with configurable offsets and snooze; use derived last-third times only when valid. Verify Android exact-alarm capability and permission policy; no claim of guaranteed delivery, no silent fallback to wrong times. |
-| Next | Data improvements | Versioned SQLite migration for multiple masjids and successive years; transactional import, explicit approval, renewal warnings, coverage checks, and optional local share/export via system picker or chooser. |
-| Later | Extras | Qibla compass with sensor accuracy, optional calculated Hijri widget, Ramadan details, explicit local prayer calculation fallback only if separately approved and clearly distinguished from published data; consider optional tracking only after core experience is stable. |
+| A1 | PDF source validation and security audit | Independently compare all fields and dates with the approved annual source; review parser CVEs, resource exhaustion, sandbox/time-limit design and dependency supply chain before public distribution. |
+| A2 | Source adapter improvements | Preserve Istewa, distinguish published Maghrib Jamaat/Iftar from sunset, and review Ramadan, annual/monthly and successive-year layouts. Add explicit fixtures, reject ambiguity and require approval before replacing rows. |
+| A3 | Material 3 Expressive polish | Retain Classic and Material You and compact/standard/detailed layouts; review responsive typography, shapes, hierarchy, contrast and accessibility. Use stable native APIs; no wholesale rewrite without separate approval. |
+| A4 | Widget enhancements | Follow the [widget enhancement roadmap](widget-enhancement-roadmap.md) for timing, freshness, variants, configuration, accessibility and lock-screen feasibility. |
+| A5 | Salah/Jamaat reminders | Coordinate with widget backlog W9; opt-in per event, offsets, channels and lock-screen privacy. Review permissions and verify scheduling, denial, revocation, timezone, battery, reboot, deletion and missing coverage. |
+| A6 | Fajr and Tahajjud alarms | Separate opt-in alarms with configurable offsets and snooze; use derived last-third times only when valid. Verify exact-alarm capability and policy; no guaranteed delivery or silent fallback to wrong times. |
+| A7 | Multi-source and multi-mosque storage | Versioned SQLite migration for multiple mosques and successive years, transactional import and approval, renewal warnings, coverage checks, audited Ramadan overrides and optional local share/export via Android picker or chooser. |
+| A8 | Additional application modes | Monthly calendar, kiosk mode, vetted local backgrounds and Ramadan details; preserve current offline defaults and source semantics. |
+| A9 | Longer-term options | Qibla compass with sensor accuracy, optional tracking only after core reliability and explicit local prayer calculation fallback only if separately approved and clearly differentiated from published values. |
 
 ## Architecture and constraints
 
-- One source of truth: approved PDF rows and masjid IANA timezone. No inferred Jamaat values. Separate derived night guidance from published times.
-- Keep no INTERNET permission, external storage permission, ads, analytics, accounts, cloud backups or automatic updates. Widgets should read private data only. Any alarm/notification or reboot permissions require explicit scope review and an updated privacy test before implementation.
-- Existing app ID, Preview test certificate and DB preserved. Increment Preview version code for each independently testable feature; do not merge until CI and physical phone/tablet smoke tests pass.
-- Validate each Android feature in isolated branch/PR; use CI to produce installable signed Preview artifacts and automatically publish a test-only GitHub prerelease on successful same-repository feature-branch pushes. Confirm existing imports survive installation over previous Preview. Public-release security assessment of PDF parser and full source audit remain release blockers.
-- User-visible missing, stale and disabled states are required. Never fill coverage gaps with guessed prayer times.
+- Approved PDF rows and mosque IANA timezone are the source of truth. Never infer Jamaat values or fill missing dates with guesses. Separate derived Islamic night/Hijri guidance from source data.
+- No INTERNET, broad storage permission, ads, analytics, accounts, cloud backups or automatic updates. Widgets read private data only. Any alarm, notification or reboot permissions require explicit scope review and updated privacy tests before implementation.
+- Preserve app ID, Preview test certificate and database; increment version code for independently testable code changes. Confirm installation over the existing Preview preserves data.
+- Keep separate feature PRs and use CI to publish test-only signed preview artifacts/prereleases. Merge only after CI, relevant physical-device acceptance and approval.
+- Verify source coverage, missing/stale/disabled states, responsive screen sizes, font scaling, timezone boundaries, midnight, Friday and DST. Do not silently substitute data.
+- The source parser security assessment and full source audit are public-release blockers.
 
-## First change: Islamic night
+## Backlog maintenance
 
-Show the night following the chosen date, not necessarily the ongoing night before Fajr. Use published Maghrib beginning (sunset) and next civil day's Fajr beginning. Divide the actual elapsed duration by two and use two-thirds for the start of the final third. This is derived guidance, not separately published timetable data. Use date and zone labels and honor the 12/24-hour preference. Reject missing, ambiguous or invalid endpoints instead of using alternative fields. The display switch defaults on; Compact retains its collapsed view. No notification scheduling yet.
-
-Test gates: normal overnight interval, spring and autumn clock changes, non-London timezone, absent and ambiguous endpoints, invalid duration, last date of coverage, saved display preference and real device inspection. Existing regression, build, privacy and certificate CI gates remain mandatory.
-
-## Second change: independent live countdowns
-
-A single clock snapshot feeds the next Salah beginning, next Jamaat and previous Jamaat. Each has a separate display switch (all on by default). Upcoming cards roll independently at exact published instants; the previous Jamaat changes at the exact congregation time. The two upcoming panels share a row on wide displays and previous Jamaat fills the next row. Phone and Compact layouts stack panels in one shell. Friday uses explicit Jumu'ah when present; otherwise the published midday Jamaat field is retained and identified, not estimated. No future event is shown if today's row is missing; no missing day is jumped over. Ambiguous/nonexistent DST endpoints are not silently assigned an instant. The same pure live state is ready to support widgets. No permissions or database changes.
+Follow [AGENTS.md](../AGENTS.md): review this document and the widget roadmap for each task, capture valid new ideas with priority and acceptance criteria, and retire completed backlog items after their acceptance gates are met. Keep the current feature reference in README and topical docs instead of maintaining historical release summaries here.

@@ -1,120 +1,60 @@
-# Native offline dashboard
+# Native offline dashboard and timetable
 
-This app includes an Android-native presentation layer on top of the same locally approved PDF source. It is **not** a WebView copy of the Home Assistant card and does not load Home Assistant or web content. Source dates and prayer times always come from the local SQLite `TimetableDb` and its approved `DayRow` entries.
+The Android-native dashboard and timetable browser use approved local PDF rows stored in app-private SQLite (`TimetableDb` and `DayRow`). They do not require Home Assistant, a WebView, or network access.
 
-## Layout and behaviours
+## Dashboard display
 
-- **Standard (default):** mosque heading, on-device clock, Yesterday/Today/Tomorrow tabs, independent live next Salah beginning, next Jamaat and previous Jamaat panels, and a five-prayer Begin/Jamaat timetable. Panels are stacked on phone-width screens and pair the upcoming panels at widths >=620dp, with previous Jamaat on its own row.
-- **Compact:** one combined three-panel summary card; today's timetable is collapsible. Yesterday and Tomorrow always show the daily timetable if source data exists.
-- **Detailed:** Standard plus Sehri, PDF layout/source fingerprint, timezone, and provenance details. **Sunrise is shown in a muted sub-row directly below Fajr**, aligned with the Beginning column, rather than as a footer or extra prayer. No Jamaat is shown for Sunrise.
-- **Display options:** Compact/Standard/Detailed, independent next Salah, next Jamaat and previous Jamaat toggles, a calculated Hijri-date toggle, and 24-hour/12-hour time format. Stored only in private SharedPreferences. Enabled panels fill the available width rather than leaving blank columns.
-- **Day tabs:** when viewing Yesterday or Tomorrow, hide the live hero cards; show that day's *published* values. The selected tab never changes the live countdown inputs.
-- **Missing data:** show an em dash for an absent published time, or an explicit error when a date is absent. Never guess or derive Salah/Jamaat times.
-- **Midnight:** the activity's lifecycle-bound 1-second ticker re-renders as the mosque's local civil date changes. No extra system service or permission is needed.
+- **Standard (default):** mosque heading, on-device clock, Yesterday/Today/Tomorrow tabs, independent live next Salah beginning, next Jamaat and previous Jamaat panels, and a five-prayer Begin/Jamaat timetable.
+- **Compact:** one combined summary card; today's timetable is collapsible. Yesterday and Tomorrow always show the selected day's published timetable if available.
+- **Detailed:** Standard plus Sehri, PDF layout/source fingerprint, timezone and provenance details. Sunrise appears in a subdued sub-row directly beneath Fajr, aligned with the Beginning column, with no Jamaat. Standard and Compact display Sunrise in the footer. Missing published Sunrise is a dash.
+- **Display options:** display mode, independent next Salah/Jamaat and previous Jamaat toggles, optional calculated Hijri date, optional Islamic night card, and 12/24-hour format. Settings stay in private SharedPreferences.
+- **Day tabs:** live summary panels appear only on Today; the other tabs show the selected day's published values without changing the live event calculation.
+- **Missing data:** missing times are shown as a dash; absent dates are identified explicitly. Never invent times.
 
-## Important provenance choices
+## Live events and responsive placement
 
-- **Jumu'ah:** on Fridays, the midday row and live summary are labelled **Jumu'ah** rather than Dhuhr, including yesterday/tomorrow and the full-year browser. The published Dhuhr beginning time and Friday Jumu'ah Jamaat remain unmodified; other weekdays remain labelled Dhuhr. When a separate Jumu'ah value exists it takes precedence. Otherwise retain the explicit published midday Jamaat field (shown as Midday Jamaat in the live panel), never estimate a congregation time. The publication's combined Dhuhr/Jumu'ah column is not treated as an additional Jamaat. Sunrise is a contextual event beneath Fajr in Detailed mode, never a congregational prayer. Standard and Compact retain their existing sunrise footer.
-- **Iftar:** in the currently inspected Nuneaton calendar, `Maghrib (Iftaar)` labels a published Jamaat column that can differ from sunset/Maghrib beginning (for example, 8 Nov 2026, 16:27 versus 16:24). The dashboard therefore does **not** display the existing core `IFTAR` field as if it were sunset. It displays Maghrib beginning and Maghrib Jamaat as separate values; the detailed mode explains the source wording. Correcting the internal Iftar alias is a separate source-adapter task.
-- **Hijri date:** the optional date shown in this preview comes from Android/JDK's calculated Hijrah calendar, **not** from the printed Hijri column on the PDF and not from a local moonsighting authority. It is clearly marked calculated.
-- **No background images** in this first dashboard increment, so no third-party image downloads or embedded external assets are needed. Backgrounds, monthly calendar, kiosk mode, full review and multiple mosques are separate milestones.
+One clock snapshot feeds independent next Salah, next Jamaat and previous Jamaat calculations. Check exact published instants, mosque-local midnight, next-day rollover, missing dates, and ambiguous/nonexistent local times. The activity uses a lifecycle-bound one-second ticker, not a background service.
 
-## Tests and release gates
+The summary uses a single parent shell and measured available width, including multi-window:
 
-`DashboardLogicTest` covers next/previous boundaries, tab selection, Friday Jumu'ah, absent times, 12/24-hour formatting and intervals. `PublishedPdfLayoutsTest` from the parser branch continues to run. GitHub Actions runs `:app:testDebugUnitTest` and `:app:assembleDebug` and enforces the no-permissions manifest check.
+- At widths of at least 620dp, paired upcoming panels share a row; previous Jamaat fills a separate row when all three are enabled. Two enabled panels share the row.
+- Narrower widths stack panels; at widths of at least 340dp published Beginning/Jamaat times can be inline on the right, and at smaller widths they stack below countdowns.
+- A single enabled panel fills the shell. With none enabled the shell is omitted.
+- Android 15+ status bar insets are applied to the content scroll view.
 
-This is a debug test build. Complete real-device visual/responsiveness testing at narrow/wide DP sizes before merging. The source parser is not yet production-qualified; no public release is authorized.
+## Islamic night guidance
 
+The optional card displays the night following the selected date, using published Maghrib beginning to the following civil day's Fajr beginning in the mosque's timezone. The midpoint is half the actual elapsed duration; the start of the final third is two-thirds of the duration. This is derived guidance, not separately published timetable data. Missing, ambiguous or invalid endpoints remain unavailable; Compact mode retains its collapsed daily-view behaviour.
 
-## Home Assistant-aligned card placement (0.2.4)
+## Timetable browser
 
-The summary uses **one parent shell** instead of separate oversized cards. The
-responsive policy uses the **measured available dashboard width** (including
-multi-window resizing), not a hard-coded device category:
+The **Dashboard | Timetable** tabs separate the live summary from longer-range lookup. The browser uses approved private SQLite rows, not the original PDF or online data.
 
-- **Three panels, >=620dp:** two upcoming panels share the first row and previous Jamaat fills the next row.
-- **Two panels, >=620dp:** equal-width paired summaries in one card, separated
-  by a thin vertical rule; published times stay with their respective event.
-- **Two panels, narrower:** stacked summaries in the same card with one
-  thin horizontal divider; at >=340dp published Beginning/Jamaat times use a
-  right-hand vertical column to avoid excess card height.
-- **One panel enabled:** it takes the full summary width and receives enlarged
-  event/countdown typography, with the times on the right where space permits.
-- **Compact:** one shared summary card; timetable remains collapsible. No
-  accidental tall empty view is used as a divider.
-- **No panels enabled:** summary shell omitted entirely.
-- **Small widths <340dp:** published times stack below countdown to avoid
-  clipping. No fixed-width columns or remote assets.
+- Jump to a date or month within source coverage.
+- View the next 5, 10, 14, 30 or 60 days, a custom 1–366 day window, or the entire approved timetable. The selected starting date is included and windows end at the last covered date.
+- The full timetable uses a recycled native `ListView` grouped by month; missing dates are shown explicitly.
+- Displays five published prayer pairs, with Sunrise and Sehri Ends below Fajr where available. Missing cells stay a dash.
+- Time format follows the dashboard preference. Period and custom window persist privately; erasing the timetable also clears browser preferences.
 
-Android 15+ status bar insets are applied to the content scroll view, avoiding
-the previously clipped mosque name on edge-to-edge devices. All layout and
-time-zone choices remain local and unchanged from previous versions.
-`DashboardLogicTest` covers placement decisions at widths around both
-breakpoints, in all modes and with each card toggle.
+## Home-screen widgets
 
+Two native RemoteViews widgets read approved local rows, mosque timezone and 12/24-hour preference:
 
-## Detailed-mode Fajr sunrise placement (0.2.5)
+- **Daily Salah timetable:** launcher-dependent 4×2 target, 156dp minimum height, five Begin/Jamaat rows; uses a rounded highlight for the next published Jamaat today, heavier Jamaat typography and muted Beginning times and dims passed published times as of the snapshot.
+- **Next Salah and Jamaat:** launcher-dependent 4×1 target; large next Jamaat time alongside the smaller independent next Salah, right aligned beside the larger primary Jamaat time, compact refresh control at short heights and explicit dates for next-day events. Both support adaptive text sizing, with native autosizing of the primary and secondary time values against actual launcher bounds. A one-row placement is necessarily shallower than the taller design reference; use the expanded placement for more vertical breathing room. Each event is a single styled two-line text block, bottom-aligned and autosized as a unit against the actual host height. The label is a smaller relative size than its time, so extra height can enlarge the hero rather than separating the two lines. Daily time text is reduced for longer 12-hour values.
+- Both show mosque name, date, refresh timestamp, manual refresh, missing/expired coverage status and tap-to-open. Resize within launcher-supported bounds; re-add/resize if necessary.
+- The host requests refreshes approximately every 30 minutes (not guaranteed). App open, approved import, deletion, setting changes and resize also trigger updates. The widgets are snapshots, not live counters. No new permissions, background polling or exact alarms. Further features are in the [widget enhancement roadmap](widget-enhancement-roadmap.md).
 
-The published sunrise value is displayed on its own subdued line directly
-beneath the Fajr times, before the Dhuhr separator. It aligns with the
-Beginning-time column and has no Jamaat cell. The old standalone Sunrise
-footer is suppressed **only in Detailed mode** to prevent duplication; the
-Standard and Compact modes retain their previous footer display. If a
-published sunrise time is missing, the sub-row displays `—` rather than
-estimating it. This changes presentation only; the underlying PDF parser,
-prayer data and countdown calculations are unchanged.
+## Appearance
 
+Native Material 3 controls, outlined import fields, responsive cards and segmented day selection. **Classic dark** uses deep navy, emerald highlights and subdued panels by default regardless of system theme. **Material You** follows device light/dark mode and Android 12+ wallpaper colours where supported. Appearance persists privately and applies to both dashboard and browser. Widgets use their own light/dark resources. No remote backgrounds or externally loaded assets.
 
-## Full timetable browser and date lookup (0.2.6)
+## Published source distinctions
 
-The top-level **Dashboard | Timetable** tabs separate the live summary from
-long-range lookup. The new Timetable screen opens the *already-approved*
-private SQLite rows; it never rereads the PDF or fetches online information.
+- **Jumu'ah:** Friday midday labels read Jumu'ah (otherwise Dhuhr). Separate published Jumu'ah Jamaat takes precedence; otherwise retain the explicit midday Jamaat field, identified as Midday Jamaat in the live panel where applicable. The published Dhuhr beginning is unchanged. Do not infer a new congregation.
+- **Iftar:** a Nuneaton calendar's `Maghrib (Iftaar)` column describes published Jamaat, which may differ from sunset/Maghrib beginning. Display the two times independently; never present the existing `IFTAR` field as sunset. Correcting the adapter alias remains a [roadmap item](implementation-roadmap.md).
+- **Hijri date:** optional Android/JDK calculated Hijrah date, not a printed source date or local moonsighting date. Label it calculated.
 
-- **Jump to date:** Android calendar picker, restricted to the approved source
-  coverage, with missing dates shown explicitly.
-- **Jump to month:** jump to any month covered by the imported source.
-- **Display period:** Next 5, 10, 14, 30 or 60 days; a custom 1–366 day
-  period; or **Entire imported timetable**. For day windows, the selected
-  starting date is included. Windows are capped at the final published source
-  date; the next year is never silently predicted.
-- **Entire imported timetable:** show all calendar days between source start
-  and end, grouped by month. The browser uses a native recycled `ListView`
-  so a 365/366-day source does not inflate hundreds of cards at once.
-- **Published columns:** Fajr, Dhuhr/Jumu'ah, Asr, Maghrib and Isha
-  Beginning/Jamaat, with Sunrise and Sehri Ends below Fajr where provided.
-  Missing data stays a dash; unknown dates show an explicit message.
-- **Preferences:** selected period and custom day count are stored in private
-  SharedPreferences; the imported prayer dates stay in the existing database.
-  Erasing the approved timetable also clears browser preferences.
+## Testing and release gates
 
-The time format follows the existing Dashboard preference. No new app
-permissions, cloud dependencies, URL importers or external storage APIs.
-`TimetableBrowserLogicTest` verifies inclusive windows, month/year limits,
-365-day viewing, leap days, missing dates and custom-range bounds.
-
-**Device test required:** long-range scrolling, month/date lookup and
-existing Preview APK update preserving saved data before merging.
-
-## Material 3 visual theme (0.2.11 preview)
-
-Both activities use native Material 3 components. The default **Classic dark**
-appearance intentionally restores the previous dashboard palette (deep navy
-background, emerald highlights and subdued prayer panels), regardless of
-system light/dark mode. Display options offers an opt-in **Material You**
-appearance, which follows the device's DayNight theme and adopts wallpaper
-colours where Android supports dynamic colour. Appearance persists in private
-SharedPreferences and applies to both dashboard and timetable browser.
-
-- Material buttons and a segmented Yesterday/Today/Tomorrow control retain
-  their previous actions and tab offsets.
-- Display options use Material radio controls, switches and a Material dialog.
-- PDF review uses outlined Material input fields; the browser keeps its
-  recycled year-long list and existing range/date selectors.
-- No internet or user-granted permission, WebView, remotely loaded assets or data migration. Material's AndroidX dependency contributes only its package-local signature receiver permission, checked by CI.
-  The existing app ID and pinned Preview signing certificate are unchanged.
-
-The installed Preview is version `0.2.11-poc-preview` (versionCode 15).
-Test light/dark appearance, large fonts, split-screen widths, date browsing,
-PDF review, and an in-place upgrade preserving the SQLite timetable and
-SharedPreferences. Android UI/device verification is still required.
+`DashboardLogicTest`, `TimetableBrowserLogicTest`, `WidgetSnapshotTest`, `WidgetSizingTest`, `WidgetTest` and `PublishedPdfLayoutsTest` cover the model, boundaries, browser, widget snapshots/layout/lifecycle, and source compatibility. See [README](../README.md) for CI and privacy checks. CI also renders synthetic widget PNGs using the actual native RemoteViews layouts for visual review, including active and post-Isha states at 286×76dp and 286×256dp, plus the expanded 286×130dp view. Visual tests check refresh-control height, a minimum 20% primary/secondary type-size difference and complete two-line event fit and label-to-time adjacency, including a 250×72dp minimum, a 286×105dp render with a reported 250×72dp size, a 286×200dp render with a reported 286×130dp size, and a 286×76dp post-Isha view in 12-hour format. At narrow widths, a longer next-day label may reduce the secondary time's size; physical-device visual acceptance remains open. These do not replace physical Samsung launcher screenshots. Device validation must cover both themes, large fonts, measured widths, screen rotation, day selection, widget sizes/refresh, source coverage and [in-place upgrade](install-preview-apk.md). The parser is not production-qualified; public release remains blocked on source and security audits.

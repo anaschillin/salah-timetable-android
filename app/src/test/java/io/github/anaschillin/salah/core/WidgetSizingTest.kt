@@ -1,0 +1,26 @@
+package io.github.anaschillin.salah.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class WidgetSizingTest {
+    @Test fun compactAndUnknownSizesUseSafeDefault() {
+        assertEquals(13f, WidgetSizing.dailyTextSp(250, 168), 0f)
+        assertEquals(13f, WidgetSizing.dailyTextSp(0, 0), 0f)
+    }
+
+    @Test fun oneRowUsesCompactLayoutAndExpandedSizesUseTwoColumns() {
+        assertTrue(WidgetSizing.compactUpcoming(72))
+        assertTrue(WidgetSizing.compactUpcoming(115))
+        assertFalse(WidgetSizing.compactUpcoming(116))
+        assertFalse(WidgetSizing.compactUpcoming(0))
+    }
+
+    @Test fun largerWidgetsUseMoreReadableTypeButNarrowOnesDoNotOvergrow() {
+        assertEquals(19f, WidgetSizing.dailyTextSp(350, 320), 0f)
+        assertEquals(17f, WidgetSizing.dailyTextSp(250, 240), 0f)
+        assertEquals(16f, WidgetSizing.dailyTextSp(245, 320), 0f)
+    }
+}

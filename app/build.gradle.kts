@@ -10,8 +10,8 @@ android {
         manifestPlaceholders["appDisplayName"] = "Salah Timetable"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.2.13-poc"
+        versionCode = 27
+        versionName = "0.2.23-poc"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -59,6 +59,7 @@ dependencies {
 
 // Full test failures in CI, so emulator/Robolectric issues can be diagnosed.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    systemProperty("widgetPreviewDir", layout.buildDirectory.dir("widget-previews").get().asFile.absolutePath)
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
