@@ -71,7 +71,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 savedInstanceState.getBoolean("countdown", true),
                 savedInstanceState.getBoolean("dim", true))
         }
-        val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this)); isFillViewport = true }
+        val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this@WidgetConfigActivity)); isFillViewport = true }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(20), dp(16), dp(24))
