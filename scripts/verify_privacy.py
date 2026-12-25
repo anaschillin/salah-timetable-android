@@ -6,6 +6,9 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 NS = '{http://schemas.android.com/apk/res/android}'
 
+PREVIEW = "io.github.anaschillin.salah.offline.preview"
+UPDATE_PERMISSIONS = {"android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES"}
+
 def inspect(path: Path) -> None:
     doc = ET.parse(path).getroot()
     grants = [node.attrib.get(NS + 'name', '<unnamed>') for node in doc
@@ -16,7 +19,12 @@ def inspect(path: Path) -> None:
     # or any user/device capability to this app.
     package = doc.attrib.get('package', '')
     internal_receiver = f'{package}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
-    unexpected = [name for name in grants if name != internal_receiver or not package]
+    overlay = path == ROOT / 'app/src/debug/AndroidManifest.xml'
+    preview = overlay or package == PREVIEW
+    allowed = (UPDATE_PERMISSIONS if preview else set()) | ({internal_receiver} if package else set())
+    unexpected = [name for name in grants if name not in allowed]
+    if preview:
+        assert UPDATE_PERMISSIONS <= set(grants), f'{path}: missing approved Preview updater permissions'
     assert not unexpected, f'{path}: unexpected permissions: {unexpected}'
     if internal_receiver in grants:
         declared = {node.attrib.get(NS + 'name'): node.attrib.get(NS + 'protectionLevel')
@@ -26,12 +34,21 @@ def inspect(path: Path) -> None:
         )
     app = doc.find('application')
     assert app is not None, f'{path}: no application'
+    if overlay:
+        provider = app.find('provider')
+        service = app.find('service')
+        assert provider is not None and provider.get(NS + 'exported') == 'false' and provider.get(NS + 'grantUriPermissions') == 'true'
+        assert service is not None and service.get(NS + 'permission') == 'android.permission.BIND_JOB_SERVICE'
+        return
     assert app.get(NS + 'allowBackup') == 'false', f'{path}: backups enabled'
     assert app.get(NS + 'usesCleartextTraffic') == 'false', f'{path}: cleartext enabled'
     assert app.get(NS + 'dataExtractionRules'), f'{path}: missing extraction restrictions'
-    print(f'OK: {path.relative_to(ROOT)} — no external permissions ({len(grants)} internal signature permission(s))')
+    print(f'OK: {path.relative_to(ROOT)} — approved permission allowlist ({len(grants)} entries)')
 
 inspect(ROOT / 'app/src/main/AndroidManifest.xml')
+inspect(ROOT / 'app/src/debug/AndroidManifest.xml')
+paths = ET.parse(ROOT / 'app/src/debug/res/xml/update_paths.xml').getroot()
+assert len(paths) == 1 and paths[0].tag == 'files-path' and paths[0].get('path') == 'updates/ready/'
 for xml_name in ('backup_rules.xml', 'data_extraction_rules.xml'):
     content = (ROOT / 'app/src/main/res/xml' / xml_name).read_text()
     assert 'domain="root" path="."' in content

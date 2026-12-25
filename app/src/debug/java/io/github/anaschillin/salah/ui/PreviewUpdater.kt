@@ -1,0 +1,375 @@
+package io.github.anaschillin.salah.ui
+
+import android.app.Activity
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.text.InputType
+import android.util.Base64
+import android.widget.EditText
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.net.URL
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.net.ssl.HttpsURLConnection
+
+/** Private, explicitly enabled Preview update channel. No timetable access. */
+object PreviewUpdater {
+    private const val API = "https://api.github.com/repos/anaschillin/salah-timetable-android"
+    private const val APK = "salah-timetable-android-preview.apk"
+    private const val PIN = "84de5179bd9e6fc41b274d0c40908e833e1e82b1284c95a32f66cb30dbc19890"
+    private const val ALIAS = "salah-preview-updates-v1"
+    private const val JOB_ID = 93621
+    private const val PERIOD = 24L * 60 * 60 * 1000
+    private const val MAX_APK = 100L * 1024 * 1024
+    private val worker = Executors.newSingleThreadExecutor()
+    private val lock = Any()
+    private var generation = 0L
+    private var checking = false
+    private val redirects = setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")
+    private fun prefs(c: Context) = c.getSharedPreferences("preview_updates", Context.MODE_PRIVATE)
+    private fun enabled(c: Context) = prefs(c).getString("secret", null) != null
+    private fun ready(c: Context) = File(c.filesDir, "updates/ready/$APK")
+    private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private fun key(create: Boolean): SecretKey {
+        val existing = keyStore().getKey(ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+        kotlin.check(create)
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256).build())
+        }.generateKey()
+    }
+    private fun save(c: Context, token: String) = synchronized(lock) {
+        require(token.startsWith("github_pat_") && token.length in 20..512)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key(true))
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        generation++
+        kotlin.check(prefs(c).edit().clear()
+            .putString("secret", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).commit())
+        ready(c).delete()
+    }
+    private fun token(c: Context): String {
+        val p = prefs(c)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, Base64.decode(p.getString("iv", ""), Base64.NO_WRAP)))
+        return String(cipher.doFinal(Base64.decode(p.getString("secret", ""), Base64.NO_WRAP)), Charsets.UTF_8)
+    }
+    private fun disable(c: Context) = synchronized(lock) {
+        generation++
+        prefs(c).edit().clear().commit()
+        runCatching { keyStore().deleteEntry(ALIAS) }
+        ready(c).delete()
+        c.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
+    }
+    private fun schedule(c: Context) {
+        if (!enabled(c)) return
+        val jobs = c.getSystemService(JobScheduler::class.java) ?: return
+        if (jobs.getPendingJob(JOB_ID) == null) {
+            jobs.schedule(JobInfo.Builder(JOB_ID, ComponentName(c, PreviewUpdateJob::class.java))
+                .setPeriodic(PERIOD).build())
+        }
+    }
+    internal data class Candidate(val version: List<Int>, val run: Int, val attempt: Int, val apk: Long, val checksum: Long)
+    internal fun version(name: String): List<Int>? {
+        val m = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)-poc-preview$").matchEntire(name) ?: return null
+        return m.groupValues.drop(1).map { it.toIntOrNull() ?: return null }
+    }
+    private fun compare(a: List<Int>, b: List<Int>): Int {
+        for (i in a.indices) if (a[i] != b[i]) return a[i].compareTo(b[i])
+        return 0
+    }
+    internal fun candidate(releases: JSONArray, installed: String): Candidate? {
+        val current = version(installed) ?: return null
+        val pattern = Regex("^preview-(\\d+\\.\\d+\\.\\d+-poc-preview)-(\\d+)-(\\d+)$")
+        var best: Candidate? = null
+        for (i in 0 until releases.length()) {
+            val release = releases.optJSONObject(i) ?: continue
+            if (release.optBoolean("draft") || !release.optBoolean("prerelease")) continue
+            val tag = pattern.matchEntire(release.optString("tag_name")) ?: continue
+            val v = version(tag.groupValues[1]) ?: continue
+            if (compare(v, current) <= 0) continue
+            val assets = release.optJSONArray("assets") ?: continue
+            fun asset(name: String): Long? {
+                val matches = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+                    .filter { it.optString("name") == name && it.optString("state") == "uploaded" }
+                return matches.singleOrNull()?.optLong("id")?.takeIf { it > 0 }
+            }
+            val item = Candidate(v, tag.groupValues[2].toIntOrNull() ?: continue,
+                tag.groupValues[3].toIntOrNull() ?: continue, asset(APK) ?: continue, asset("$APK.sha256") ?: continue)
+            val old = best
+            if (old == null || compare(item.version, old.version) > 0 ||
+                (item.version == old.version && (item.run > old.run || item.run == old.run && item.attempt > old.attempt))) best = item
+        }
+        return best
+    }
+    private fun assertEnabled(c: Context, epoch: Long) = synchronized(lock) {
+        kotlin.check(generation == epoch && enabled(c))
+    }
+    /** The token is sent only to api.github.com, never to an asset CDN or a redirect. */
+    private fun <T> request(c: Context, epoch: Long, url: String, secret: String, accept: String, read: (InputStream) -> T): T {
+        var next = URL(url)
+        repeat(4) {
+            assertEnabled(c, epoch)
+            kotlin.check(next.protocol == "https" && next.userInfo == null && (next.port == -1 || next.port == 443))
+            kotlin.check(next.host == "api.github.com" || next.host in redirects)
+            val connection = next.openConnection() as HttpsURLConnection
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 15000
+            connection.readTimeout = 30000
+            connection.setRequestProperty("Accept", accept)
+            connection.setRequestProperty("User-Agent", "Salah-Timetable-Preview")
+            if (next.host == "api.github.com") {
+                connection.setRequestProperty("Authorization", "Bearer $secret")
+                connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            }
+            try {
+                when (connection.responseCode) {
+                    200 -> return connection.inputStream.use(read)
+                    301, 302, 303, 307, 308 -> {
+                        val redirected = URL(next, connection.getHeaderField("Location") ?: error("Missing redirect"))
+                        // Reject redirects back to API or to unlisted destinations, including from the CDN.
+                        kotlin.check(redirected.host in redirects)
+                        next = redirected
+                    }
+                    401, 403, 404 -> error("Access denied")
+                    else -> error("Update service unavailable")
+                }
+            } finally { connection.disconnect() }
+        }
+        error("Too many redirects")
+    }
+    private fun copy(input: InputStream, maximum: Long, write: (ByteArray, Int) -> Unit, active: () -> Unit = {}) {
+        val buffer = ByteArray(32768)
+        var total = 0L
+        while (true) {
+            active()
+            val n = input.read(buffer)
+            if (n < 0) break
+            total += n
+            kotlin.check(total <= maximum)
+            write(buffer, n)
+        }
+    }
+    private fun read(input: InputStream, max: Long): String {
+        val output = java.io.ByteArrayOutputStream()
+        copy(input, max, { b, n -> output.write(b, 0, n) })
+        return output.toString("UTF-8")
+    }
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
+    private fun sha(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { copy(it, MAX_APK, { b, n -> md.update(b, 0, n) }) }
+        return hex(md.digest())
+    }
+    @Suppress("DEPRECATION")
+    private fun code(info: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+    @Suppress("DEPRECATION")
+    private fun signatures(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
+        return signatures?.map { hex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) }?.toSet() ?: emptySet()
+    }
+    @Suppress("DEPRECATION")
+    private fun installed(c: Context) = c.packageManager.getPackageInfo(c.packageName,
+        if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES)
+    @Suppress("DEPRECATION")
+    private fun verify(c: Context, file: File, checksum: String): PackageInfo {
+        kotlin.check(checksum.matches(Regex("[0-9a-f]{64}")) && sha(file) == checksum)
+        val current = installed(c)
+        val archive = c.packageManager.getPackageArchiveInfo(file.absolutePath,
+            if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES) ?: error("Invalid APK")
+        kotlin.check(archive.packageName == c.packageName && c.packageName == "io.github.anaschillin.salah.offline.preview")
+        kotlin.check(signatures(current) == setOf(PIN) && signatures(archive) == setOf(PIN))
+        kotlin.check(code(archive) > code(current))
+        kotlin.check(version(archive.versionName ?: "") != null)
+        return archive
+    }
+    internal fun check(c: Context, force: Boolean = false, done: () -> Unit = {}) {
+        val app = c.applicationContext
+        val epoch: Long
+        synchronized(lock) {
+            val p = prefs(app)
+            val elapsed = System.currentTimeMillis() - p.getLong("last", 0L)
+            if (!enabled(app) || checking || (!force && elapsed in 0 until PERIOD)) { done(); return }
+            checking = true
+            epoch = generation
+            p.edit().putLong("last", System.currentTimeMillis()).putString("status", "Checking for updates…").apply()
+        }
+        worker.execute {
+            val temporary = File(app.filesDir, "updates/download.part")
+            try {
+                val secret = token(app)
+                val current = installed(app)
+                val releases = request(app, epoch, "$API/releases?per_page=100", secret, "application/vnd.github+json") {
+                    JSONArray(read(it, 8L * 1024 * 1024))
+                }
+                val next = candidate(releases, current.versionName ?: "")
+                if (next == null) {
+                    synchronized(lock) {
+                        assertEnabled(app, epoch)
+                        ready(app).delete()
+                        prefs(app).edit().remove("digest").remove("readyVersion").putString("status", "Up to date").apply()
+                    }
+                } else {
+                    val hashText = request(app, epoch, "$API/releases/assets/${next.checksum}", secret, "application/octet-stream") { read(it, 1024) }
+                    val match = Regex("^([0-9a-fA-F]{64})  salah-timetable-android-preview\\.apk$").matchEntire(hashText.trim()) ?: error("Invalid checksum")
+                    val digest = match.groupValues[1].lowercase()
+                    if (!ready(app).isFile || prefs(app).getString("digest", "") != digest) {
+                        kotlin.check(temporary.parentFile?.mkdirs() == true || temporary.parentFile?.isDirectory == true)
+                        request(app, epoch, "$API/releases/assets/${next.apk}", secret, "application/octet-stream") { input ->
+                            temporary.outputStream().use { out -> copy(input, MAX_APK, { b, n -> out.write(b, 0, n) }) { assertEnabled(app, epoch) } }
+                        }
+                        val downloaded = verify(app, temporary, digest)
+                        kotlin.check(version(downloaded.versionName ?: "") == next.version)
+                        synchronized(lock) {
+                            assertEnabled(app, epoch)
+                            val destination = ready(app)
+                            destination.parentFile?.mkdirs()
+                            destination.delete()
+                            kotlin.check(temporary.renameTo(destination))
+                            prefs(app).edit().putString("digest", digest).putString("readyVersion", downloaded.versionName)
+                                .putString("status", "Verified update ready to install").apply()
+                        }
+                    } else {
+                        val downloaded = verify(app, ready(app), digest)
+                        kotlin.check(version(downloaded.versionName ?: "") == next.version)
+                        synchronized(lock) {
+                            assertEnabled(app, epoch)
+                            prefs(app).edit().putString("status", "Verified update ready to install").apply()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                synchronized(lock) {
+                    if (generation == epoch && enabled(app)) prefs(app).edit()
+                        .putString("status", "Update check failed. Check connection or token access; retry manually.").apply()
+                }
+            } finally {
+                temporary.delete()
+                synchronized(lock) { checking = false }
+                done()
+            }
+        }
+    }
+    private fun notifyReady(a: Activity) {
+        if (a.isFinishing || a.isDestroyed || !enabled(a) || !ready(a).isFile) return
+        val p = prefs(a)
+        val v = p.getString("readyVersion", "") ?: ""
+        if (v.isEmpty() || v == installed(a).versionName || p.getString("notified", "") == v) return
+        p.edit().putString("notified", v).apply()
+        Toast.makeText(a, "Preview $v downloaded. Open App updates to install.", Toast.LENGTH_LONG).show()
+    }
+    fun onStart(a: Activity) {
+        if (!enabled(a)) return
+        schedule(a)
+        runCatching { notifyReady(a) }
+        check(a) { a.runOnUiThread { runCatching { notifyReady(a) } } }
+    }
+    private fun install(a: Activity) {
+        if (!a.packageManager.canRequestPackageInstalls()) {
+            MaterialAlertDialogBuilder(a).setTitle("Allow Android package installation")
+                .setMessage("Android must allow installation from Salah Timetable Preview. Return to App updates and tap Install again. Android will still ask you to confirm.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Open settings") { _, _ ->
+                    runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) }
+                }.show()
+            return
+        }
+        val app = a.applicationContext
+        worker.execute {
+            val result = runCatching {
+                synchronized(lock) {
+                    kotlin.check(enabled(app))
+                    verify(app, ready(app), prefs(app).getString("digest", "") ?: "")
+                    FileProvider.getUriForFile(app, "${app.packageName}.updates", ready(app))
+                }
+            }
+            a.runOnUiThread {
+                if (a.isFinishing || a.isDestroyed || !enabled(a)) return@runOnUiThread
+                result.onSuccess { uri ->
+                    runCatching { a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                        .onFailure { Toast.makeText(a, "Unable to open Android installer.", Toast.LENGTH_LONG).show() }
+                }.onFailure { Toast.makeText(a, "Update could not be verified. Check again.", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+    private fun configure(a: Activity) {
+        val input = EditText(a).apply {
+            hint = "github_pat_…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+            setSingleLine()
+        }
+        MaterialAlertDialogBuilder(a).setTitle("Enable automatic Preview updates")
+            .setMessage("Create a fine-grained GitHub token limited to this repository with Contents: Read-only. Enter it only here, not in chat. Checks/downloads use GitHub; no mosque data leaves the device. The Preview signing key is public: trust only this repository. Installation always requires Android confirmation.")
+            .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Enable") { _, _ ->
+                val value = input.text.toString().trim()
+                input.text.clear()
+                runCatching { save(a, value); schedule(a) }.onSuccess {
+                    Toast.makeText(a, "Automatic checks enabled.", Toast.LENGTH_SHORT).show()
+                    check(a, true) { a.runOnUiThread { if (!a.isDestroyed && !a.isFinishing) show(a) } }
+                }.onFailure { Toast.makeText(a, "Could not save token securely. Verify the token format.", Toast.LENGTH_LONG).show() }
+            }.show()
+    }
+    fun show(a: Activity): Boolean {
+        val p = prefs(a)
+        val current = installed(a)
+        val active = enabled(a)
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        if (active) {
+            options.add("Check now" to {
+                Toast.makeText(a, "Checking and downloading if newer…", Toast.LENGTH_SHORT).show()
+                check(a, true) { a.runOnUiThread { if (!a.isDestroyed && !a.isFinishing) show(a) } }
+            })
+            if (ready(a).isFile && p.getString("readyVersion", "") != current.versionName) options.add("Install downloaded update" to { install(a) })
+            options.add("Disable automatic updates and remove token" to { disable(a); show(a) })
+        } else options.add("Enable automatic checks and downloads" to { configure(a) })
+        options.add("Open GitHub releases in browser" to {
+            runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/anaschillin/salah-timetable-android/releases"))) }
+        })
+        MaterialAlertDialogBuilder(a).setTitle("App updates — ${current.versionName}\n" + if (active) p.getString("status", "Enabled") else "Automatic updates off")
+            .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
+            .setNegativeButton("Close", null)
+            .show()
+        return true
+    }
+}
+
+/** Best-effort daily background work. Re-scheduled on app start after a reboot. */
+class PreviewUpdateJob : JobService() {
+    @Volatile private var running: JobParameters? = null
+    override fun onStartJob(params: JobParameters): Boolean {
+        running = params
+        PreviewUpdater.check(this) { android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (running === params) { running = null; jobFinished(params, false) }
+        } }
+        return true
+    }
+    override fun onStopJob(params: JobParameters): Boolean { running = null; return false }
+}

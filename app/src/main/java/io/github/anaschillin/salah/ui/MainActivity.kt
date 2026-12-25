@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         }
         showHome()
     }
-    override fun onStart() { super.onStart(); handler.post(tick); WidgetUpdater.refresh(this) }
+    override fun onStart() { super.onStart(); handler.post(tick); WidgetUpdater.refresh(this); PreviewUpdater.onStart(this) }
     override fun onStop() { handler.removeCallbacks(tick); super.onStop() }
     override fun onDestroy() { io.shutdown(); db.close(); super.onDestroy() }
 
@@ -104,9 +104,10 @@ class MainActivity : AppCompatActivity() {
         val table = active
         if (table == null) {
             heading("Salah Timetable")
-            paragraph("Offline • Private • No account or internet permission")
+            paragraph("Offline timetable • Private • No account required")
             paragraph("No approved timetable. Select a supported local PDF to begin.")
             button("Choose PDF") { choosePdf() }
+            button("App updates", primary = false) { AppUpdates.show(this) }
             paragraph("Known text-based mosque layouts only. Unsupported PDFs are rejected without replacing your saved data.")
             return
         }

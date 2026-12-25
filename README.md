@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**Development Preview — not a public release.** The current build configuration is version `0.2.25-poc-preview` (version code 29). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
+**Development Preview — not a public release.** The current build configuration is version `0.2.26-poc-preview` (version code 30). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
 
 ## What works in the preview
 
@@ -21,16 +21,16 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 - Compact/Standard/Detailed display modes, optional independent countdown cards, responsive single/two-card layout, 24h/12h preference, and optional **calculated** Hijri date.
 - Optional Islamic night card: derives midnight and the start of the last third from the selected day's approved Maghrib beginning and the next day's approved Fajr beginning, using the masjid timezone. Missing or ambiguous endpoints remain unavailable. Compact mode shows the card only with the expanded/selected daily view.
 - Material 3 UI uses a dark emerald look by default (**Classic**), while **Material You** is an optional appearance following the phone's light/dark and Android 12+ wallpaper colours. Material controls, outlined import fields and responsive cards remain. Display preferences stay private.
-- **App updates guide:** installed version and a one-tap link to the signed Preview build list in an external browser; manual system installer, no in-app networking, APK installer permission, credential storage, or automatic updates.
+- **App updates:** Preview can opt into automatic daily GitHub release checks and APK downloads with a locally encrypted fine-grained read-only repository token. SHA-256, package ID, signer and newer build are checked; Android requires user-confirmed installation. Off by default. The production build keeps manual browser guidance.
 
 [Dashboard design and behaviour](docs/android-dashboard.md) explains published source distinctions including sunset versus the mosque's `Maghrib (Iftaar)` column, and the scope of the calculated Hijri date.
 
 ## Privacy and security contract
 
-1. The app's own manifest requests **no permissions**, including `INTERNET`, storage, location, camera, microphone or notifications. AndroidX/Material merges one package-private, signature-only `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` for internal receivers; it grants no internet or user/device capability. CI strictly permits only this known internal entry.
+1. The main (production) manifest requests no permissions. The Preview-only manifest adds `INTERNET` and `REQUEST_INSTALL_PACKAGES` solely for opt-in APK updates; no storage, location, camera, microphone or notification permissions. AndroidX/Material adds its package-private signature-only receiver permission. CI enforces these exact variant allowlists.
 2. Only the PDF explicitly selected through Android's system picker is opened. Choosing a locally stored file avoids the system picker handing back a cloud-backed document.
 3. PDF bytes are processed in memory and not retained by the app. Approved rows, mosque information and the source fingerprint are saved in app-private SQLite. Display preferences stay in app-private SharedPreferences.
-4. The packaged Material Components UI library uses no network at runtime. No remote backgrounds, downloaded UI assets, ads, telemetry, cloud backup or auto-updates are used. Automatic backup and device extraction are disabled/excluded where supported by Android.
+4. The packaged Material Components UI library uses no network at runtime. No remote backgrounds, downloaded UI assets, ads, telemetry or cloud backup are used. Preview update requests contain only release authentication; approved timetable data is never accessed by the updater. Automatic backup and device extraction are disabled/excluded where supported by Android.
 5. Unsupported, ambiguous or scanned PDFs fail closed; a failed import does not overwrite existing approved rows.
 6. **Security release gate:** PDFBox-Android 2.0.27.0 is derived from an older PDFBox, and processing hostile PDFs has not been sandboxed or time-limited. Memory/output limits alone are not sufficient. Review PDF parser CVEs, resource exhaustion handling and supply chain before any distribution.
 7. Removing app-private data via the app does not guarantee sanitisation of physical flash blocks. The original selected PDF remains in its own folder.

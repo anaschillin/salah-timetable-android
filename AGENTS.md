@@ -20,7 +20,7 @@ Applies to the entire Salah Timetable Android repository.
 
 ## Engineering and release safeguards
 
-- Keep the application standalone and privacy-first: local approved PDF rows and mosque timezone are the source of truth; do not invent prayer or Jamaat times, silently fill gaps or introduce networking, telemetry, cloud dependencies or unnecessary permissions.
+- Keep the application standalone and privacy-first: local approved PDF rows and mosque timezone are the source of truth; do not invent prayer or Jamaat times, silently fill gaps or introduce telemetry, cloud dependencies or unnecessary permissions. Only the explicitly opted-in Preview APK updater may access the network; production and widgets remain offline.
 - Preserve the existing Preview application ID, pinned test-only signing certificate and app-private timetable data. Any new permission, data source, schema migration or major framework change requires explicit scope review.
 - For code changes, follow the repository build and privacy checks in README. Increment the Preview version for independently testable app changes and use the existing APK release pipeline. Documentation-only changes do not require a version bump.
 - For visual changes, compare the supplied reference and actual on-device screenshots at each supported size. Add measured layout regression tests for reported clipping/spacing issues; XML validity and model tests alone are not visual acceptance. Keep compact and expanded layout acceptance separate. Inspect CI native widget-render artifacts before recommending a new APK after a visual regression. Do not call a mockup matched until the rendered device screenshot supports that claim.
