@@ -1,0 +1,200 @@
+package io.github.anaschillin.salah.widget
+
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.RadioGroup
+import android.widget.RemoteViews
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.radiobutton.MaterialRadioButton
+import io.github.anaschillin.salah.core.WidgetSnapshot
+import io.github.anaschillin.salah.ui.SalahPalette
+
+internal enum class WidgetKind(val title: String, val provider: Class<out SalahWidgetProvider>,
+    val width: Int, val height: Int) {
+    DAILY("Daily timetable", DailyTimetableWidget::class.java, 286, 230),
+    UPCOMING("Next Salah and Jamaat", UpcomingPrayerWidget::class.java, 286, 76),
+    SQUARE("Next Jamaat countdown", SquareJamaatWidget::class.java, 144, 160),
+    STRIP("Five-prayer Jamaat strip", JamaatStripWidget::class.java, 286, 76);
+
+    fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance): RemoteViews =
+        when (this) {
+            DAILY -> WidgetUpdater.dailyViews(context, snapshot, w, h, appearance)
+            UPCOMING -> WidgetUpdater.upcomingViews(context, snapshot, w, h, appearance)
+            SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance)
+            STRIP -> WidgetUpdater.stripViews(context, snapshot, w, appearance)
+        }
+
+    companion object {
+        // Launcher-configurable activity is exported. Accept only IDs actually
+        // bound to one of our own provider components; never trust intent labels.
+        fun forId(context: Context, manager: AppWidgetManager, id: Int): WidgetKind? {
+            if (id <= 0) return null
+            val provider = manager.getAppWidgetInfo(id)?.provider ?: return null
+            return entries.firstOrNull { provider == ComponentName(context, it.provider) }
+        }
+    }
+}
+
+/** Edits are staged until Save; result data contains only the allocated widget ID. */
+class WidgetConfigActivity : AppCompatActivity() {
+    private var appearance = WidgetAppearance()
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        SalahPalette.configureAppearance(this)
+        super.onCreate(savedInstanceState)
+        SalahPalette.applySystemBars(this)
+        setResult(Activity.RESULT_CANCELED)
+        val manager = AppWidgetManager.getInstance(this)
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val kind = WidgetKind.forId(this, manager, id) ?: run { finish(); return }
+        appearance = WidgetAppearance.read(this, id)
+        if (savedInstanceState != null) {
+            appearance = WidgetAppearance(
+                runCatching { WidgetAppearance.Theme.valueOf(savedInstanceState.getString("theme") ?: "SYSTEM") }
+                    .getOrDefault(WidgetAppearance.Theme.SYSTEM),
+                savedInstanceState.getBoolean("mosque", true),
+                savedInstanceState.getBoolean("countdown", true),
+                savedInstanceState.getBoolean("dim", true))
+        }
+        val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this)); isFillViewport = true }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(20), dp(16), dp(24))
+        }
+        scroll.addView(body)
+        setContentView(scroll)
+        if (Build.VERSION.SDK_INT >= 35) {
+            scroll.setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                view.setPadding(0, bars.top, 0, bars.bottom)
+                insets
+            }
+            scroll.requestApplyInsets()
+        }
+        fun text(label: String, size: Float) = TextView(this).apply {
+            text = label
+            textSize = size
+            setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        body.addView(text(kind.title, 25f))
+        body.addView(text("Widget preview", 14f))
+        // Render the real RemoteViews against the current approved snapshot.
+        // The preview consumes touches: its refresh/open PendingIntents are inert.
+        val preview = object : FrameLayout(this) {
+            override fun onInterceptTouchEvent(ev: MotionEvent) = true
+            override fun onTouchEvent(event: MotionEvent) = true
+        }.apply {
+            descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        val options = manager.getAppWidgetOptions(id)
+        val maxWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 32
+        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: kind.width
+        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
+        val previewWidth = minOf(width, maxWidth.coerceAtLeast(100))
+        val previewHeight = height.coerceIn(72, 320)
+        body.addView(preview, LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        val snapshot = WidgetUpdater.loadSnapshot(applicationContext, trackRefresh = false)
+        fun render() {
+            preview.removeAllViews()
+            val child = kind.views(applicationContext, snapshot, previewWidth, previewHeight, appearance)
+                .apply(this, preview)
+            preview.addView(child, FrameLayout.LayoutParams(-1, -1))
+        }
+        render()
+        body.addView(text("Appearance", 18f))
+        val themes = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        val themeIds = WidgetAppearance.Theme.entries.associateWith { View.generateViewId() }
+        for ((theme, viewId) in themeIds) {
+            themes.addView(MaterialRadioButton(this).apply {
+                this.id = viewId
+                text = theme.title
+                setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
+                minHeight = dp(48)
+            })
+        }
+        themes.check(themeIds.getValue(appearance.theme))
+        themes.setOnCheckedChangeListener { _, checked ->
+            appearance = appearance.copy(theme = themeIds.entries.firstOrNull { it.value == checked }?.key ?: appearance.theme)
+            render()
+        }
+        body.addView(themes)
+        body.addView(text("Content", 18f))
+        fun toggle(label: String, selected: Boolean, update: (Boolean) -> Unit) {
+            body.addView(MaterialSwitch(this).apply {
+                text = label
+                setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
+                minHeight = dp(48)
+                isChecked = selected
+                setOnCheckedChangeListener { _, enabled -> update(enabled); render() }
+            })
+        }
+        if (kind != WidgetKind.STRIP) toggle("Show mosque name", appearance.showMosque) { appearance = appearance.copy(showMosque = it) }
+        if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE)
+            toggle("Show approximate countdown", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
+        if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP)
+            toggle("Dim passed prayers", appearance.dimPast) { appearance = appearance.copy(dimPast = it) }
+        lateinit var saveButton: android.view.View
+        saveButton = SalahPalette.button(this, "Save widget", true) {
+            saveButton.isEnabled = false
+            WidgetUpdater.saveAppearance(this, id, kind, appearance) { success ->
+                if (!isFinishing && !isDestroyed) {
+                    if (success) {
+                        setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+                        finish()
+                    } else {
+                        saveButton.isEnabled = true
+                        android.widget.Toast.makeText(this, "Widget could not be updated.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        body.addView(saveButton)
+        body.addView(SalahPalette.button(this, "Cancel", false) { finish() })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("theme", appearance.theme.name)
+        outState.putBoolean("mosque", appearance.showMosque)
+        outState.putBoolean("countdown", appearance.showCountdown)
+        outState.putBoolean("dim", appearance.dimPast)
+    }
+
+    companion object {
+        /** In-app fallback for launchers that do not expose reconfiguration. */
+        fun showPicker(activity: Activity) {
+            val manager = AppWidgetManager.getInstance(activity)
+            val installed = WidgetKind.entries.flatMap { kind ->
+                manager.getAppWidgetIds(ComponentName(activity, kind.provider)).map { kind to it }
+            }
+            if (installed.isEmpty()) {
+                MaterialAlertDialogBuilder(activity).setTitle("Widget settings")
+                    .setMessage("Add a Salah Timetable widget to your home screen first.")
+                    .setPositiveButton("OK", null).show()
+                return
+            }
+            val labels = installed.map { (kind, id) -> "${kind.title} · #$id" }.toTypedArray()
+            MaterialAlertDialogBuilder(activity).setTitle("Choose widget").setItems(labels) { _, index ->
+                activity.startActivity(Intent(activity, WidgetConfigActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, installed[index].second))
+            }.setNegativeButton("Cancel", null).show()
+        }
+    }
+}

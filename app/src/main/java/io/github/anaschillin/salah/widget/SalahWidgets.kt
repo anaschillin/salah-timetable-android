@@ -37,6 +37,11 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
         WidgetUpdater.refresh(context, goAsync())
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetAppearance.remove(context, appWidgetIds)
+        WidgetUpdater.refresh(context, goAsync())
+    }
+
     override fun onDisabled(context: Context) {
         WidgetUpdater.refresh(context, goAsync())
     }
@@ -77,21 +82,22 @@ object WidgetUpdater {
                     val options = manager.getAppWidgetOptions(id)
                     val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
                     val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                    manager.updateAppWidget(id, dailyViews(app, snapshot, width, height))
+                    manager.updateAppWidget(id, dailyViews(app, snapshot, width, height, WidgetAppearance.read(app, id)))
                 }
                 for (id in upcoming) {
                     val options = manager.getAppWidgetOptions(id)
                     val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
                     val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                    manager.updateAppWidget(id, upcomingViews(app, snapshot, width, height))
+                    manager.updateAppWidget(id, upcomingViews(app, snapshot, width, height, WidgetAppearance.read(app, id)))
                 }
-                for (id in square) manager.updateAppWidget(id, squareViews(app, snapshot))
+                for (id in square) manager.updateAppWidget(id, squareViews(app, snapshot, WidgetAppearance.read(app, id)))
                 for (id in strip) {
                     val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    manager.updateAppWidget(id, stripViews(app, snapshot, width))
+                    manager.updateAppWidget(id, stripViews(app, snapshot, width, WidgetAppearance.read(app, id)))
                 }
                 val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
-                schedule(app, snapshot.nextRefresh(now, interactive, upcoming.isNotEmpty() || square.isNotEmpty()))
+                val hasCountdown = (upcoming.asSequence() + square.asSequence()).any { WidgetAppearance.read(app, it).showCountdown }
+                schedule(app, snapshot.nextRefresh(now, interactive, hasCountdown))
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {
@@ -112,7 +118,31 @@ object WidgetUpdater {
         }
     }
 
-    internal fun loadSnapshot(context: Context, now: Instant = Instant.now()): WidgetSnapshot {
+    internal fun saveAppearance(context: Context, id: Int, kind: WidgetKind, appearance: WidgetAppearance,
+        complete: (Boolean) -> Unit) {
+        val app = context.applicationContext
+        executor.execute {
+            val success = runCatching {
+                val manager = AppWidgetManager.getInstance(app)
+                if (WidgetKind.forId(app, manager, id) != kind) false else {
+                    val options = manager.getAppWidgetOptions(id)
+                    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                    // Use the same serial queue as import/delete/refresh. Only save
+                    // settings after rendering succeeds for the still-bound ID.
+                    manager.updateAppWidget(id, kind.views(app, loadSnapshot(app), width, height, appearance))
+                    if (WidgetKind.forId(app, manager, id) != kind) false else {
+                        WidgetAppearance.save(app, id, appearance)
+                        true
+                    }
+                }
+            }.getOrDefault(false)
+            if (success) refresh(app)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { complete(success) }
+        }
+    }
+
+    internal fun loadSnapshot(context: Context, now: Instant = Instant.now(), trackRefresh: Boolean = true): WidgetSnapshot {
         val hours24 = context.getSharedPreferences(OfflineDashboard.PREFS, Context.MODE_PRIVATE)
             .getBoolean("use_24h", true)
         val db = TimetableDb(context)
@@ -136,6 +166,7 @@ object WidgetUpdater {
         // failure, expose the last successful stamp if known, but never cached times.
         return when {
             snapshot.stale -> snapshot.copy(updated = prefs.getString("last_success", "") ?: "")
+            !trackRefresh -> snapshot
             snapshot.status.isEmpty() -> snapshot.also { prefs.edit().putString("last_success", it.updated).apply() }
             else -> snapshot.also { prefs.edit().remove("last_success").apply() }
         }
@@ -152,19 +183,29 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
-    private fun styledHeading(context: Context, name: String, date: String): CharSequence {
+    private fun styledHeading(colors: WidgetColors, name: String, date: String): CharSequence {
         val heading = android.text.SpannableStringBuilder(name)
-        heading.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (heading.isNotEmpty()) heading.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (date.isNotEmpty()) {
             val start = heading.length
-            heading.append(" · ").append(date)
-            heading.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (heading.isNotEmpty()) heading.append(" · ")
+            heading.append(date)
+            heading.setSpan(android.text.style.ForegroundColorSpan(colors.muted), start, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return heading
     }
 
-    private fun common(context: Context, view: RemoteViews, snapshot: WidgetSnapshot, date: String = snapshot.date) {
-        view.setTextViewText(R.id.widget_mosque, styledHeading(context, snapshot.mosque, date))
+    private fun base(view: RemoteViews, colors: WidgetColors) {
+        view.setInt(R.id.widget_body, "setBackgroundResource", colors.background)
+        view.setTextColor(R.id.widget_mosque, colors.ink)
+        view.setTextColor(R.id.widget_status, colors.muted)
+        view.setTextColor(R.id.widget_refresh, colors.accent)
+    }
+
+    private fun common(view: RemoteViews, snapshot: WidgetSnapshot, date: String, appearance: WidgetAppearance, colors: WidgetColors) {
+        base(view, colors)
+        view.setTextColor(R.id.widget_updated, colors.muted)
+        view.setTextViewText(R.id.widget_mosque, styledHeading(colors, if (appearance.showMosque) snapshot.mosque else "", date))
         view.setTextViewText(R.id.widget_updated,
             if (snapshot.updated.isEmpty()) "" else "As of ${snapshot.updated}")
         view.setViewVisibility(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) View.VISIBLE else View.GONE)
@@ -173,14 +214,17 @@ object WidgetUpdater {
         view.setViewVisibility(R.id.widget_status, if (snapshot.status.isEmpty()) View.GONE else View.VISIBLE)
     }
 
-    internal fun dailyViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0): RemoteViews =
+    internal fun dailyViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance()): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_daily).apply {
-            common(context, this, snapshot, snapshot.dailyDate)
+            val colors = WidgetColors.resolve(context, appearance.theme)
+            common(this, snapshot, snapshot.dailyDate, appearance, colors)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
             val size = WidgetSizing.dailyTextSp(widthDp, heightDp)
             setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, minOf(size, 16f))
-            for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat))
+            for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat)) {
                 setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, size - 2f))
+                setTextColor(id, colors.muted)
+            }
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
             val beginnings = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
@@ -188,18 +232,19 @@ object WidgetUpdater {
             for (index in names.indices) {
                 val row = snapshot.rows.getOrNull(index)
                 val highlight = row?.state == WidgetSnapshot.RowState.NEXT_JAMAAT
-                val ink = context.getColor(when (row?.state) {
-                    WidgetSnapshot.RowState.NEXT_JAMAAT -> R.color.widget_highlight_ink
-                    WidgetSnapshot.RowState.PAST -> R.color.widget_past
-                    else -> R.color.widget_ink
-                })
+                val ink = when (row?.state) {
+                    WidgetSnapshot.RowState.NEXT_JAMAAT -> colors.highlightInk
+                    WidgetSnapshot.RowState.PAST -> if (appearance.dimPast) colors.past else colors.ink
+                    else -> colors.ink
+                }
+                setInt(backgrounds[index], "setBackgroundResource", colors.highlightBackground)
                 setViewVisibility(backgrounds[index], if (highlight) View.VISIBLE else View.GONE)
                 for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
                     val value = if (id == beginnings[index]) row?.beginning else row?.jamaat
                     val cellSize = if (id != names[index] && (value?.length ?: 0) > 5) minOf(size, 12f) else size
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, cellSize)
                     setTextColor(id, if (id == beginnings[index] && row?.state != WidgetSnapshot.RowState.PAST && !highlight)
-                        context.getColor(R.color.widget_muted) else ink)
+                        colors.muted else ink)
                 }
                 val description = when (row?.state) {
                     WidgetSnapshot.RowState.NEXT_JAMAAT -> "${row?.name ?: "Prayer"}, next Jamaat as of last refresh"
@@ -217,7 +262,7 @@ object WidgetUpdater {
                     styled.append('\n').append(detail)
                     styled.setSpan(android.text.style.RelativeSizeSpan(0.65f), start, styled.length, flags)
                     styled.setSpan(android.text.style.ForegroundColorSpan(
-                        if (highlight || row?.state == WidgetSnapshot.RowState.PAST) ink else context.getColor(R.color.widget_muted)),
+                        if (highlight || row?.state == WidgetSnapshot.RowState.PAST) ink else colors.muted),
                         start, styled.length, flags)
                     if (heightDp in 1..190) setTextViewTextSize(names[index], TypedValue.COMPLEX_UNIT_SP, minOf(size, 11f))
                 }
@@ -229,14 +274,17 @@ object WidgetUpdater {
             attachActions(context, this, DailyTimetableWidget::class.java)
         }
 
-    internal fun upcomingViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0): RemoteViews {
+    internal fun upcomingViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance()): RemoteViews {
         val compact = WidgetSizing.compactUpcoming(heightDp)
         val layout = if (compact) R.layout.widget_upcoming else R.layout.widget_upcoming_expanded
         return RemoteViews(context.packageName, layout).apply {
             val jamaat = snapshot.jamaatDisplay
             val salah = snapshot.salahDisplay
             val eventDate = jamaat?.date?.takeIf { it == salah?.date } ?: snapshot.date
-            common(context, this, snapshot, eventDate)
+            val colors = WidgetColors.resolve(context, appearance.theme)
+            common(this, snapshot, eventDate, appearance, colors)
+            setTextColor(R.id.widget_next_jamaat, colors.ink)
+            setTextColor(R.id.widget_next_salah, colors.ink)
             setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
             // Native TextView autosizing measures the actual RemoteViews bounds, including
             // host padding, 12-hour time strings and the selected font size.
@@ -252,29 +300,35 @@ object WidgetUpdater {
                 val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                 val split = title.length + 1
                 text.setSpan(android.text.style.RelativeSizeSpan(if (primary) 0.30f else 0.42f), 0, split, flags)
-                text.setSpan(android.text.style.ForegroundColorSpan(context.getColor(
-                    if (primary) R.color.widget_accent else R.color.widget_muted)), 0, split, flags)
+                text.setSpan(android.text.style.ForegroundColorSpan(if (primary) colors.accent else colors.muted), 0, split, flags)
                 if (primary) text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, split, flags)
                 text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), split, text.length, flags)
                 return text
             }
             val primaryLabel = label(jamaat, "jamaat", "Next Jamaat") +
-                (snapshot.jamaatCountdown?.let { " · in ~$it" } ?: "")
+                (snapshot.jamaatCountdown?.takeIf { appearance.showCountdown }?.let { " · in ~$it" } ?: "")
             val secondaryLabel = label(salah, "begins", "Next Salah")
             setTextViewText(R.id.widget_next_jamaat, eventText(primaryLabel, jamaat?.time ?: "—", true))
             setTextViewText(R.id.widget_next_salah, eventText(secondaryLabel, salah?.time ?: "—", false))
-            setContentDescription(R.id.widget_next_jamaat, "$primaryLabel, ${jamaat?.time ?: "—"}, ${jamaat?.date ?: eventDate}. Estimate as of ${snapshot.updated}")
+            setContentDescription(R.id.widget_next_jamaat, "$primaryLabel, ${jamaat?.time ?: "—"}, ${jamaat?.date ?: eventDate}." +
+                if (appearance.showCountdown && snapshot.jamaatCountdown != null) " Estimate as of ${snapshot.updated}" else "")
             setContentDescription(R.id.widget_next_salah, "$secondaryLabel, ${salah?.time ?: "—"}, ${salah?.date ?: eventDate}")
             attachActions(context, this, UpcomingPrayerWidget::class.java)
         }
     }
 
-    internal fun squareViews(context: Context, snapshot: WidgetSnapshot): RemoteViews =
+    internal fun squareViews(context: Context, snapshot: WidgetSnapshot, appearance: WidgetAppearance = WidgetAppearance()): RemoteViews =
         RemoteViews(context.packageName, if ((snapshot.jamaatDisplay?.time?.length ?: 0) > 5)
             R.layout.widget_square_12h else R.layout.widget_square).apply {
             val event = snapshot.jamaatDisplay
             val date = event?.date ?: snapshot.date
-            setTextViewText(R.id.widget_mosque, snapshot.mosque)
+            val colors = WidgetColors.resolve(context, appearance.theme)
+            base(this, colors)
+            setTextColor(R.id.widget_date, colors.muted)
+            setTextColor(R.id.widget_updated, colors.muted)
+            setTextColor(R.id.widget_square_time, colors.ink)
+            setTextViewText(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "")
+            setViewVisibility(R.id.widget_mosque, if (appearance.showMosque) View.VISIBLE else View.GONE)
             setTextViewText(R.id.widget_date, date)
             setTextViewText(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) "As of ${snapshot.updated}" else "")
             setViewVisibility(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) View.VISIBLE else View.GONE)
@@ -284,7 +338,7 @@ object WidgetUpdater {
             setViewVisibility(R.id.widget_events, if (status.isEmpty()) View.VISIBLE else View.GONE)
             val label = event?.let { "${it.name} Jamaat" } ?: "Next Jamaat"
             val time = event?.time ?: "—"
-            val countdown = snapshot.jamaatCountdown?.let { "in ~$it" }
+            val countdown = snapshot.jamaatCountdown?.takeIf { appearance.showCountdown }?.let { "in ~$it" }
             val content = android.text.SpannableStringBuilder(label).append('\n')
             val timeStart = content.length
             content.append(time)
@@ -292,25 +346,27 @@ object WidgetUpdater {
             if (countdown != null) content.append('\n').append(countdown)
             val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             content.setSpan(android.text.style.RelativeSizeSpan(0.38f), 0, timeStart, flags)
-            content.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_accent)), 0, timeStart, flags)
+            content.setSpan(android.text.style.ForegroundColorSpan(colors.accent), 0, timeStart, flags)
             if (countdown != null) {
                 content.setSpan(android.text.style.RelativeSizeSpan(0.34f), timeEnd, content.length, flags)
-                content.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), timeEnd, content.length, flags)
+                content.setSpan(android.text.style.ForegroundColorSpan(colors.muted), timeEnd, content.length, flags)
             }
             setTextViewText(R.id.widget_square_time, content)
-            setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. Approximate countdown ${snapshot.jamaatCountdown ?: "unavailable"} as of ${snapshot.updated}")
+            setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. ${countdown?.let { "Approximate countdown $it as of ${snapshot.updated}" } ?: ""}")
             attachActions(context, this, SquareJamaatWidget::class.java)
         }
 
-    internal fun stripViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0): RemoteViews =
+    internal fun stripViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance()): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_jamaat_strip).apply {
             val narrow = widthDp in 1..279
             val hasRows = snapshot.status.isEmpty() && snapshot.rows.isNotEmpty()
             val status = snapshot.status.ifEmpty { if (!hasRows) "No approved times for this date" else "" }
             val event = snapshot.jamaatDisplay
             val date = if (narrow) event?.date ?: snapshot.date else snapshot.dailyDate
-            setTextViewText(R.id.widget_mosque, styledHeading(context, "Jamaat", date))
-            setContentDescription(R.id.widget_mosque, "${snapshot.mosque}, Jamaat, $date")
+            val colors = WidgetColors.resolve(context, appearance.theme)
+            base(this, colors)
+            setTextViewText(R.id.widget_mosque, styledHeading(colors, "Jamaat", date))
+            setContentDescription(R.id.widget_mosque, if (appearance.showMosque) "${snapshot.mosque}, Jamaat, $date" else "Jamaat, $date")
             val stamp = if (snapshot.stale && snapshot.updated.isNotEmpty()) "\nAs of ${snapshot.updated}" else ""
             val fallback = if (!hasRows) status + stamp else event?.let { "Next: ${it.name} · ${it.time}" } ?: "No next Jamaat"
             setTextViewText(R.id.widget_status, fallback)
@@ -329,12 +385,12 @@ object WidgetUpdater {
                 val label = prefix + name
                 val time = row?.jamaat ?: "—"
                 val ink = when (row?.state) {
-                    WidgetSnapshot.RowState.NEXT_JAMAAT -> R.color.widget_accent
-                    WidgetSnapshot.RowState.PAST -> R.color.widget_past
-                    else -> R.color.widget_ink
+                    WidgetSnapshot.RowState.NEXT_JAMAAT -> colors.accent
+                    WidgetSnapshot.RowState.PAST -> if (appearance.dimPast) colors.past else colors.ink
+                    else -> colors.ink
                 }
-                setTextColor(labels[i], context.getColor(ink))
-                setTextColor(ids[i], context.getColor(ink))
+                setTextColor(labels[i], ink)
+                setTextColor(ids[i], ink)
                 setTextViewText(labels[i], label)
                 // Keep AM/PM readable without forcing a long 12-hour string into a narrow cell.
                 setTextViewText(ids[i], time.replace(' ', '\n'))

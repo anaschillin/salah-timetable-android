@@ -172,4 +172,15 @@ class WidgetVisualTest {
         render("upcoming-expanded-tall", 286, 200, WidgetUpdater.upcomingViews(context, evening, 286, 130))
         render("upcoming-expanded-active", 286, 130, WidgetUpdater.upcomingViews(context, active, 286, 130))
     }
+
+    @Test fun renderConfiguredThemes() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val light = WidgetAppearance(WidgetAppearance.Theme.LIGHT)
+        val black = WidgetAppearance(WidgetAppearance.Theme.AMOLED)
+        val dark = WidgetAppearance(WidgetAppearance.Theme.DARK)
+        render("daily-config-light", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256, light))
+        render("square-config-black", 134, 170, WidgetUpdater.squareViews(context, active, black))
+        render("upcoming-config-dark", 286, 76, WidgetUpdater.upcomingViews(context, active, 286, 76, dark))
+        render("strip-config-light", 286, 76, WidgetUpdater.stripViews(context, active, 286, light.copy(dimPast = false)))
+    }
 }

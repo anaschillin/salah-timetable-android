@@ -160,4 +160,50 @@ class WidgetTest {
         assertEquals(View.GONE, strip.findViewById<View>(R.id.widget_events).visibility)
         assertEquals("Import a mosque timetable", strip.findViewById<TextView>(R.id.widget_status).text.toString())
     }
+
+    @Test fun widgetSettingsAreIndependentAndRemovedWithInstance() {
+        WidgetAppearance.clear(context)
+        val custom = WidgetAppearance(WidgetAppearance.Theme.AMOLED, false, false, false)
+        WidgetAppearance.save(context, 101, custom)
+        assertEquals(custom, WidgetAppearance.read(context, 101))
+        assertEquals(WidgetAppearance(), WidgetAppearance.read(context, 102))
+        WidgetAppearance.save(context, 102, WidgetAppearance(WidgetAppearance.Theme.LIGHT))
+        WidgetAppearance.remove(context, intArrayOf(101))
+        assertEquals(WidgetAppearance(), WidgetAppearance.read(context, 101))
+        assertEquals(WidgetAppearance.Theme.LIGHT, WidgetAppearance.read(context, 102).theme)
+        context.getSharedPreferences("widget_appearance", 0).edit().putString("102_theme", "invalid").commit()
+        assertEquals(WidgetAppearance.Theme.SYSTEM, WidgetAppearance.read(context, 102).theme)
+        WidgetAppearance.clear(context)
+    }
+
+    @Test fun appearanceOptionsApplyAndResetWithoutChangingPublishedTimes() {
+        val today = LocalDate.of(2026, 12, 24)
+        val table = Timetable(listOf(DayRow(today, mapOf(
+            PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0), PrayerField.ASR_JAMAAT to LocalTime.of(14, 15)))),
+            "synthetic")
+        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone, now, true)
+        val custom = WidgetAppearance(WidgetAppearance.Theme.LIGHT, false, false, false)
+        val square = WidgetUpdater.squareViews(context, snap, custom).apply(context, FrameLayout(context))
+        assertEquals(View.GONE, square.findViewById<View>(R.id.widget_mosque).visibility)
+        assertEquals("Thu 24 Dec", square.findViewById<TextView>(R.id.widget_date).text.toString())
+        assertEquals("Asr Jamaat\n14:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        assertEquals(android.graphics.Color.parseColor("#14251F"), square.findViewById<TextView>(R.id.widget_square_time).currentTextColor)
+        WidgetUpdater.squareViews(context, snap).reapply(context, square)
+        assertEquals(View.VISIBLE, square.findViewById<View>(R.id.widget_mosque).visibility)
+        assertTrue(square.findViewById<TextView>(R.id.widget_square_time).text.toString().contains("in ~"))
+        val daily = WidgetUpdater.dailyViews(context, snap, 286, 256, custom).apply(context, FrameLayout(context))
+        assertEquals("Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_mosque).text.toString())
+        assertEquals(android.graphics.Color.parseColor("#14251F"), daily.findViewById<TextView>(R.id.widget_jamaat_0).currentTextColor)
+        val strip = WidgetUpdater.stripViews(context, snap, 286, custom).apply(context, FrameLayout(context))
+        assertEquals("✓Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
+        assertEquals("07:00", strip.findViewById<TextView>(R.id.widget_strip_0).text.toString())
+        val upcoming = WidgetUpdater.upcomingViews(context, snap, 286, 76, custom).apply(context, FrameLayout(context))
+        assertEquals("Asr jamaat\n14:15", upcoming.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+    }
+
+    @Test fun unboundWidgetConfigurationIsRejected() {
+        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+        assertNull(WidgetKind.forId(context, manager, -1))
+        assertNull(WidgetKind.forId(context, manager, 999999))
+    }
 }

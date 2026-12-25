@@ -26,6 +26,8 @@ import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
 import io.github.anaschillin.salah.store.TimetableDb
 import io.github.anaschillin.salah.widget.WidgetUpdater
+import io.github.anaschillin.salah.widget.WidgetConfigActivity
+import io.github.anaschillin.salah.widget.WidgetAppearance
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -107,6 +109,7 @@ class MainActivity : AppCompatActivity() {
             paragraph("Offline timetable • Private • No account required")
             paragraph("No approved timetable. Select a supported local PDF to begin.")
             button("Choose PDF") { choosePdf() }
+            button("Widget settings", primary = false) { WidgetConfigActivity.showPicker(this) }
             button("App updates", primary = false) { AppUpdates.show(this) }
             paragraph("Known text-based mosque layouts only. Unsupported PDFs are rejected without replacing your saved data.")
             return
@@ -133,6 +136,7 @@ class MainActivity : AppCompatActivity() {
                     db.erase()
                     getSharedPreferences(OfflineDashboard.PREFS, MODE_PRIVATE).edit().clear().apply()
                     getSharedPreferences(TimetableBrowserActivity.PREFS, MODE_PRIVATE).edit().clear().apply()
+                    WidgetAppearance.clear(this)
                     active = null
                     pending = null
                     WidgetUpdater.refresh(this)
