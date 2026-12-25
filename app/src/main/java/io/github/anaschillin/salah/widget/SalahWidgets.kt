@@ -270,7 +270,8 @@ object WidgetUpdater {
     }
 
     internal fun squareViews(context: Context, snapshot: WidgetSnapshot): RemoteViews =
-        RemoteViews(context.packageName, R.layout.widget_square).apply {
+        RemoteViews(context.packageName, if ((snapshot.jamaatDisplay?.time?.length ?: 0) > 5)
+            R.layout.widget_square_12h else R.layout.widget_square).apply {
             val event = snapshot.jamaatDisplay
             val date = event?.date ?: snapshot.date
             setTextViewText(R.id.widget_mosque, snapshot.mosque)

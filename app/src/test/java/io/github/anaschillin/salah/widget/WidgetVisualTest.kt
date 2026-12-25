@@ -137,6 +137,7 @@ class WidgetVisualTest {
         render("square-minimum", 120, 128, WidgetUpdater.squareViews(context, active))
         render("square-stretched", 134, 170, WidgetUpdater.squareViews(context, active))
         render("square-tall", 150, 210, WidgetUpdater.squareViews(context, active))
+        render("square-minimum-12h", 120, 128, WidgetUpdater.squareViews(context, evening12h))
         render("square-tomorrow-12h", 150, 156, WidgetUpdater.squareViews(context, evening12h))
         render("strip-active", 286, 76, WidgetUpdater.stripViews(context, active, 286))
         render("strip-stretched", 286, 92, WidgetUpdater.stripViews(context, active, 286))
