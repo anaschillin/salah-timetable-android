@@ -299,23 +299,18 @@ object WidgetUpdater {
                 if (event == null) return fallback
                 return "${event.name} $suffix" + (event.date?.takeIf { it != eventDate }?.let { " · $it" } ?: "")
             }
-            // A single styled two-line text layout allows the host to size each
-            // complete label/time pair against its actual available height.
-            fun eventText(title: String, time: String, primary: Boolean): CharSequence {
-                val text = android.text.SpannableStringBuilder(title).append('\n').append(time)
-                val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                val split = title.length + 1
-                text.setSpan(android.text.style.RelativeSizeSpan(if (primary) 0.30f else 0.42f), 0, split, flags)
-                text.setSpan(android.text.style.ForegroundColorSpan(if (primary) colors.accent else colors.muted), 0, split, flags)
-                if (primary) text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, split, flags)
-                text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), split, text.length, flags)
-                return text
-            }
+            // Separate labels from the time fields so the countdown cannot shrink
+            // one prayer time relative to the other. Both time fields share equal
+            // width, height, gravity axis, font weight and native autosize bounds.
             val primaryLabel = label(jamaat, "jamaat", "Next Jamaat") +
                 (snapshot.jamaatCountdown?.takeIf { appearance.showCountdown }?.let { " · in ~$it" } ?: "")
             val secondaryLabel = label(salah, "begins", "Next Salah")
-            setTextViewText(R.id.widget_next_jamaat, eventText(primaryLabel, jamaat?.time ?: "—", true))
-            setTextViewText(R.id.widget_next_salah, eventText(secondaryLabel, salah?.time ?: "—", false))
+            setTextColor(R.id.widget_next_jamaat_label, colors.accent)
+            setTextColor(R.id.widget_next_salah_label, colors.muted)
+            setTextViewText(R.id.widget_next_jamaat_label, primaryLabel)
+            setTextViewText(R.id.widget_next_salah_label, secondaryLabel)
+            setTextViewText(R.id.widget_next_jamaat, jamaat?.time ?: "—")
+            setTextViewText(R.id.widget_next_salah, salah?.time ?: "—")
             setContentDescription(R.id.widget_next_jamaat, "$primaryLabel, ${jamaat?.time ?: "—"}, ${jamaat?.date ?: eventDate}." +
                 if (appearance.showCountdown && snapshot.jamaatCountdown != null) " Estimate as of ${snapshot.updated}" else "")
             setContentDescription(R.id.widget_next_salah, "$secondaryLabel, ${salah?.time ?: "—"}, ${salah?.date ?: eventDate}")

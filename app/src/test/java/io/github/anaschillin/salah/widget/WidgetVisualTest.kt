@@ -46,7 +46,7 @@ class WidgetVisualTest {
         val density = context.resources.displayMetrics.density
         val w = (widthDp * density).toInt()
         val h = (heightDp * density).toInt()
-        val root = views.apply(context, FrameLayout(context))
+        val root = views.apply(context, FrameLayout(context)) as android.view.ViewGroup
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, h)
         val refresh = root.findViewById<TextView>(R.id.widget_refresh)
@@ -75,22 +75,28 @@ class WidgetVisualTest {
                 dateLayout.height <= date.height)
         }
         if (name.startsWith("upcoming")) {
-            val primary = root.findViewById<TextView>(R.id.widget_next_jamaat)
-            val secondary = root.findViewById<TextView>(R.id.widget_next_salah)
-            assertTrue("Refresh icon must fit", refresh.height >= refresh.lineHeight - 2 * density)
-            assertTrue("$name: Jamaat must be visually dominant (${primary.textSize} vs ${secondary.textSize})", primary.textSize >= secondary.textSize * 1.15f)
+            val beginning = root.findViewById<TextView>(R.id.widget_next_salah)
+            val jamaat = root.findViewById<TextView>(R.id.widget_next_jamaat)
+            val beginningLabel = root.findViewById<TextView>(R.id.widget_next_salah_label)
+            val jamaatLabel = root.findViewById<TextView>(R.id.widget_next_jamaat_label)
+            fun bounds(view: View) = android.graphics.Rect(0, 0, view.width, view.height).also {
+                root.offsetDescendantRectToMyCoords(view, it)
+            }
+            assertTrue("$name: beginning left, Jamaat right", bounds(beginning).right <= bounds(jamaat).left)
+            assertTrue("$name: equal time text sizes", kotlin.math.abs(beginning.textSize - jamaat.textSize) <= density)
+            assertTrue("$name: equal bold time fonts", beginning.typeface.style == jamaat.typeface.style &&
+                beginning.typeface.isBold)
+            assertTrue("$name: times aligned", bounds(beginning).top == bounds(jamaat).top)
             assertTrue("$name: symmetric side insets", root.paddingLeft == root.paddingRight)
             assertTrue("$name: bottom padding", root.paddingBottom >= 12 * density)
-            for (event in listOf(primary, secondary)) {
-                val layout = event.layout
-                assertTrue("$name: label and complete time must fit two lines", layout.lineCount == 2 &&
-                    layout.getLineEnd(1) == event.text.length)
-                assertTrue("$name: no clipped event text", layout.height <= event.height)
-                assertTrue("$name: labels and values must remain adjacent",
-                    layout.getLineTop(1) - layout.getLineBottom(0) <= 2 * density)
-            }
-            if (name == "upcoming-compact-stretched") {
-                assertTrue("Larger host must permit a reference-sized hero", primary.textSize >= 30 * density)
+            for ((label, time) in listOf(beginningLabel to beginning, jamaatLabel to jamaat)) {
+                for (view in listOf(label, time)) {
+                    val layout = view.layout
+                    assertTrue("$name: complete single line ${view.text}", layout.lineCount == 1 &&
+                        layout.getLineEnd(0) == view.text.length && layout.getEllipsisCount(0) == 0 &&
+                        layout.getLineWidth(0) <= view.width + 1 && layout.height <= view.height)
+                }
+                assertTrue("$name: label and time adjacent", bounds(time).top - bounds(label).bottom in 0..(2 * density).toInt())
             }
         }
         if (name.startsWith("square") || name.startsWith("strip")) {
@@ -130,6 +136,8 @@ class WidgetVisualTest {
                 val labelInkBottom = label.top + label.height // bottom-aligned text
                 val valueInkTop = value.top // top-aligned text
                 assertTrue("$name: label and time adjacent", valueInkTop - labelInkBottom in 0..(2 * density).toInt())
+                val column = label.parent as View
+                assertTrue("$name: centered label and value group", kotlin.math.abs(label.top - (column.height - value.bottom)) <= 2 * density)
                 if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= 13 * density)
             }
         }

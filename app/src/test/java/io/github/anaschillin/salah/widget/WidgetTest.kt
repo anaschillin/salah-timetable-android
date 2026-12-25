@@ -64,7 +64,9 @@ class WidgetTest {
         val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone,
             Instant.parse("2026-12-24T20:15:00Z"), true)
         val view = WidgetUpdater.upcomingViews(context, snap, 286, 76).apply(context, FrameLayout(context))
-        assertEquals("Fajr jamaat · in ~10:45\n07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("Fajr jamaat · in ~10:45", view.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+        assertEquals("06:08", view.findViewById<TextView>(R.id.widget_next_salah).text.toString())
         assertEquals("My Mosque", view.findViewById<TextView>(R.id.widget_mosque).text.toString())
         assertEquals("Fri 25 Dec", view.findViewById<TextView>(R.id.widget_date).text.toString())
         assertCompactBounds(snap)
@@ -110,8 +112,9 @@ class WidgetTest {
             val compact = WidgetUpdater.upcomingViews(context, snapshot).apply(context, FrameLayout(context))
             assertTrue(compact.findViewById<TextView>(R.id.widget_next_jamaat).text.toString().endsWith("14:15"))
             val oneRow = WidgetUpdater.upcomingViews(context, snapshot, 286, 76).apply(context, FrameLayout(context))
-            assertEquals("Asr jamaat · in ~2:15\n14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
-            assertTrue(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize > oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
+            assertEquals("14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+            assertEquals("Asr jamaat · in ~2:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+            assertEquals(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize, oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
             assertCompactBounds(snapshot)
             assertEquals(View.VISIBLE, oneRow.findViewById<View>(R.id.widget_events).visibility)
             db.erase()
@@ -201,7 +204,8 @@ class WidgetTest {
         assertEquals("✓Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
         assertEquals("07:00", strip.findViewById<TextView>(R.id.widget_strip_0).text.toString())
         val upcoming = WidgetUpdater.upcomingViews(context, snap, 286, 76, custom).apply(context, FrameLayout(context))
-        assertEquals("Asr jamaat\n14:15", upcoming.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("14:15", upcoming.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("Asr jamaat", upcoming.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
     }
 
     @Test fun unboundWidgetConfigurationIsRejected() {
