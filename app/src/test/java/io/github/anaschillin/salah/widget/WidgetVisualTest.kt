@@ -70,6 +70,22 @@ class WidgetVisualTest {
                 assertTrue("Larger host must permit a reference-sized hero", primary.textSize >= 30 * density)
             }
         }
+        if (name.startsWith("square") || name.startsWith("strip")) {
+            val ids = if (name.startsWith("square")) intArrayOf(R.id.widget_square_label,
+                R.id.widget_square_time, R.id.widget_square_countdown, R.id.widget_date)
+                else intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2,
+                    R.id.widget_strip_3, R.id.widget_strip_4)
+            for (id in ids) {
+                val cell = root.findViewById<TextView>(id)
+                val layout = cell.layout
+                assertTrue("$name: cell ${cell.text} height fits", layout.height <= cell.height)
+                assertTrue("$name: cell ${cell.text} not truncated", layout.getLineEnd(layout.lineCount - 1) == cell.text.length)
+                for (line in 0 until layout.lineCount) {
+                    assertTrue("$name: cell ${cell.text} width fits", layout.getLineWidth(line) <= cell.width + 1)
+                    assertTrue("$name: cell ${cell.text} not ellipsized", layout.getEllipsisCount(line) == 0)
+                }
+            }
+        }
         if (name.startsWith("daily")) {
             val rows = intArrayOf(R.id.widget_row_0, R.id.widget_row_1, R.id.widget_row_2, R.id.widget_row_3, R.id.widget_row_4).map { root.findViewById<View>(it) }
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4).map { root.findViewById<TextView>(it) }
@@ -95,6 +111,10 @@ class WidgetVisualTest {
         val active = snapshot("2026-12-24T14:12:00Z")
         val evening = snapshot("2026-12-24T20:33:00Z")
         val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        render("square-minimum", 120, 128, WidgetUpdater.squareViews(context, active))
+        render("square-tomorrow-12h", 150, 156, WidgetUpdater.squareViews(context, evening12h))
+        render("strip-active", 286, 76, WidgetUpdater.stripViews(context, active, 286))
+        render("strip-friday-12h", 300, 80, WidgetUpdater.stripViews(context, evening12h, 300))
         render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
         render("daily-friday-minimum", 250, 156, WidgetUpdater.dailyViews(context, evening, 250, 156))

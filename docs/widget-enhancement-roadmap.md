@@ -25,7 +25,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 - Determine the next relevant published event or mosque-local midnight, whichever occurs first. Recompute on delivery using current time and approved data, not cached target assumptions.
 - Investigate Android-supported scheduling mechanisms and their delivery, battery and permission constraints before choosing one. Prefer permission-free, inexact scheduling where practical; exact alarm access is a separate opt-in decision, not assumed as part of this roadmap.
-- Recalculate after import/replacement/deletion, settings or timezone changes, clock changes, device reboot where supported and necessary, and widget add/remove/resize. Cancel obsolete schedules when no widgets remain. No idle wakeups or foreground service; best-effort one-shot minute refreshes are requested only when an upcoming widget exists and the screen is interactive.
+- Recalculate after import/replacement/deletion, settings or timezone changes, clock changes, device reboot where supported and necessary, and widget add/remove/resize. Cancel obsolete schedules when no widgets remain. No idle wakeups or foreground service; best-effort one-shot minute refreshes are requested only when an upcoming or square countdown widget exists and the screen is interactive.
 - Handle delayed or skipped callbacks, Doze, Samsung battery restrictions, DST gaps/overlaps, day rollover and end-of-coverage. After Isha, show tomorrow's published Fajr only if the next civil day's row and event are known.
 
 **Acceptance:** transition each event independently; stale callbacks cannot restore obsolete values; Friday/next-day rollover and changed Jamaat times use the approved row. Device tests show actual scheduling behaviour rather than promising exact or guaranteed refresh. No new permission without review and privacy-CI coverage.
@@ -49,15 +49,15 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 ### W4 — Dedicated square countdown widget
 
-- Provide a launcher-selectable, compact approximately 2×2 widget, centred on the next Jamaat or next Salah with a large published time, countdown (only after W2 is reliable), mosque name and refresh access.
+- Validate the implemented launcher-selectable approximately 2×2 next Jamaat widget with a large published time, approximate snapshot countdown, mosque name, event date and refresh access. A next-Salah variant or configurable event priority remains a W6 proposal.
 - Keep a readable static date/time fallback at unsupported sizes or when data is unavailable; allow resize within tested bounds. Do not replace existing widget variants.
 
 **Acceptance:** fits actual 2×2 launcher placements, scales without clipping, accurately distinguishes today's and tomorrow's events, and survives add/remove, resize and upgrade.
 
 ### W5 — Wide Jamaat strip
 
-- Provide a separate horizontal approximately 4×1 five-prayer Jamaat-only widget: Fajr, Dhuhr/Jumu'ah, Asr, Maghrib and Isha, with the corresponding published times and next Jamaat indicator.
-- Keep the current 4×1 upcoming Salah/Jamaat widget separate. Use adaptive sizing, a concise date/snapshot indicator and accessible refresh; missing times show a dash. Widen or fall back safely on launchers whose actual cell dimensions cannot support all columns.
+- Validate the implemented separate horizontal approximately 4×1 five-prayer Jamaat-only widget: Fajr, Dhuhr/Jumu'ah, Asr, Maghrib and Isha, with the corresponding published times and next Jamaat indicator.
+- Keep the current 4×1 upcoming Salah/Jamaat widget separate. Use adaptive sizing, a concise date/snapshot indicator and accessible refresh; missing times show a dash. The current implementation falls back to the next published Jamaat at reported widths below 280dp; validate actual launcher bounds, including 12-hour times and long names.
 
 **Acceptance:** all five labels and 12/24-hour times are legible at supported widths, Friday and end-of-day states are correct, past/next status is conveyed without colour dependence, and no data is clipped.
 
