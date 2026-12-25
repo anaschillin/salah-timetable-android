@@ -34,6 +34,8 @@ object TextTableParser {
         "isha_start" to PrayerField.ISHA_BEGIN, "isha_jamaat" to PrayerField.ISHA_JAMAAT,
         "sehri_end" to PrayerField.SEHRI_END, "sehri_ends" to PrayerField.SEHRI_END,
         "iftar" to PrayerField.IFTAR,
+        "khutbah" to PrayerField.JUMUAH_KHUTBAH, "jumuah_khutbah" to PrayerField.JUMUAH_KHUTBAH,
+        "jumu_ah_khutbah" to PrayerField.JUMUAH_KHUTBAH, "jummah_khutbah" to PrayerField.JUMUAH_KHUTBAH,
     )
     private fun normalise(s: String): String = s.trim().lowercase(java.util.Locale.ROOT)
         .replace(Regex("[^a-z0-9]+"), "_").trim('_')

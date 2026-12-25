@@ -44,7 +44,7 @@ class WidgetTest {
             root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, w, h)
             assertTrue("Safe horizontal inset", root.paddingLeft >= (12 * density).toInt())
-            for (id in listOf(R.id.widget_mosque, R.id.widget_updated, R.id.widget_next_jamaat, R.id.widget_next_salah)) {
+            for (id in listOf(R.id.widget_mosque, R.id.widget_next_jamaat, R.id.widget_next_salah)) {
                 val child = root.findViewById<TextView>(id)
                 val rect = android.graphics.Rect(0, 0, child.width, child.height)
                 root.offsetDescendantRectToMyCoords(child, rect)
@@ -64,8 +64,21 @@ class WidgetTest {
         val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone,
             Instant.parse("2026-12-24T20:15:00Z"), true)
         val view = WidgetUpdater.upcomingViews(context, snap, 286, 76).apply(context, FrameLayout(context))
-        assertEquals("Fajr jamaat · Fri 25 Dec\n07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("Fajr jamaat · in ~10:45\n07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("My Mosque · Fri 25 Dec", view.findViewById<TextView>(R.id.widget_mosque).text.toString())
         assertCompactBounds(snap)
+    }
+
+    @Test fun staleTimestampShownOnlyWhenReadFails() {
+        val failed = io.github.anaschillin.salah.core.WidgetSnapshot.create(null, null, null, now, true, loadFailed = true)
+            .copy(updated = "Thu 24 Dec · 11:59")
+        val stale = WidgetUpdater.upcomingViews(context, failed, 286, 76).apply(context, FrameLayout(context))
+        assertEquals(View.VISIBLE, stale.findViewById<TextView>(R.id.widget_updated).visibility)
+        assertTrue(stale.findViewById<TextView>(R.id.widget_updated).text.toString().contains("11:59"))
+        assertEquals(View.GONE, stale.findViewById<View>(R.id.widget_events).visibility)
+        val empty = io.github.anaschillin.salah.core.WidgetSnapshot.create(null, null, null, now, true)
+        WidgetUpdater.upcomingViews(context, empty, 286, 76).reapply(context, stale)
+        assertEquals(View.GONE, stale.findViewById<TextView>(R.id.widget_updated).visibility)
     }
 
     @Test fun widgetsReadApprovedRowsAndClearAfterDeletion() {
@@ -80,6 +93,7 @@ class WidgetTest {
             assertTrue(snapshot.nextJamaat.endsWith("14:15"))
             val daily = WidgetUpdater.dailyViews(context, snapshot).apply(context, FrameLayout(context))
             assertEquals("Widget Masjid · Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_mosque).text.toString())
+            assertEquals(View.GONE, daily.findViewById<TextView>(R.id.widget_updated).visibility)
             assertTrue(daily.findViewById<TextView>(R.id.widget_updated).contentDescription.toString().contains("Thu 24 Dec"))
             assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_table).visibility)
             assertEquals("14:15", daily.findViewById<TextView>(R.id.widget_jamaat_2).text.toString())
@@ -94,7 +108,7 @@ class WidgetTest {
             val compact = WidgetUpdater.upcomingViews(context, snapshot).apply(context, FrameLayout(context))
             assertTrue(compact.findViewById<TextView>(R.id.widget_next_jamaat).text.toString().endsWith("14:15"))
             val oneRow = WidgetUpdater.upcomingViews(context, snapshot, 286, 76).apply(context, FrameLayout(context))
-            assertEquals("Asr jamaat\n14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+            assertEquals("Asr jamaat · in ~2:15\n14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
             assertTrue(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize > oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
             assertCompactBounds(snapshot)
             assertEquals(View.VISIBLE, oneRow.findViewById<View>(R.id.widget_events).visibility)

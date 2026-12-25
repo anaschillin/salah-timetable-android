@@ -15,7 +15,7 @@ enum class PrayerField(val title: String, val congregation: Boolean = false) {
     ASR_BEGIN("Asr begins"), ASR_JAMAAT("Asr Jamaat", true),
     MAGHRIB_BEGIN("Maghrib begins"), MAGHRIB_JAMAAT("Maghrib Jamaat", true),
     ISHA_BEGIN("Isha begins"), ISHA_JAMAAT("Isha Jamaat", true),
-    SEHRI_END("Sehri ends"), IFTAR("Iftar")
+    SEHRI_END("Sehri ends"), IFTAR("Iftar"), JUMUAH_KHUTBAH("Jumu\u0027ah Khutbah")
 }
 
 data class DayRow(val date: LocalDate, val times: Map<PrayerField, LocalTime>)
@@ -65,6 +65,7 @@ object PrayerEvents {
                     field != PrayerField.SUNRISE &&
                     field != PrayerField.SEHRI_END &&
                     field != PrayerField.IFTAR &&
+                    field != PrayerField.JUMUAH_KHUTBAH &&
                     (field !in listOf(PrayerField.DHUHR_JAMAAT, PrayerField.JUMUAH_JAMAAT) ||
                         field == middayJamaatField(row))
             }

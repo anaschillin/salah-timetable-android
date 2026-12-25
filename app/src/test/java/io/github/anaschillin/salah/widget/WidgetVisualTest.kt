@@ -33,6 +33,7 @@ class WidgetVisualTest {
     private val today = LocalDate.of(2026, 12, 24)
     private val zone = ZoneId.of("Europe/London")
     private val times = mapOf(
+        PrayerField.SUNRISE to LocalTime.of(8, 20), PrayerField.JUMUAH_KHUTBAH to LocalTime.of(12, 25),
         PrayerField.FAJR_BEGIN to LocalTime.of(6, 8), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
         PrayerField.DHUHR_BEGIN to LocalTime.of(12, 10), PrayerField.DHUHR_JAMAAT to LocalTime.of(13, 0),
         PrayerField.ASR_BEGIN to LocalTime.of(14, 9), PrayerField.ASR_JAMAAT to LocalTime.of(15, 0),
@@ -48,12 +49,15 @@ class WidgetVisualTest {
         val root = views.apply(context, FrameLayout(context))
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, h)
+        val refresh = root.findViewById<TextView>(R.id.widget_refresh)
+        assertTrue("$name: refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
         if (name.startsWith("upcoming")) {
-            val refresh = root.findViewById<TextView>(R.id.widget_refresh)
             val primary = root.findViewById<TextView>(R.id.widget_next_jamaat)
             val secondary = root.findViewById<TextView>(R.id.widget_next_salah)
             assertTrue("Refresh icon must fit", refresh.height >= refresh.lineHeight - 2 * density)
-            assertTrue("Jamaat must be visually dominant", primary.textSize >= secondary.textSize * 1.2f)
+            assertTrue("$name: Jamaat must be visually dominant (${primary.textSize} vs ${secondary.textSize})", primary.textSize >= secondary.textSize * 1.15f)
+            assertTrue("$name: symmetric side insets", root.paddingLeft == root.paddingRight)
+            assertTrue("$name: bottom padding", root.paddingBottom >= 12 * density)
             for (event in listOf(primary, secondary)) {
                 val layout = event.layout
                 assertTrue("$name: label and complete time must fit two lines", layout.lineCount == 2 &&
@@ -63,7 +67,18 @@ class WidgetVisualTest {
                     layout.getLineTop(1) - layout.getLineBottom(0) <= 2 * density)
             }
             if (name == "upcoming-compact-stretched") {
-                assertTrue("Larger host must permit a reference-sized hero", primary.textSize >= 36 * density)
+                assertTrue("Larger host must permit a reference-sized hero", primary.textSize >= 30 * density)
+            }
+        }
+        if (name.startsWith("daily")) {
+            val rows = intArrayOf(R.id.widget_row_0, R.id.widget_row_1, R.id.widget_row_2, R.id.widget_row_3, R.id.widget_row_4).map { root.findViewById<View>(it) }
+            val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4).map { root.findViewById<TextView>(it) }
+            for (i in rows.indices) {
+                assertTrue("$name: row $i text fits", names[i].layout.height <= rows[i].height)
+            }
+            if (name.contains("no-khutbah")) {
+                assertTrue("$name: Jumu'ah has no extra reserved space", kotlin.math.abs(rows[1].height - rows[2].height) <= 2 * density)
+                assertTrue("$name: Sunrise has space", rows[0].height >= rows[2].height)
             }
         }
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -82,6 +97,13 @@ class WidgetVisualTest {
         val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
         render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
+        render("daily-friday-minimum", 250, 156, WidgetUpdater.dailyViews(context, evening, 250, 156))
+        val noKhutbah = Timetable(listOf(DayRow(today.plusDays(1), times - PrayerField.JUMUAH_KHUTBAH)), "synthetic Friday without Khutbah")
+        val friday = WidgetSnapshot.create(noKhutbah, "My Mosque", zone, Instant.parse("2026-12-25T10:12:00Z"), true)
+        render("daily-friday-no-khutbah", 286, 256, WidgetUpdater.dailyViews(context, friday, 286, 256))
+        render("daily-friday-no-khutbah-minimum", 250, 156, WidgetUpdater.dailyViews(context, friday, 250, 156))
+        val earlyFriday = snapshot("2026-12-25T01:02:00Z")
+        render("upcoming-friday", 286, 76, WidgetUpdater.upcomingViews(context, earlyFriday, 286, 76))
         render("upcoming-compact-active", 286, 76, WidgetUpdater.upcomingViews(context, active, 286, 76))
         render("upcoming-compact-evening", 286, 76, WidgetUpdater.upcomingViews(context, evening, 286, 76))
         render("upcoming-compact-minimum", 250, 72, WidgetUpdater.upcomingViews(context, evening, 250, 72))

@@ -55,4 +55,10 @@ class TextTableParserTest {
         val table = parse("Date | Fajr Begin\n2026-11-12 | 05:45")
         assertNull(PrayerEvents.next(table, ZoneId.of("Europe/London"), Instant.parse("2026-11-08T00:00:00Z"), false))
     }
+    @Test fun explicitKhutbahIsPreservedButNeverTreatedAsPrayerBeginning() {
+        val t = parse("Date | Dhuhr Begin | Jumuah Khutbah | Jumuah Jamaat\n2026-12-25 | 12:11 | 12:25 | 12:35")
+        assertEquals("12:25", t.rows.single().times[PrayerField.JUMUAH_KHUTBAH].toString())
+        assertNull(PrayerEvents.next(t, ZoneId.of("Europe/London"), Instant.parse("2026-12-25T12:12:00Z"), false))
+        assertEquals(PrayerField.JUMUAH_JAMAAT, PrayerEvents.next(t, ZoneId.of("Europe/London"), Instant.parse("2026-12-25T12:12:00Z"), true)?.field)
+    }
 }
