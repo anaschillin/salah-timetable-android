@@ -60,6 +60,7 @@ class WidgetVisualTest {
         assertTrue("$name: safe title inset", mosqueBounds.left >= 12 * density && mosqueBounds.top >= 8 * density)
         assertTrue("$name: title does not overlap refresh", mosqueBounds.right <= refreshBounds.left)
         assertTrue("$name: title fits its line height", mosque.layout.height <= mosque.height)
+        if (name.startsWith("strip-both")) assertTrue("$name: header date and row order visible", mosque.layout.getEllipsisCount(0) == 0 && mosque.layout.getLineEnd(0) == mosque.text.length)
         assertTrue("$name: bottom inset", root.paddingBottom >= 8 * density)
         if (!name.startsWith("strip")) {
             val date = root.findViewById<TextView>(R.id.widget_date)
@@ -103,7 +104,9 @@ class WidgetVisualTest {
             val ids = if (name.startsWith("square")) intArrayOf(R.id.widget_square_time, R.id.widget_date)
                 else intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2,
                     R.id.widget_strip_3, R.id.widget_strip_4, R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
-            for (id in ids) {
+            val checkIds = if (name.startsWith("strip-both")) ids + intArrayOf(R.id.widget_strip_begin_0, R.id.widget_strip_begin_1,
+                R.id.widget_strip_begin_2, R.id.widget_strip_begin_3, R.id.widget_strip_begin_4) else ids
+            for (id in checkIds) {
                 val cell = root.findViewById<TextView>(id)
                 val layout = cell.layout
                 assertTrue("$name: cell ${cell.text} height fits", layout.height <= cell.height)
@@ -134,11 +137,13 @@ class WidgetVisualTest {
                 val label = root.findViewById<TextView>(labelIds[i])
                 val value = root.findViewById<TextView>(valueIds[i])
                 val labelInkBottom = label.top + label.height // bottom-aligned text
-                val valueInkTop = value.top // top-aligned text
+                val begin = if (name.startsWith("strip-both")) (label.parent as android.view.ViewGroup).getChildAt(1) else value
+                val valueInkTop = begin.top // top-aligned text
                 assertTrue("$name: label and time adjacent", valueInkTop - labelInkBottom in 0..(2 * density).toInt())
                 val column = label.parent as View
                 assertTrue("$name: centered label and value group", kotlin.math.abs(label.top - (column.height - value.bottom)) <= 2 * density)
-                if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= 13 * density)
+                if (name.startsWith("strip-both")) assertTrue("$name: beginning and Jamaat adjacent", value.top == begin.bottom)
+                else if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= 13 * density)
             }
         }
         if (name.startsWith("daily")) {
@@ -181,6 +186,17 @@ class WidgetVisualTest {
         render("strip-stretched", 286, 92, WidgetUpdater.stripViews(context, active, 286))
         render("strip-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280))
         render("strip-friday-12h", 300, 80, WidgetUpdater.stripViews(context, evening12h, 300))
+    }
+
+    @Test fun renderFilmstripContentModes() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        val both = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
+        val begin = both.copy(stripContent = WidgetAppearance.StripContent.BEGINNING)
+        render("strip-both-minimum", 280, 72, WidgetUpdater.stripViews(context, active, 280, both))
+        render("strip-both-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280, both))
+        render("strip-both-stretched", 300, 100, WidgetUpdater.stripViews(context, active, 300, both))
+        render("strip-beginning", 286, 76, WidgetUpdater.stripViews(context, active, 286, begin))
     }
 
     @Test fun renderReferenceStates() {

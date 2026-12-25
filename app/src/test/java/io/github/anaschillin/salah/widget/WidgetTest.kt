@@ -168,7 +168,7 @@ class WidgetTest {
 
     @Test fun widgetSettingsAreIndependentAndRemovedWithInstance() {
         WidgetAppearance.clear(context)
-        val custom = WidgetAppearance(WidgetAppearance.Theme.AMOLED, false, false, false)
+        val custom = WidgetAppearance(WidgetAppearance.Theme.AMOLED, false, false, false, WidgetAppearance.StripContent.BOTH)
         WidgetAppearance.save(context, 101, custom)
         assertEquals(custom, WidgetAppearance.read(context, 101))
         assertEquals(WidgetAppearance(), WidgetAppearance.read(context, 102))
@@ -206,6 +206,28 @@ class WidgetTest {
         val upcoming = WidgetUpdater.upcomingViews(context, snap, 286, 76, custom).apply(context, FrameLayout(context))
         assertEquals("14:15", upcoming.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
         assertEquals("Asr jamaat", upcoming.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+    }
+
+    @Test fun filmstripModesPreserveIndependentPublishedTimes() {
+        val table = Timetable(listOf(DayRow(LocalDate.of(2026, 12, 24), mapOf(
+            PrayerField.FAJR_BEGIN to LocalTime.of(6, 8), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
+            PrayerField.ASR_BEGIN to LocalTime.of(14, 0), PrayerField.ASR_JAMAAT to LocalTime.of(14, 15)))), "test")
+        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Test", zone, now, true)
+        val begins = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BEGINNING)
+        val both = begins.copy(stripContent = WidgetAppearance.StripContent.BOTH)
+        val single = WidgetUpdater.stripViews(context, snap, 286, begins).apply(context, FrameLayout(context))
+        assertEquals("06:08", single.findViewById<TextView>(R.id.widget_strip_0).text.toString())
+        assertEquals("›Asr", single.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
+        val combined = WidgetUpdater.stripViews(context, snap, 286, both).apply(context, FrameLayout(context))
+        assertEquals("✓06:08", combined.findViewById<TextView>(R.id.widget_strip_begin_0).text.toString())
+        assertEquals("✓07:00", combined.findViewById<TextView>(R.id.widget_strip_0).text.toString())
+        assertEquals("›14:00", combined.findViewById<TextView>(R.id.widget_strip_begin_2).text.toString())
+        assertEquals("›14:15", combined.findViewById<TextView>(R.id.widget_strip_2).text.toString())
+        assertEquals("—", combined.findViewById<TextView>(R.id.widget_strip_begin_1).text.toString())
+        WidgetUpdater.stripViews(context, snap, 240, both).reapply(context, combined)
+        assertEquals(View.GONE, combined.findViewById<View>(R.id.widget_events).visibility)
+        assertTrue(combined.findViewById<TextView>(R.id.widget_status).text.toString().contains("Begins: Asr · 14:00"))
+        assertTrue(combined.findViewById<TextView>(R.id.widget_status).text.toString().contains("Jamaat: Asr · 14:15"))
     }
 
     @Test fun unboundWidgetConfigurationIsRejected() {

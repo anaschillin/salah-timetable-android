@@ -104,6 +104,11 @@ class WidgetConfigStartupTest {
                 val toggle = views.filterIsInstance<MaterialSwitch>().single { it.text.toString() == expected }
                 toggle.performClick()
                 assertFalse(toggle.isChecked)
+                if (kind == WidgetKind.STRIP) {
+                    val both = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Beginning and Jamaat" }
+                    both.performClick()
+                    assertTrue(both.isChecked)
+                }
                 val preview = views.filterIsInstance<ImageView>().single { it.contentDescription == "Widget appearance preview" }
                 assertTrue("Native snapshot or explicit fallback must be available",
                     preview.drawable != null || views.filterIsInstance<TextView>().any {

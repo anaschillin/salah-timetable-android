@@ -71,7 +71,9 @@ class WidgetConfigActivity : AppCompatActivity() {
                     .getOrDefault(WidgetAppearance.Theme.SYSTEM),
                 savedInstanceState.getBoolean("mosque", true),
                 savedInstanceState.getBoolean("countdown", true),
-                savedInstanceState.getBoolean("dim", true))
+                savedInstanceState.getBoolean("dim", true),
+                runCatching { WidgetAppearance.StripContent.valueOf(savedInstanceState.getString("strip") ?: "JAMAAT") }
+                    .getOrDefault(WidgetAppearance.StripContent.JAMAAT))
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this@WidgetConfigActivity)); isFillViewport = true }
         val body = LinearLayout(this).apply {
@@ -153,6 +155,25 @@ class WidgetConfigActivity : AppCompatActivity() {
             toggle("Show approximate countdown", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
         if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP)
             toggle("Dim passed prayers", appearance.dimPast) { appearance = appearance.copy(dimPast = it) }
+        if (kind == WidgetKind.STRIP) {
+            body.addView(text("Prayer times", 16f))
+            val content = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+            val contentIds = WidgetAppearance.StripContent.entries.associateWith { View.generateViewId() }
+            for ((mode, viewId) in contentIds) {
+                content.addView(MaterialRadioButton(this).apply {
+                    this.id = viewId
+                    text = mode.title
+                    setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
+                    minHeight = dp(48)
+                })
+            }
+            content.check(contentIds.getValue(appearance.stripContent))
+            content.setOnCheckedChangeListener { _, checked ->
+                appearance = appearance.copy(stripContent = contentIds.entries.firstOrNull { it.value == checked }?.key ?: appearance.stripContent)
+                render()
+            }
+            body.addView(content)
+        }
         lateinit var saveButton: android.view.View
         saveButton = SalahPalette.button(this, "Save widget", true) {
             saveButton.isEnabled = false
@@ -180,6 +201,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         outState.putBoolean("mosque", appearance.showMosque)
         outState.putBoolean("countdown", appearance.showCountdown)
         outState.putBoolean("dim", appearance.dimPast)
+        outState.putString("strip", appearance.stripContent.name)
     }
 
     companion object {

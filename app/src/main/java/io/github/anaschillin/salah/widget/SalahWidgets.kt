@@ -358,50 +358,66 @@ object WidgetUpdater {
         }
 
     internal fun stripViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance()): RemoteViews =
-        RemoteViews(context.packageName, R.layout.widget_jamaat_strip).apply {
+        RemoteViews(context.packageName, if (appearance.stripContent == WidgetAppearance.StripContent.BOTH)
+            R.layout.widget_jamaat_strip_both else R.layout.widget_jamaat_strip).apply {
             val narrow = widthDp in 1..279
+            val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
+            val beginningOnly = appearance.stripContent == WidgetAppearance.StripContent.BEGINNING
+            val title = if (both) "Begins / Jamaat" else if (beginningOnly) "Begins" else "Jamaat"
             val hasRows = snapshot.status.isEmpty() && snapshot.rows.isNotEmpty()
             val status = snapshot.status.ifEmpty { if (!hasRows) "No approved times for this date" else "" }
-            val event = snapshot.jamaatDisplay
-            val date = if (narrow) event?.date ?: snapshot.date else snapshot.dailyDate
+            val event = if (beginningOnly) snapshot.salahDisplay else snapshot.jamaatDisplay
+            val date = if (narrow && !both) event?.date ?: snapshot.date else if (narrow) snapshot.date else snapshot.dailyDate
             val colors = WidgetColors.resolve(context, appearance.theme)
             base(this, colors)
-            setTextViewText(R.id.widget_mosque, styledHeading(colors, "Jamaat", date))
-            setContentDescription(R.id.widget_mosque, if (appearance.showMosque) "${snapshot.mosque}, Jamaat, $date" else "Jamaat, $date")
+            setTextViewText(R.id.widget_mosque, styledHeading(colors, title, date))
+            setContentDescription(R.id.widget_mosque, if (appearance.showMosque) "${snapshot.mosque}, $title, $date" else "$title, $date")
             val stamp = if (snapshot.stale && snapshot.updated.isNotEmpty()) "\nAs of ${snapshot.updated}" else ""
-            val fallback = if (!hasRows) status + stamp else event?.let { "Next: ${it.name} · ${it.time}" } ?: "No next Jamaat"
+            fun nextLine(label: String, display: WidgetSnapshot.EventDisplay?): String =
+                display?.let { "$label: ${it.name} · ${it.time}" + (it.date?.takeIf { d -> d != date }?.let { d -> " · $d" } ?: "") }
+                    ?: "No next $label"
+            val fallback = if (!hasRows) status + stamp else if (both)
+                nextLine("Begins", snapshot.salahDisplay) + "\n" + nextLine("Jamaat", snapshot.jamaatDisplay)
+            else event?.let { "Next: ${it.name} · ${it.time}" } ?: "No next $title"
             setTextViewText(R.id.widget_status, fallback)
             setViewVisibility(R.id.widget_status, if (!hasRows || narrow) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.widget_events, if (hasRows && !narrow) View.VISIBLE else View.GONE)
             val ids = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
             val labels = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
+            val begins = intArrayOf(R.id.widget_strip_begin_0, R.id.widget_strip_begin_1, R.id.widget_strip_begin_2, R.id.widget_strip_begin_3, R.id.widget_strip_begin_4)
+            fun marker(state: WidgetSnapshot.RowState?) = when (state) {
+                WidgetSnapshot.RowState.NEXT_JAMAAT, WidgetSnapshot.RowState.NEXT_BEGINNING -> "›"
+                WidgetSnapshot.RowState.PAST -> "✓"
+                else -> ""
+            }
+            fun ink(state: WidgetSnapshot.RowState?) = when (state) {
+                WidgetSnapshot.RowState.NEXT_JAMAAT, WidgetSnapshot.RowState.NEXT_BEGINNING -> colors.accent
+                WidgetSnapshot.RowState.PAST -> if (appearance.dimPast) colors.past else colors.ink
+                else -> colors.ink
+            }
+            fun description(state: WidgetSnapshot.RowState?) = when (state) {
+                WidgetSnapshot.RowState.NEXT_JAMAAT, WidgetSnapshot.RowState.NEXT_BEGINNING -> ", next as of last refresh"
+                WidgetSnapshot.RowState.PAST -> ", passed as of last refresh"
+                else -> ""
+            }
             for (i in ids.indices) {
                 val row = snapshot.rows.getOrNull(i)
                 val name = row?.name ?: "—"
-                val prefix = when (row?.state) {
-                    WidgetSnapshot.RowState.NEXT_JAMAAT -> "›"
-                    WidgetSnapshot.RowState.PAST -> "✓"
-                    else -> ""
+                val state = if (beginningOnly) row?.beginningState else row?.state
+                val time = (if (beginningOnly) row?.beginning else row?.jamaat) ?: "—"
+                setTextColor(labels[i], if (both) colors.ink else ink(state))
+                setTextColor(ids[i], ink(state))
+                setTextViewText(labels[i], (if (both) "" else marker(state)) + name)
+                setTextViewText(ids[i], if (both) marker(state) + time else time.replace(' ', '\n'))
+                setContentDescription(ids[i], "$name ${if (beginningOnly) "beginning" else "Jamaat"}, $time${description(state)}")
+                setContentDescription(labels[i], name + if (both) "" else description(state))
+                if (both) {
+                    val begin = row?.beginning ?: "—"
+                    val beginState = row?.beginningState
+                    setTextColor(begins[i], ink(beginState))
+                    setTextViewText(begins[i], marker(beginState) + begin)
+                    setContentDescription(begins[i], "$name beginning, $begin${description(beginState)}")
                 }
-                val label = prefix + name
-                val time = row?.jamaat ?: "—"
-                val ink = when (row?.state) {
-                    WidgetSnapshot.RowState.NEXT_JAMAAT -> colors.accent
-                    WidgetSnapshot.RowState.PAST -> if (appearance.dimPast) colors.past else colors.ink
-                    else -> colors.ink
-                }
-                setTextColor(labels[i], ink)
-                setTextColor(ids[i], ink)
-                setTextViewText(labels[i], label)
-                // Keep AM/PM readable without forcing a long 12-hour string into a narrow cell.
-                setTextViewText(ids[i], time.replace(' ', '\n'))
-                val state = when (row?.state) {
-                    WidgetSnapshot.RowState.NEXT_JAMAAT -> ", next as of last refresh"
-                    WidgetSnapshot.RowState.PAST -> ", passed as of last refresh"
-                    else -> ""
-                }
-                setContentDescription(ids[i], "$name Jamaat, $time$state")
-                setContentDescription(labels[i], "$name$state")
             }
             attachActions(context, this, JamaatStripWidget::class.java)
         }

@@ -10,9 +10,14 @@ internal data class WidgetAppearance(
     val showMosque: Boolean = true,
     val showCountdown: Boolean = true,
     val dimPast: Boolean = true,
+    val stripContent: StripContent = StripContent.JAMAAT,
 ) {
     enum class Theme(val title: String) {
         SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED black")
+    }
+
+    enum class StripContent(val title: String) {
+        JAMAAT("Jamaat only"), BEGINNING("Beginning only"), BOTH("Beginning and Jamaat")
     }
 
     companion object {
@@ -26,7 +31,8 @@ internal data class WidgetAppearance(
                     runCatching { Theme.valueOf(p.getString("${id}_theme", "SYSTEM") ?: "SYSTEM") }.getOrDefault(Theme.SYSTEM),
                     p.getBoolean("${id}_mosque", true),
                     p.getBoolean("${id}_countdown", true),
-                    p.getBoolean("${id}_dim", true))
+                    p.getBoolean("${id}_dim", true),
+                    runCatching { StripContent.valueOf(p.getString("${id}_strip", "JAMAAT") ?: "JAMAAT") }.getOrDefault(StripContent.JAMAAT))
             }.getOrDefault(WidgetAppearance())
         }
         fun save(context: Context, id: Int, appearance: WidgetAppearance) {
@@ -34,11 +40,11 @@ internal data class WidgetAppearance(
             prefs(context).edit().putString("${id}_theme", appearance.theme.name)
                 .putBoolean("${id}_mosque", appearance.showMosque)
                 .putBoolean("${id}_countdown", appearance.showCountdown)
-                .putBoolean("${id}_dim", appearance.dimPast).apply()
+                .putBoolean("${id}_dim", appearance.dimPast).putString("${id}_strip", appearance.stripContent.name).apply()
         }
         fun remove(context: Context, ids: IntArray) {
             prefs(context).edit().apply {
-                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim")) remove("${id}_$key")
+                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip")) remove("${id}_$key")
             }.apply()
         }
         fun clear(context: Context) { prefs(context).edit().clear().apply() }
