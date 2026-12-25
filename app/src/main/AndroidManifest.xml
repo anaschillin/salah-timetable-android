@@ -20,6 +20,14 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_upcoming_info" />
         </receiver>
+        <receiver android:name=".widget.SquareJamaatWidget" android:exported="false" android:label="@string/widget_square_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_square_info" />
+        </receiver>
+        <receiver android:name=".widget.JamaatStripWidget" android:exported="false" android:label="@string/widget_strip_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_strip_info" />
+        </receiver>
         <!-- Non-exported, app-private year and date browsing screen. -->
         <activity android:name=".ui.TimetableBrowserActivity" android:exported="false" />
         <activity

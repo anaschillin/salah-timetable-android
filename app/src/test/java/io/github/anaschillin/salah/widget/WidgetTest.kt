@@ -122,4 +122,42 @@ class WidgetTest {
             db.close()
         }
     }
+
+    @Test fun newWidgetsShowPublishedValuesAndRollover() {
+        val today = LocalDate.of(2026, 12, 24)
+        val table = Timetable(listOf(
+            DayRow(today, mapOf(PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
+                PrayerField.ASR_JAMAAT to LocalTime.of(14, 15), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))),
+            DayRow(today.plusDays(1), mapOf(PrayerField.FAJR_JAMAAT to LocalTime.of(7, 5),
+                PrayerField.JUMUAH_JAMAAT to LocalTime.of(13, 0)))
+        ), "test")
+        val active = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Widget Masjid", zone, now, true)
+        val square = WidgetUpdater.squareViews(context, active).apply(context, FrameLayout(context))
+        assertEquals("Asr Jamaat\n14:15\nin ~2:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        val strip = WidgetUpdater.stripViews(context, active, 286).apply(context, FrameLayout(context))
+        assertEquals("✓Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
+        assertEquals("07:00", strip.findViewById<TextView>(R.id.widget_strip_0).text.toString())
+        assertEquals("›Asr", strip.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
+        assertEquals("14:15", strip.findViewById<TextView>(R.id.widget_strip_2).text.toString())
+        assertEquals("Dhuhr", strip.findViewById<TextView>(R.id.widget_strip_label_1).text.toString())
+        assertEquals("—", strip.findViewById<TextView>(R.id.widget_strip_1).text.toString())
+        val evening = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Widget Masjid", zone,
+            Instant.parse("2026-12-24T20:15:00Z"), true)
+        WidgetUpdater.squareViews(context, evening).reapply(context, square)
+        assertEquals("Fri 25 Dec", square.findViewById<TextView>(R.id.widget_date).text.toString())
+        assertEquals("Fajr Jamaat\n07:05\nin ~10:50", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        WidgetUpdater.stripViews(context, evening, 286).reapply(context, strip)
+        assertEquals("Jamaat · Fri 25 Dec", strip.findViewById<TextView>(R.id.widget_mosque).text.toString())
+        assertEquals("Jumu'ah", strip.findViewById<TextView>(R.id.widget_strip_label_1).text.toString())
+        assertEquals("13:00", strip.findViewById<TextView>(R.id.widget_strip_1).text.toString())
+        WidgetUpdater.stripViews(context, evening, 240).reapply(context, strip)
+        assertEquals(View.GONE, strip.findViewById<View>(R.id.widget_events).visibility)
+        assertEquals("Next: Fajr · 07:05", strip.findViewById<TextView>(R.id.widget_status).text.toString())
+        val empty = io.github.anaschillin.salah.core.WidgetSnapshot.create(null, null, null, now, true)
+        WidgetUpdater.squareViews(context, empty).reapply(context, square)
+        WidgetUpdater.stripViews(context, empty, 286).reapply(context, strip)
+        assertEquals(View.GONE, square.findViewById<View>(R.id.widget_events).visibility)
+        assertEquals(View.GONE, strip.findViewById<View>(R.id.widget_events).visibility)
+        assertEquals("Import a mosque timetable", strip.findViewById<TextView>(R.id.widget_status).text.toString())
+    }
 }

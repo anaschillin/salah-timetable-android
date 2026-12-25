@@ -51,6 +51,7 @@ class WidgetVisualTest {
         root.layout(0, 0, w, h)
         val refresh = root.findViewById<TextView>(R.id.widget_refresh)
         assertTrue("$name: refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
+        assertTrue("$name: consistent 20sp refresh glyph", kotlin.math.abs(refresh.textSize - 20 * context.resources.displayMetrics.scaledDensity) < 1f)
         if (name.startsWith("upcoming")) {
             val primary = root.findViewById<TextView>(R.id.widget_next_jamaat)
             val secondary = root.findViewById<TextView>(R.id.widget_next_salah)
@@ -68,6 +69,44 @@ class WidgetVisualTest {
             }
             if (name == "upcoming-compact-stretched") {
                 assertTrue("Larger host must permit a reference-sized hero", primary.textSize >= 30 * density)
+            }
+        }
+        if (name.startsWith("square") || name.startsWith("strip")) {
+            val ids = if (name.startsWith("square")) intArrayOf(R.id.widget_square_time, R.id.widget_date)
+                else intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2,
+                    R.id.widget_strip_3, R.id.widget_strip_4, R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
+            for (id in ids) {
+                val cell = root.findViewById<TextView>(id)
+                val layout = cell.layout
+                assertTrue("$name: cell ${cell.text} height fits", layout.height <= cell.height)
+                assertTrue("$name: cell ${cell.text} not truncated", layout.getLineEnd(layout.lineCount - 1) == cell.text.length)
+                for (line in 0 until layout.lineCount) {
+                    assertTrue("$name: cell ${cell.text} width fits (${layout.getLineWidth(line)} <= ${cell.width})", layout.getLineWidth(line) <= cell.width + 1)
+                    assertTrue("$name: cell ${cell.text} not ellipsized", layout.getEllipsisCount(line) == 0)
+                }
+            }
+        }
+        if (name.startsWith("square")) {
+            val cell = root.findViewById<TextView>(R.id.widget_square_time)
+            val layout = cell.layout
+            assertTrue("$name: event, time and countdown must fit in three adjacent lines", layout.lineCount == 3)
+            for (line in 1 until layout.lineCount) {
+                assertTrue("$name: event lines adjacent", layout.getLineTop(line) - layout.getLineBottom(line - 1) <= 2 * density)
+            }
+            if (name.contains("stretched")) {
+                assertTrue("$name: large published time", cell.textSize >= 32 * density)
+            }
+        }
+        if (name.startsWith("strip")) {
+            val labelIds = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
+            val valueIds = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
+            for (i in labelIds.indices) {
+                val label = root.findViewById<TextView>(labelIds[i])
+                val value = root.findViewById<TextView>(valueIds[i])
+                val labelInkBottom = label.top + label.height // bottom-aligned text
+                val valueInkTop = value.top // top-aligned text
+                assertTrue("$name: label and time adjacent", valueInkTop - labelInkBottom in 0..(2 * density).toInt())
+                if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= 13 * density)
             }
         }
         if (name.startsWith("daily")) {
@@ -89,6 +128,27 @@ class WidgetVisualTest {
         file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         assertTrue(file.length() > 1000L)
         bitmap.recycle()
+    }
+
+    @Test fun renderSquareStates() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        val noon12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T12:00:00Z"), false)
+        render("square-minimum", 120, 128, WidgetUpdater.squareViews(context, active))
+        render("square-stretched", 134, 170, WidgetUpdater.squareViews(context, active))
+        render("square-tall", 150, 210, WidgetUpdater.squareViews(context, active))
+        render("square-minimum-12h", 120, 128, WidgetUpdater.squareViews(context, evening12h))
+        render("square-tomorrow-12h", 150, 156, WidgetUpdater.squareViews(context, evening12h))
+        render("square-noon-12h", 120, 128, WidgetUpdater.squareViews(context, noon12h))
+    }
+
+    @Test fun renderStripStates() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        render("strip-active", 286, 76, WidgetUpdater.stripViews(context, active, 286))
+        render("strip-stretched", 286, 92, WidgetUpdater.stripViews(context, active, 286))
+        render("strip-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280))
+        render("strip-friday-12h", 300, 80, WidgetUpdater.stripViews(context, evening12h, 300))
     }
 
     @Test fun renderReferenceStates() {

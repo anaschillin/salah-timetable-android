@@ -9,7 +9,7 @@
             <TextView android:id="@+id/widget_updated" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:includeFontPadding="false" android:textColor="@color/widget_muted" android:textSize="10sp" android:maxLines="2"/>
         </LinearLayout>
-        <TextView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center"
+        <TextView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp" android:gravity="top|center_horizontal"
             android:text="↻" android:contentDescription="Refresh prayer widget" android:includeFontPadding="false" android:textColor="@color/widget_accent" android:textStyle="bold" android:textSize="20sp"/>
     </LinearLayout>
     <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"

@@ -48,6 +48,8 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
 
 class DailyTimetableWidget : SalahWidgetProvider()
 class UpcomingPrayerWidget : SalahWidgetProvider()
+class SquareJamaatWidget : SalahWidgetProvider()
+class JamaatStripWidget : SalahWidgetProvider()
 
 object WidgetUpdater {
     const val REFRESH_ACTION = "io.github.anaschillin.salah.widget.REFRESH"
@@ -63,7 +65,9 @@ object WidgetUpdater {
                 val manager = AppWidgetManager.getInstance(app) ?: return@execute
                 val daily = manager.getAppWidgetIds(ComponentName(app, DailyTimetableWidget::class.java))
                 val upcoming = manager.getAppWidgetIds(ComponentName(app, UpcomingPrayerWidget::class.java))
-                if (daily.isEmpty() && upcoming.isEmpty()) {
+                val square = manager.getAppWidgetIds(ComponentName(app, SquareJamaatWidget::class.java))
+                val strip = manager.getAppWidgetIds(ComponentName(app, JamaatStripWidget::class.java))
+                if (daily.isEmpty() && upcoming.isEmpty() && square.isEmpty() && strip.isEmpty()) {
                     schedule(app, null)
                     return@execute
                 }
@@ -81,8 +85,13 @@ object WidgetUpdater {
                     val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
                     manager.updateAppWidget(id, upcomingViews(app, snapshot, width, height))
                 }
+                for (id in square) manager.updateAppWidget(id, squareViews(app, snapshot))
+                for (id in strip) {
+                    val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    manager.updateAppWidget(id, stripViews(app, snapshot, width))
+                }
                 val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
-                schedule(app, snapshot.nextRefresh(now, interactive, upcoming.isNotEmpty()))
+                schedule(app, snapshot.nextRefresh(now, interactive, upcoming.isNotEmpty() || square.isNotEmpty()))
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {
@@ -143,15 +152,19 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
-    private fun common(context: Context, view: RemoteViews, snapshot: WidgetSnapshot, date: String = snapshot.date) {
-        val heading = android.text.SpannableStringBuilder(snapshot.mosque)
+    private fun styledHeading(context: Context, name: String, date: String): CharSequence {
+        val heading = android.text.SpannableStringBuilder(name)
         heading.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         if (date.isNotEmpty()) {
             val start = heading.length
             heading.append(" · ").append(date)
             heading.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        view.setTextViewText(R.id.widget_mosque, heading)
+        return heading
+    }
+
+    private fun common(context: Context, view: RemoteViews, snapshot: WidgetSnapshot, date: String = snapshot.date) {
+        view.setTextViewText(R.id.widget_mosque, styledHeading(context, snapshot.mosque, date))
         view.setTextViewText(R.id.widget_updated,
             if (snapshot.updated.isEmpty()) "" else "As of ${snapshot.updated}")
         view.setViewVisibility(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) View.VISIBLE else View.GONE)
@@ -255,4 +268,84 @@ object WidgetUpdater {
             attachActions(context, this, UpcomingPrayerWidget::class.java)
         }
     }
+
+    internal fun squareViews(context: Context, snapshot: WidgetSnapshot): RemoteViews =
+        RemoteViews(context.packageName, if ((snapshot.jamaatDisplay?.time?.length ?: 0) > 5)
+            R.layout.widget_square_12h else R.layout.widget_square).apply {
+            val event = snapshot.jamaatDisplay
+            val date = event?.date ?: snapshot.date
+            setTextViewText(R.id.widget_mosque, snapshot.mosque)
+            setTextViewText(R.id.widget_date, date)
+            setTextViewText(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) "As of ${snapshot.updated}" else "")
+            setViewVisibility(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) View.VISIBLE else View.GONE)
+            val status = snapshot.status.ifEmpty { if (event == null) "No next Jamaat" else "" }
+            setTextViewText(R.id.widget_status, status)
+            setViewVisibility(R.id.widget_status, if (status.isEmpty()) View.GONE else View.VISIBLE)
+            setViewVisibility(R.id.widget_events, if (status.isEmpty()) View.VISIBLE else View.GONE)
+            val label = event?.let { "${it.name} Jamaat" } ?: "Next Jamaat"
+            val time = event?.time ?: "—"
+            val countdown = snapshot.jamaatCountdown?.let { "in ~$it" }
+            val content = android.text.SpannableStringBuilder(label).append('\n')
+            val timeStart = content.length
+            content.append(time)
+            val timeEnd = content.length
+            if (countdown != null) content.append('\n').append(countdown)
+            val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            content.setSpan(android.text.style.RelativeSizeSpan(0.38f), 0, timeStart, flags)
+            content.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_accent)), 0, timeStart, flags)
+            if (countdown != null) {
+                content.setSpan(android.text.style.RelativeSizeSpan(0.34f), timeEnd, content.length, flags)
+                content.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), timeEnd, content.length, flags)
+            }
+            setTextViewText(R.id.widget_square_time, content)
+            setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. Approximate countdown ${snapshot.jamaatCountdown ?: "unavailable"} as of ${snapshot.updated}")
+            attachActions(context, this, SquareJamaatWidget::class.java)
+        }
+
+    internal fun stripViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0): RemoteViews =
+        RemoteViews(context.packageName, R.layout.widget_jamaat_strip).apply {
+            val narrow = widthDp in 1..279
+            val hasRows = snapshot.status.isEmpty() && snapshot.rows.isNotEmpty()
+            val status = snapshot.status.ifEmpty { if (!hasRows) "No approved times for this date" else "" }
+            val event = snapshot.jamaatDisplay
+            val date = if (narrow) event?.date ?: snapshot.date else snapshot.dailyDate
+            setTextViewText(R.id.widget_mosque, styledHeading(context, "Jamaat", date))
+            setContentDescription(R.id.widget_mosque, "${snapshot.mosque}, Jamaat, $date")
+            val stamp = if (snapshot.stale && snapshot.updated.isNotEmpty()) "\nAs of ${snapshot.updated}" else ""
+            val fallback = if (!hasRows) status + stamp else event?.let { "Next: ${it.name} · ${it.time}" } ?: "No next Jamaat"
+            setTextViewText(R.id.widget_status, fallback)
+            setViewVisibility(R.id.widget_status, if (!hasRows || narrow) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_events, if (hasRows && !narrow) View.VISIBLE else View.GONE)
+            val ids = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
+            val labels = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
+            for (i in ids.indices) {
+                val row = snapshot.rows.getOrNull(i)
+                val name = row?.name ?: "—"
+                val prefix = when (row?.state) {
+                    WidgetSnapshot.RowState.NEXT_JAMAAT -> "›"
+                    WidgetSnapshot.RowState.PAST -> "✓"
+                    else -> ""
+                }
+                val label = prefix + name
+                val time = row?.jamaat ?: "—"
+                val ink = when (row?.state) {
+                    WidgetSnapshot.RowState.NEXT_JAMAAT -> R.color.widget_accent
+                    WidgetSnapshot.RowState.PAST -> R.color.widget_past
+                    else -> R.color.widget_ink
+                }
+                setTextColor(labels[i], context.getColor(ink))
+                setTextColor(ids[i], context.getColor(ink))
+                setTextViewText(labels[i], label)
+                // Keep AM/PM readable without forcing a long 12-hour string into a narrow cell.
+                setTextViewText(ids[i], time.replace(' ', '\n'))
+                val state = when (row?.state) {
+                    WidgetSnapshot.RowState.NEXT_JAMAAT -> ", next as of last refresh"
+                    WidgetSnapshot.RowState.PAST -> ", passed as of last refresh"
+                    else -> ""
+                }
+                setContentDescription(ids[i], "$name Jamaat, $time$state")
+                setContentDescription(labels[i], "$name$state")
+            }
+            attachActions(context, this, JamaatStripWidget::class.java)
+        }
 }
