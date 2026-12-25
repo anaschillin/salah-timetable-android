@@ -74,14 +74,14 @@ class WidgetVisualTest {
             val ids = if (name.startsWith("square")) intArrayOf(R.id.widget_square_label,
                 R.id.widget_square_time, R.id.widget_square_countdown, R.id.widget_date)
                 else intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2,
-                    R.id.widget_strip_3, R.id.widget_strip_4)
+                    R.id.widget_strip_3, R.id.widget_strip_4, R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
             for (id in ids) {
                 val cell = root.findViewById<TextView>(id)
                 val layout = cell.layout
                 assertTrue("$name: cell ${cell.text} height fits", layout.height <= cell.height)
                 assertTrue("$name: cell ${cell.text} not truncated", layout.getLineEnd(layout.lineCount - 1) == cell.text.length)
                 for (line in 0 until layout.lineCount) {
-                    assertTrue("$name: cell ${cell.text} width fits", layout.getLineWidth(line) <= cell.width + 1)
+                    assertTrue("$name: cell ${cell.text} width fits (${layout.getLineWidth(line)} <= ${cell.width})", layout.getLineWidth(line) <= cell.width + 1)
                     assertTrue("$name: cell ${cell.text} not ellipsized", layout.getEllipsisCount(line) == 0)
                 }
             }

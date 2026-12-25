@@ -280,7 +280,7 @@ object WidgetUpdater {
             setTextViewText(R.id.widget_square_label, event?.let { "${it.name} Jamaat" } ?: "Next Jamaat")
             setTextViewText(R.id.widget_square_time, event?.time ?: "—")
             setTextViewText(R.id.widget_square_countdown, snapshot.jamaatCountdown?.let { "in ~$it" } ?: "")
-            setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. Approximate countdown as of ${snapshot.updated}")
+            setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. Approximate countdown ${snapshot.jamaatCountdown ?: "unavailable"} as of ${snapshot.updated}")
             attachActions(context, this, SquareJamaatWidget::class.java)
         }
 
@@ -299,6 +299,7 @@ object WidgetUpdater {
             setViewVisibility(R.id.widget_status, if (!hasRows || narrow) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.widget_events, if (hasRows && !narrow) View.VISIBLE else View.GONE)
             val ids = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
+            val labels = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
             for (i in ids.indices) {
                 val row = snapshot.rows.getOrNull(i)
                 val name = row?.name ?: "—"
@@ -309,23 +310,23 @@ object WidgetUpdater {
                 }
                 val label = prefix + name
                 val time = row?.jamaat ?: "—"
-                val text = android.text.SpannableStringBuilder(label).append('\n').append(time)
-                val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                text.setSpan(android.text.style.RelativeSizeSpan(0.75f), 0, label.length + 1, flags)
-                text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), label.length + 1, text.length, flags)
                 val ink = when (row?.state) {
                     WidgetSnapshot.RowState.NEXT_JAMAAT -> R.color.widget_accent
                     WidgetSnapshot.RowState.PAST -> R.color.widget_past
                     else -> R.color.widget_ink
                 }
+                setTextColor(labels[i], context.getColor(ink))
                 setTextColor(ids[i], context.getColor(ink))
-                setTextViewText(ids[i], text)
+                setTextViewText(labels[i], label)
+                // Keep AM/PM readable without forcing a long 12-hour string into a narrow cell.
+                setTextViewText(ids[i], time.replace(' ', '\n'))
                 val state = when (row?.state) {
                     WidgetSnapshot.RowState.NEXT_JAMAAT -> ", next as of last refresh"
                     WidgetSnapshot.RowState.PAST -> ", passed as of last refresh"
                     else -> ""
                 }
                 setContentDescription(ids[i], "$name Jamaat, $time$state")
+                setContentDescription(labels[i], "$name$state")
             }
             attachActions(context, this, JamaatStripWidget::class.java)
         }
