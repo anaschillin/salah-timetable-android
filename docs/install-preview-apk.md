@@ -31,7 +31,7 @@ After upgrading:
 - Check that the dashboard opens without requiring PDF reimport, with identical mosque, source SHA-256, date coverage, published times and display preferences.
 - Verify Today/Yesterday/Tomorrow, independent live event transitions, Friday Jumu'ah labels, 12/24-hour formatting and midnight/resume.
 - Check Classic dark and Material You, compact/standard/detailed display, date/month lookup, full-year scrolling and PDF review/rejection.
-- Verify existing widgets, manual refresh, resize, next/past highlighting and tap-to-open; distinguish widget snapshots from dashboard live countdowns. Open Widget settings / Display options → Widgets, configure two instances differently, cancel an edit, resize, reboot and confirm the choices persist independently. Existing instances should keep their default appearance until edited.
+- Verify existing widgets, manual refresh, resize, next/past highlighting and tap-to-open; distinguish widget snapshots from dashboard live countdowns. Open Widget settings / Display options → Widgets, open all four configuration screens (especially the large daily timetable), configure two instances differently, cancel an edit, resize, reboot and confirm the choices persist independently. Existing instances should keep their default appearance until edited.
 
 CI verifies the package ID and signing certificate; tests cover SQLite persistence. Physical upgrade/data-retention verification is required before claiming it has passed.
 

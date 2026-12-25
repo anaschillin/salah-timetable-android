@@ -8,10 +8,12 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
-import android.view.MotionEvent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.RemoteViews
@@ -44,7 +46,7 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
         // bound to one of our own provider components; never trust intent labels.
         fun forId(context: Context, manager: AppWidgetManager, id: Int): WidgetKind? {
             if (id <= 0) return null
-            val provider = manager.getAppWidgetInfo(id)?.provider ?: return null
+            val provider = runCatching { manager.getAppWidgetInfo(id)?.provider }.getOrNull() ?: return null
             return entries.firstOrNull { provider == ComponentName(context, it.provider) }
         }
     }
@@ -94,30 +96,31 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         body.addView(text(kind.title, 25f))
         body.addView(text("Widget preview", 14f))
-        // Render the real RemoteViews against the current approved snapshot.
-        // The preview consumes touches: its refresh/open PendingIntents are inert.
-        val preview = object : FrameLayout(this) {
-            override fun onInterceptTouchEvent(ev: MotionEvent) = true
-            override fun onTouchEvent(event: MotionEvent) = true
-        }.apply {
-            descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        }
-        val options = manager.getAppWidgetOptions(id)
+        // Never embed launcher RemoteViews directly into the activity hierarchy.
+        // Render detached at bounded dimensions, so inflation, measuring and drawing
+        // are isolated and a broken preview cannot prevent editing the widget.
+        val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull() ?: Bundle()
         val maxWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 32
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: kind.width
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
-        val previewWidth = minOf(width, maxWidth.coerceAtLeast(100))
+        val previewWidth = minOf(width, maxWidth.coerceAtLeast(100), 420)
         val previewHeight = height.coerceIn(72, 320)
-        body.addView(preview, LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        val snapshot = WidgetUpdater.loadSnapshot(applicationContext, trackRefresh = false)
-        fun render() {
-            preview.removeAllViews()
-            val child = kind.views(applicationContext, snapshot, previewWidth, previewHeight, appearance)
-                .apply(this, preview)
-            preview.addView(child, FrameLayout.LayoutParams(-1, -1))
+        val preview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Widget appearance preview"
         }
-        render()
+        val previewUnavailable = text("Preview unavailable. You can still change and save the widget settings.", 14f)
+        previewUnavailable.visibility = View.GONE
+        body.addView(preview, LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        body.addView(previewUnavailable)
+        val snapshot = runCatching { WidgetUpdater.loadSnapshot(applicationContext, trackRefresh = false) }
+            .getOrElse { WidgetSnapshot.create(null, null, null, java.time.Instant.now(), true, loadFailed = true) }
+        fun render() {
+            val bitmap = WidgetConfigPreview.render(applicationContext, kind, snapshot, previewWidth, previewHeight, appearance)
+            preview.setImageBitmap(bitmap)
+            preview.visibility = if (bitmap == null) View.GONE else View.VISIBLE
+            previewUnavailable.visibility = if (bitmap == null) View.VISIBLE else View.GONE
+        }
         body.addView(text("Appearance", 18f))
         val themes = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         val themeIds = WidgetAppearance.Theme.entries.associateWith { View.generateViewId() }
@@ -167,6 +170,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         body.addView(saveButton)
         body.addView(SalahPalette.button(this, "Cancel", false) { finish() })
+        // Controls are attached before attempting the optional preview.
+        render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -196,5 +201,33 @@ class WidgetConfigActivity : AppCompatActivity() {
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, installed[index].second))
             }.setNegativeButton("Cancel", null).show()
         }
+    }
+}
+
+/** A screenshot of the same RemoteViews the launcher receives, not an interactive widget. */
+internal object WidgetConfigPreview {
+    fun render(context: Context, kind: WidgetKind, snapshot: WidgetSnapshot, widthDp: Int, heightDp: Int,
+        appearance: WidgetAppearance): Bitmap? = safely {
+        val boundedWidth = widthDp.coerceIn(72, 420)
+        val boundedHeight = heightDp.coerceIn(72, 320)
+        val density = context.resources.displayMetrics.density
+        val w = (boundedWidth * density).toInt().coerceIn(1, 1600)
+        val h = (boundedHeight * density).toInt().coerceIn(1, 1600)
+        val parent = FrameLayout(context)
+        val child = kind.views(context, snapshot, boundedWidth, boundedHeight, appearance).apply(context, parent)
+        child.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        child.layout(0, 0, w, h)
+        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+            it.density = context.resources.displayMetrics.densityDpi
+            child.draw(Canvas(it))
+        }
+    }
+
+    internal fun safely(draw: () -> Bitmap): Bitmap? = try {
+        draw()
+    } catch (_: RuntimeException) {
+        // Host-specific RemoteViews/graphics failures must not block configuration.
+        null
     }
 }

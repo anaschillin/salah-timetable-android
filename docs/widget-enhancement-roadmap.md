@@ -48,7 +48,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 ### W6 — Per-widget appearance and content settings
 
-- Physically validate the native configuration screen, launcher reconfiguration (where supported), in-app picker and real RemoteViews preview. Confirm independent theme settings (system, light, dark, AMOLED), mosque heading for supported layouts, optional estimate and past dimming. Check cancel, save, add/remove, restart, upgrade and invalid/unbound widget IDs. Defaults preserve existing placements.
+- Physically validate the native configuration screen, launcher reconfiguration (where supported), in-app picker and bounded RemoteViews image preview. The daily widget configuration previously closed on a physical Samsung device; confirm the configuration opens, including large launcher dimensions, and settings remain usable if preview rendering fails. Confirm independent theme settings (system, light, dark, AMOLED), mosque heading for supported layouts, optional estimate and past dimming. Check cancel, save, add/remove, restart, upgrade and invalid/unbound widget IDs. Defaults preserve existing placements.
 - Follow-up proposals: accessible dynamic Material colours and additional accent palettes, rounded corner and background opacity controls after wallpaper contrast review, safe text-size/density settings, selectable Salah/Jamaat focus, optional content/prayer selection and date display (never hide a required future event date). Test narrow sizes and system/display font scaling before shipping.
 - Keep all options local; no external image downloads or networking. Preserve the app-wide 12/24-hour setting by default. Mosque selection depends on multi-mosque storage.
 
