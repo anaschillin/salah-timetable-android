@@ -396,8 +396,18 @@ class WidgetVisualTest {
             WidgetUpdater.stripViews(context, active, 320, WidgetAppearance(), 212))
         val columnIds = listOf(R.id.widget_strip_column_0, R.id.widget_strip_column_1,
             R.id.widget_strip_column_2, R.id.widget_strip_column_3, R.id.widget_strip_column_4)
-        assertTrue("Exactly one next-prayer column has a highlight",
-            columnIds.count { strip.findViewById<View>(it).background != null } == 1)
+        assertTrue("Tall filmstrip does not stretch a decorative fill",
+            columnIds.all { strip.findViewById<View>(it).background == null })
+        assertTrue("Tall next prayer retains a visible non-colour marker",
+            strip.findViewById<TextView>(R.id.widget_strip_label_2).text.startsWith("›"))
+        val compactStrip = render("strip-compact-highlight", 320, 76,
+            WidgetUpdater.stripViews(context, active, 320, WidgetAppearance(), 76))
+        assertTrue("Exactly one compact next-prayer column has a highlight",
+            columnIds.count { compactStrip.findViewById<View>(it).background != null } == 1)
+        WidgetUpdater.stripViews(context, active, 320, WidgetAppearance(), 212)
+            .reapply(context, compactStrip)
+        assertTrue("Resize to tall clears compact fill",
+            columnIds.all { compactStrip.findViewById<View>(it).background == null })
         val evening = snapshot("2026-12-24T19:00:00Z")
         WidgetUpdater.stripViews(context, evening, 320, WidgetAppearance(), 76)
             .reapply(context, strip)

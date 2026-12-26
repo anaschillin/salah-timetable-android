@@ -36,6 +36,8 @@ class WidgetLayoutPolicyTest {
         val standard = WidgetLayoutPolicy.strip(286, 160, false)
         val expanded = WidgetLayoutPolicy.strip(286, 200, false)
         assertFalse(slim.showRefresh || standard.showRefresh)
+        assertTrue(slim.fillSelectedColumn)
+        assertFalse(standard.fillSelectedColumn || expanded.fillSelectedColumn)
         assertTrue(expanded.showRefresh)
         assertTrue(standard.timeHeight > slim.timeHeight)
         assertTrue(expanded.timeHeight > standard.timeHeight)

@@ -41,7 +41,8 @@ object WidgetLayoutPolicy {
         val timeHeight: Float,
         val labelCap: Int,
         val timeCap: Int,
-        val allowSplitMeridiem: Boolean
+        val allowSplitMeridiem: Boolean,
+        val fillSelectedColumn: Boolean
     )
 
     fun strip(widthDp: Int, heightDp: Int, both: Boolean): Strip {
@@ -56,6 +57,6 @@ object WidgetLayoutPolicy {
             body * (if (both) 1f / 2.8f else 0.625f),
             if (heightDp < 112) 15 else 18,
             if (both) (if (heightDp < 112) 17 else 24) else (if (heightDp < 112) 19 else 28),
-            heightDp >= 112)
+            heightDp >= 112, !fallback && heightDp < 112)
     }
 }

@@ -547,9 +547,12 @@ object WidgetUpdater {
                 // Both-time mode can have different next events, so retain independent cues.
                 val selected = !both && (state == WidgetSnapshot.RowState.NEXT_JAMAAT ||
                     state == WidgetSnapshot.RowState.NEXT_BEGINNING)
-                setInt(columns[i], "setBackgroundResource", if (selected) colors.highlightBackground else 0)
-                setTextColor(labels[i], if (selected) colors.highlightInk else if (both) colors.ink else ink(state))
-                setTextColor(ids[i], if (selected) colors.highlightInk else ink(state))
+                // Fill only genuinely compact cells. Tall cells retain the next
+                // marker and accent ink instead of stretching a decorative pill.
+                val filled = selected && plan.fillSelectedColumn
+                setInt(columns[i], "setBackgroundResource", if (filled) colors.highlightBackground else 0)
+                setTextColor(labels[i], if (filled) colors.highlightInk else if (both) colors.ink else ink(state))
+                setTextColor(ids[i], if (filled) colors.highlightInk else ink(state))
                 setTextViewText(labels[i], (if (both) "" else marker(state)) + name)
                 setTextViewText(ids[i], formatted(if (both) marker(state) + time else time))
                 font(labels[i], labelSize)
