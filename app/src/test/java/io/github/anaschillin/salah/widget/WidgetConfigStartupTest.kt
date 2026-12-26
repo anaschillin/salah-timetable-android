@@ -111,6 +111,12 @@ class WidgetConfigStartupTest {
                 toggle.performClick()
                 assertFalse(toggle.isChecked)
                 if (kind == WidgetKind.HUB) {
+                    val heading = views.filterIsInstance<TextView>().single { it.text.toString() == "Dashboard sections" }
+                    val appearanceHeading = views.filterIsInstance<TextView>().single { it.text.toString() == "Appearance" }
+                    assertTrue(views.indexOf(heading) < views.indexOf(appearanceHeading))
+                    val dailyOnly = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Daily: Jamaat only" }
+                    dailyOnly.performClick()
+                    assertTrue(dailyOnly.isChecked)
                     for (module in WidgetAppearance.HubModule.entries) {
                         val section = views.filterIsInstance<MaterialSwitch>().single { it.text.toString() == module.title }
                         assertTrue(section.isChecked)

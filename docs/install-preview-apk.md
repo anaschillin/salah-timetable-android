@@ -44,6 +44,6 @@ The pinned Preview key is deliberately public and **not secret**. Anyone with it
 The production app has no network access. Preview uses network and package-install capabilities only for explicitly enabled updates. Neither variant sends timetable data, uses telemetry or requests broad storage access. See [README](../README.md) for the full privacy and security contract.
 
 
-For the Salah dashboard widget, add a 4×4 placement; test each module independently, all enabled, all disabled, resizing and restoring sections, both-time filmstrip, and two instances with different configurations. Verify text growth and no clipped labels on the actual launcher.
+For the Salah dashboard widget, add a 4×4 placement; tap its header/settings gear to open the correct instance, test independent beginning/Jamaat daily-table and filmstrip modes, test each module independently, all enabled, all disabled, resizing and restoring sections, both-time filmstrip, and two instances with different configurations. Verify text growth and no clipped labels on the actual launcher.
 
 For widget typography acceptance, choose Compact, Balanced, Large and Extra large on each placed widget, compare the live preview with the Samsung launcher, then save distinct sizes for two instances. Resize and hide content to verify refitting rather than clipping; larger settings may be constrained by small host bounds.

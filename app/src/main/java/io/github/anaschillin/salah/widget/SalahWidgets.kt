@@ -90,7 +90,7 @@ object WidgetUpdater {
                 for ((kind, ids) in listOf(WidgetKind.DAILY to daily, WidgetKind.UPCOMING to upcoming,
                     WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub)) {
                     for (id in ids) manager.updateAppWidget(id,
-                        sizedViews(app, kind, snapshot, manager.getAppWidgetOptions(id), WidgetAppearance.read(app, id)))
+                        sizedViews(app, kind, snapshot, manager.getAppWidgetOptions(id), WidgetAppearance.read(app, id), id))
                 }
                 val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
                 val hasCountdown = (upcoming.asSequence() + square.asSequence()).any { WidgetAppearance.read(app, it).showCountdown } ||
@@ -126,7 +126,7 @@ object WidgetUpdater {
                 if (WidgetKind.forId(app, manager, id) != kind) false else {
                     val options = manager.getAppWidgetOptions(id)
                     // Render all supported host dimensions before saving preferences.
-                    manager.updateAppWidget(id, sizedViews(app, kind, loadSnapshot(app), options, appearance))
+                    manager.updateAppWidget(id, sizedViews(app, kind, loadSnapshot(app), options, appearance, id))
                     if (WidgetKind.forId(app, manager, id) != kind) false else {
                         WidgetAppearance.save(app, id, appearance)
                         true
@@ -141,13 +141,13 @@ object WidgetUpdater {
     /** API 31+ hosts can select a RemoteViews for their actual size (including rotation).
      * Older hosts get the correctly paired portrait/landscape dimensions, not min/min. */
     internal fun sizedViews(context: Context, kind: WidgetKind, snapshot: WidgetSnapshot,
-        options: Bundle, appearance: WidgetAppearance): RemoteViews {
+        options: Bundle, appearance: WidgetAppearance, widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews {
         if (Build.VERSION.SDK_INT >= 31) {
             @Suppress("DEPRECATION")
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                 .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }.distinct().take(16)
             if (sizes.isNotEmpty()) return RemoteViews(sizes.associateWith {
-                kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance)
+                kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance, widgetId)
             })
         }
         val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -157,7 +157,7 @@ object WidgetUpdater {
         val h = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
             else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }
             ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
-        return kind.views(context, snapshot, w, h, appearance)
+        return kind.views(context, snapshot, w, h, appearance, widgetId)
     }
 
     /** Measure real font metrics, including spans and user font scaling. Explicit sizes
@@ -557,7 +557,7 @@ object WidgetUpdater {
     /** Original, single-surface dashboard. All visible modules share the same
      * snapshot and height budget; hidden modules are GONE, not blank placeholders. */
     internal fun hubViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int, heightDp: Int,
-        appearance: WidgetAppearance = WidgetAppearance()): RemoteViews =
+        appearance: WidgetAppearance = WidgetAppearance(), widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_hub).apply {
             val colors = WidgetColors.resolve(context, appearance.theme)
             val up = appearance.shows(WidgetAppearance.HubModule.UPCOMING)
@@ -671,8 +671,11 @@ object WidgetUpdater {
                 val h = section(7.5f)
                 val rowH = h * 1.2f / 6.8f
                 val tableWidth = (width - 12f).coerceAtLeast(36f)
-                val labelW = tableWidth * 1.8f / 3.8f
-                val timeW = tableWidth / 3.8f
+                val showBeginning = appearance.hubDailyContent != WidgetAppearance.StripContent.JAMAAT
+                val showJamaat = appearance.hubDailyContent != WidgetAppearance.StripContent.BEGINNING
+                val columns = if (showBeginning && showJamaat) 3.8f else 2.8f
+                val labelW = tableWidth * 1.8f / columns
+                val timeW = tableWidth / columns
                 val names = intArrayOf(R.id.hub_table_name_0, R.id.hub_table_name_1, R.id.hub_table_name_2, R.id.hub_table_name_3, R.id.hub_table_name_4)
                 val starts = intArrayOf(R.id.hub_table_begin_0, R.id.hub_table_begin_1, R.id.hub_table_begin_2, R.id.hub_table_begin_3, R.id.hub_table_begin_4)
                 val jamaats = intArrayOf(R.id.hub_table_jamaat_0, R.id.hub_table_jamaat_1, R.id.hub_table_jamaat_2, R.id.hub_table_jamaat_3, R.id.hub_table_jamaat_4)
@@ -681,14 +684,19 @@ object WidgetUpdater {
                 listOf("Prayer", "Begins", "Jamaat").forEachIndexed { i, title ->
                     cell(headerIds[i], title, fitSp(context, title, if (i == 0) labelW else timeW, h * 0.8f / 6.8f, 16, typography = appearance.typography), colors.muted)
                 }
-                val timeSize = snapshot.rows.flatMap { listOf(it.beginning, it.jamaat) }.ifEmpty { listOf("—") }
+                for (id in starts.toList() + headerIds[1]) visible(id, showBeginning)
+                for (id in jamaats.toList() + headerIds[2]) visible(id, showJamaat)
+                val timeSize = snapshot.rows.flatMap {
+                    listOfNotNull(it.beginning.takeIf { showBeginning }, it.jamaat.takeIf { showJamaat })
+                }.ifEmpty { listOf("—") }
                     .minOf { fitSp(context, it, timeW, rowH, 22, true, typography = appearance.typography) }
                 val nameSize = snapshot.rows.map { it.name }.ifEmpty { listOf("—") }
                     .minOf { fitSp(context, it, labelW, rowH, 22, true, typography = appearance.typography) }.coerceAtMost(timeSize)
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
-                    val highlight = row?.state == WidgetSnapshot.RowState.NEXT_JAMAAT
-                    val ink = if (highlight) colors.highlightInk else if (row?.state == WidgetSnapshot.RowState.PAST && appearance.dimPast) colors.past else colors.ink
+                    val state = if (showJamaat) row?.state else row?.beginningState
+                    val highlight = state == WidgetSnapshot.RowState.NEXT_JAMAAT || state == WidgetSnapshot.RowState.NEXT_BEGINNING
+                    val ink = if (highlight) colors.highlightInk else if (state == WidgetSnapshot.RowState.PAST && appearance.dimPast) colors.past else colors.ink
                     setInt(rows[i], "setBackgroundResource", if (highlight) colors.highlightBackground else 0)
                     val name = android.text.SpannableStringBuilder(row?.name ?: "—")
                     row?.context?.let {
@@ -698,12 +706,23 @@ object WidgetUpdater {
                             android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
                     cell(names[i], name, minOf(nameSize, fitSp(context, name, labelW, rowH, 22, true, 2, appearance.typography)), ink)
-                    cell(starts[i], row?.beginning ?: "—", timeSize, if (highlight || row?.state == WidgetSnapshot.RowState.PAST) ink else colors.muted)
+                    cell(starts[i], row?.beginning ?: "—", timeSize, if (!showJamaat || highlight || state == WidgetSnapshot.RowState.PAST) ink else colors.muted)
                     cell(jamaats[i], row?.jamaat ?: "—", timeSize, ink)
                     setContentDescription(names[i], "${row?.name ?: "Prayer"}" +
-                        if (highlight) ", next Jamaat" else if (row?.state == WidgetSnapshot.RowState.PAST) ", passed" else "")
+                        if (highlight) (if (showJamaat) ", next Jamaat" else ", next beginning") else if (state == WidgetSnapshot.RowState.PAST) ", passed" else "")
                 }
             }
             attachActions(context, this, DashboardHubWidget::class.java)
+            setTextColor(R.id.hub_settings, colors.accent)
+            if (widgetId > 0) {
+                val configure = PendingIntent.getActivity(context, widgetId,
+                    Intent(context, WidgetConfigActivity::class.java)
+                        .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                setOnClickPendingIntent(R.id.hub_settings, configure)
+                setOnClickPendingIntent(R.id.hub_header, configure)
+                if (!(up || timer || strip || daily)) setOnClickPendingIntent(R.id.widget_status, configure)
+            }
         }
 }

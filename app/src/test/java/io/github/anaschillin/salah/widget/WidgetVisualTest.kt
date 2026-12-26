@@ -242,6 +242,35 @@ class WidgetVisualTest {
         assertTrue(empty.findViewById<TextView>(R.id.widget_status).text.toString().contains("Choose dashboard sections"))
     }
 
+    @Test fun dashboardAllModuleCombinationsAndIndependentDailyColumns() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val defaults = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
+        val ids = listOf(R.id.hub_upcoming, R.id.hub_countdown, R.id.hub_strip_both, R.id.hub_daily)
+        for (mask in 0..15) {
+            val views = WidgetUpdater.hubViews(context, active, 320, 390, defaults.copy(hubModules = mask))
+            val root = views.apply(context, FrameLayout(context))
+            ids.forEachIndexed { i, id ->
+                assertTrue("Mask $mask, section $i", root.findViewById<View>(id).visibility ==
+                    if (mask and (1 shl i) != 0) View.VISIBLE else View.GONE)
+            }
+        }
+        val daily = defaults.copy(hubModules = WidgetAppearance.HubModule.DAILY.bit)
+        val both = render("hub-daily-both", 320, 390, WidgetUpdater.hubViews(context, active, 320, 390, daily))
+        for (mode in listOf(WidgetAppearance.StripContent.BEGINNING, WidgetAppearance.StripContent.JAMAAT)) {
+            val single = render("hub-daily-${mode.name.lowercase()}", 320, 390,
+                WidgetUpdater.hubViews(context, active, 320, 390, daily.copy(hubDailyContent = mode)))
+            val begin = mode == WidgetAppearance.StripContent.BEGINNING
+            val shown = if (begin) R.id.hub_table_begin_4 else R.id.hub_table_jamaat_4
+            val hidden = if (begin) R.id.hub_table_jamaat_4 else R.id.hub_table_begin_4
+            val cell = single.findViewById<TextView>(shown)
+            assertTrue(single.findViewById<View>(hidden).visibility == View.GONE)
+            assertTrue(single.findViewById<View>(if (begin) R.id.hub_table_header_jamaat else R.id.hub_table_header_begin).visibility == View.GONE)
+            assertTrue(cell.width > both.findViewById<View>(shown).width)
+            assertTrue(cell.text == both.findViewById<TextView>(shown).text)
+            assertTrue(cell.layout.getLineEnd(cell.layout.lineCount - 1) == cell.text.length && cell.layout.height <= cell.height)
+        }
+    }
+
     @Test fun hiddenOptionalContentReclaimsSpaceWithoutHidingPublishedDateOrTimes() {
         val active = snapshot("2026-12-24T14:12:00Z")
         val default = WidgetAppearance()

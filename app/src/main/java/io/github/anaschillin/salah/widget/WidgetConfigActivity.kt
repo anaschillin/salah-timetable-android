@@ -34,13 +34,13 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
     STRIP("Five-prayer Jamaat strip", JamaatStripWidget::class.java, 286, 76),
     HUB("Salah dashboard", DashboardHubWidget::class.java, 320, 360);
 
-    fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance): RemoteViews =
+    fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance, widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews =
         when (this) {
             DAILY -> WidgetUpdater.dailyViews(context, snapshot, w, h, appearance)
             UPCOMING -> WidgetUpdater.upcomingViews(context, snapshot, w, h, appearance)
             SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance, w, h)
             STRIP -> WidgetUpdater.stripViews(context, snapshot, w, appearance, h)
-            HUB -> WidgetUpdater.hubViews(context, snapshot, w, h, appearance)
+            HUB -> WidgetUpdater.hubViews(context, snapshot, w, h, appearance, widgetId)
         }
 
     companion object {
@@ -78,7 +78,9 @@ class WidgetConfigActivity : AppCompatActivity() {
                     .getOrDefault(WidgetAppearance.StripContent.JAMAAT),
                 savedInstanceState.getInt("hub", 15) and 15,
                 runCatching { WidgetAppearance.Typography.valueOf(savedInstanceState.getString("typography") ?: "BALANCED") }
-                    .getOrDefault(WidgetAppearance.Typography.BALANCED))
+                    .getOrDefault(WidgetAppearance.Typography.BALANCED),
+                runCatching { WidgetAppearance.StripContent.valueOf(savedInstanceState.getString("hubDaily") ?: "BOTH") }
+                    .getOrDefault(WidgetAppearance.StripContent.BOTH))
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this@WidgetConfigActivity)); isFillViewport = true }
         val body = LinearLayout(this).apply {
@@ -102,6 +104,23 @@ class WidgetConfigActivity : AppCompatActivity() {
             setPadding(0, dp(8), 0, dp(8))
         }
         body.addView(text(kind.title, 25f))
+        var refreshPreview: () -> Unit = {}
+        fun toggle(label: String, selected: Boolean, update: (Boolean) -> Unit) {
+            body.addView(MaterialSwitch(this).apply {
+                text = label
+                setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
+                minHeight = dp(48)
+                isChecked = selected
+                setOnCheckedChangeListener { _, enabled -> update(enabled); refreshPreview() }
+            })
+        }
+        if (kind == WidgetKind.HUB) {
+            body.addView(text("Dashboard sections", 18f))
+            for (module in WidgetAppearance.HubModule.entries) {
+                toggle(module.title, appearance.shows(module)) { appearance = appearance.withModule(module, it) }
+            }
+            body.addView(text("Hidden sections free space for the remaining sections.", 12f))
+        }
         body.addView(text("Widget preview", 14f))
         // Never embed launcher RemoteViews directly into the activity hierarchy.
         // Render detached at bounded dimensions, so inflation, measuring and drawing
@@ -139,6 +158,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             preview.visibility = if (bitmap == null) View.GONE else View.VISIBLE
             previewUnavailable.visibility = if (bitmap == null) View.VISIBLE else View.GONE
         }
+        refreshPreview = ::render
         body.addView(text("Appearance", 18f))
         val themes = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         val themeIds = WidgetAppearance.Theme.entries.associateWith { View.generateViewId() }
@@ -175,28 +195,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         body.addView(typography)
         body.addView(text("Text still fits automatically when the widget is resized.", 12f))
         body.addView(text("Content", 18f))
-        fun toggle(label: String, selected: Boolean, update: (Boolean) -> Unit) {
-            body.addView(MaterialSwitch(this).apply {
-                text = label
-                setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
-                minHeight = dp(48)
-                isChecked = selected
-                setOnCheckedChangeListener { _, enabled -> update(enabled); render() }
-            })
-        }
         if (kind != WidgetKind.STRIP) toggle("Show mosque name", appearance.showMosque) { appearance = appearance.copy(showMosque = it) }
         if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE || kind == WidgetKind.HUB)
             toggle("Show approximate countdown", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
         if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP || kind == WidgetKind.HUB)
             toggle("Dim passed prayers", appearance.dimPast) { appearance = appearance.copy(dimPast = it) }
-        if (kind == WidgetKind.HUB) {
-            body.addView(text("Dashboard sections", 16f))
-            for (module in WidgetAppearance.HubModule.entries) {
-                toggle(module.title, appearance.shows(module)) { appearance = appearance.withModule(module, it) }
-            }
-        }
         if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB) {
-            body.addView(text("Prayer times", 16f))
+            body.addView(text("Filmstrip times", 16f))
             val content = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
             val contentIds = WidgetAppearance.StripContent.entries.associateWith { View.generateViewId() }
             for ((mode, viewId) in contentIds) {
@@ -213,6 +218,25 @@ class WidgetConfigActivity : AppCompatActivity() {
                 render()
             }
             body.addView(content)
+        }
+        if (kind == WidgetKind.HUB) {
+            body.addView(text("Daily timetable times", 16f))
+            val daily = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+            val dailyIds = WidgetAppearance.StripContent.entries.associateWith { View.generateViewId() }
+            for ((mode, viewId) in dailyIds) {
+                daily.addView(MaterialRadioButton(this).apply {
+                    this.id = viewId
+                    text = "Daily: ${mode.title}"
+                    setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
+                    minHeight = dp(48)
+                })
+            }
+            daily.check(dailyIds.getValue(appearance.hubDailyContent))
+            daily.setOnCheckedChangeListener { _, checked ->
+                appearance = appearance.copy(hubDailyContent = dailyIds.entries.firstOrNull { it.value == checked }?.key ?: appearance.hubDailyContent)
+                render()
+            }
+            body.addView(daily)
         }
         lateinit var saveButton: android.view.View
         saveButton = SalahPalette.button(this, "Save widget", true) {
@@ -244,6 +268,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         outState.putString("strip", appearance.stripContent.name)
         outState.putInt("hub", appearance.hubModules)
         outState.putString("typography", appearance.typography.name)
+        outState.putString("hubDaily", appearance.hubDailyContent.name)
     }
 
     companion object {

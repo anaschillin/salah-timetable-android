@@ -58,7 +58,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 ### W12 — Configurable dashboard widget
 
 - Keep existing standalone widgets; provide one larger dashboard with optional next Salah/Jamaat, countdown, five-prayer filmstrip and timetable modules, using one shared header.
-- Fit text to measured bounds and redistribute layout weights when sections are disabled. Retain per-instance settings and handle all-off explicitly.
+- Fit text to measured bounds and redistribute layout weights when sections are disabled. Retain per-instance settings and handle all-off explicitly. Put the section switches first, add direct configuration from the header, and support independent daily table and strip time-column selection. Hidden columns redistribute horizontal space.
 
 **Acceptance:** verify each toggle, all combinations, resize, 12/24-hour, long mosque names, theme and independent instances on Samsung and another launcher; review native visual artifacts before recommending an APK.
 
