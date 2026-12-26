@@ -12,6 +12,7 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W2 | Live next Salah/Jamaat countdowns | High | Live widget countdowns |
 | W3 | Stale snapshot, missing coverage and renewal guidance | High | Widget timing and reliability |
 | W6 | Per-widget appearance and content options | High | Widget customization and physical acceptance |
+| W12 | Configurable all-in-one dashboard widget | High | Modular dashboard physical acceptance |
 | W11 | Circular countdown and optional prayer icons/progress | High | Separate widget variant after W6 |
 | W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
 | W8 | Accessibility and adaptive layout refinements | Medium | Widget customization and every subsequent PR |
@@ -54,6 +55,13 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 **Acceptance:** independent widget instances retain chosen settings after restart and APK upgrade; existing widgets render after upgrade; cancel leaves preferences unchanged, deleted instances are cleaned up, invalid settings fall back safely, contrast and fit remain acceptable across all themes. Physically verify the configurator on Samsung and another supported launcher where available.
 
+### W12 — Configurable dashboard widget
+
+- Keep existing standalone widgets; provide one larger dashboard with optional next Salah/Jamaat, countdown, five-prayer filmstrip and timetable modules, using one shared header.
+- Fit text to measured bounds and redistribute layout weights when sections are disabled. Retain per-instance settings and handle all-off explicitly.
+
+**Acceptance:** verify each toggle, all combinations, resize, 12/24-hour, long mosque names, theme and independent instances on Samsung and another launcher; review native visual artifacts before recommending an APK.
+
 ### W11 — Circular countdown, icons and progress
 
 - Design an original circular next-event countdown widget, with optional simple prayer icons and an event-progress indicator. Choose a clearly defined interval from actual published events, not an inferred Jamaat or fabricated prayer window.
@@ -74,7 +82,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 ### W8 — Accessibility and responsive layout
 
 - Verify the spacing regression reported on Samsung: square and strip headers need breathing room; long mosque names must wrap or ellipsize without losing the published date or obstructing the 48dp refresh target. Native tests should cover minimum and default sizes, equal upcoming time typography and ordering, and centered, evenly distributed strip cells; physical launcher retest is pending.
-- Recheck the reported Samsung 4×1 and 4×2 filmstrip readability regression: the previous native-autosize preview failed CI. Validate explicit dimension-fitted peer fonts, smaller resize minima, modern size-specific RemoteViews, legacy orientation pairs, and actual growth/shrink-back after resize callbacks in all modes, including 12-hour values. Audit the upcoming, daily and square widgets for equivalent resize behavior, minimum bounds, 12-hour values and larger text. Physical 4×1 readability and 4×2 scaling remain acceptance gates. Verify that optional content is removed from sizing budgets: table and square headers, absent Sunrise/Khutbah rows, inline countdown labels, square countdown line, single-time strip rows. Required date and status remain visible; compare measured bounds and font sizes with options enabled and disabled.
+- Recheck the reported Samsung 4×1 and 4×2 filmstrip readability regression: the previous native-autosize preview failed CI. Validate explicit dimension-fitted peer fonts, smaller resize minima, modern size-specific RemoteViews, legacy orientation pairs, and actual growth/shrink-back after resize callbacks in all modes, including 12-hour values. Audit the upcoming, daily and square widgets for equivalent resize behavior, minimum bounds, 12-hour values and larger text. Physical 4×1 readability and 4×2 scaling remain acceptance gates. Specifically recheck the reported crowded filmstrip values, disproportionately large square time, label hierarchy and daily table headings on the Samsung launcher. Require visible ink gaps between neighbours, bounded role-specific typography and usable growth on larger sizes, including dashboard modules. Verify that optional content is removed from sizing budgets: table and square headers, absent Sunrise/Khutbah rows, inline countdown labels, square countdown line, single-time strip rows. Required date and status remain visible; compare measured bounds and font sizes with options enabled and disabled.
 - Test compact and expanded configurations on different launcher grids, small/large phones and tablets, portrait/landscape, large font and display scaling, long mosque names and 12-hour times.
 - Use accessible descriptions for prayer, Beginning, Jamaat, time and status; ensure reading order, visible non-colour cues for next/past states, sufficient contrast in normal/highlight/urgent states, and practical touch targets for refresh and opening the app.
 - Verify rounded highlight treatment, balanced beginning-left/Jamaat-right typography and vertically centered five-prayer strip against the supplied reference mockups at actual launcher sizes; preserve table alignment and compact sizing without excessive dead space. Prefer native supported RemoteViews features; evaluate Glance only if it offers measurable benefits and can preserve compatibility, privacy and dependency constraints.

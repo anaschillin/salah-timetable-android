@@ -31,7 +31,8 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
     DAILY("Daily timetable", DailyTimetableWidget::class.java, 286, 230),
     UPCOMING("Next Salah and Jamaat", UpcomingPrayerWidget::class.java, 286, 76),
     SQUARE("Next Jamaat countdown", SquareJamaatWidget::class.java, 144, 160),
-    STRIP("Five-prayer Jamaat strip", JamaatStripWidget::class.java, 286, 76);
+    STRIP("Five-prayer Jamaat strip", JamaatStripWidget::class.java, 286, 76),
+    HUB("Salah dashboard", DashboardHubWidget::class.java, 320, 360);
 
     fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance): RemoteViews =
         when (this) {
@@ -39,6 +40,7 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
             UPCOMING -> WidgetUpdater.upcomingViews(context, snapshot, w, h, appearance)
             SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance, w, h)
             STRIP -> WidgetUpdater.stripViews(context, snapshot, w, appearance, h)
+            HUB -> WidgetUpdater.hubViews(context, snapshot, w, h, appearance)
         }
 
     companion object {
@@ -73,7 +75,8 @@ class WidgetConfigActivity : AppCompatActivity() {
                 savedInstanceState.getBoolean("countdown", true),
                 savedInstanceState.getBoolean("dim", true),
                 runCatching { WidgetAppearance.StripContent.valueOf(savedInstanceState.getString("strip") ?: "JAMAAT") }
-                    .getOrDefault(WidgetAppearance.StripContent.JAMAAT))
+                    .getOrDefault(WidgetAppearance.StripContent.JAMAAT),
+                savedInstanceState.getInt("hub", 15) and 15)
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this@WidgetConfigActivity)); isFillViewport = true }
         val body = LinearLayout(this).apply {
@@ -106,7 +109,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: kind.width
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
         val previewWidth = minOf(width, maxWidth.coerceAtLeast(100), 420)
-        val previewHeight = height.coerceIn(72, 320)
+        val previewHeight = height.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
         val preview = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Widget appearance preview"
@@ -151,11 +154,17 @@ class WidgetConfigActivity : AppCompatActivity() {
             })
         }
         if (kind != WidgetKind.STRIP) toggle("Show mosque name", appearance.showMosque) { appearance = appearance.copy(showMosque = it) }
-        if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE)
+        if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE || kind == WidgetKind.HUB)
             toggle("Show approximate countdown", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
-        if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP)
+        if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP || kind == WidgetKind.HUB)
             toggle("Dim passed prayers", appearance.dimPast) { appearance = appearance.copy(dimPast = it) }
-        if (kind == WidgetKind.STRIP) {
+        if (kind == WidgetKind.HUB) {
+            body.addView(text("Dashboard sections", 16f))
+            for (module in WidgetAppearance.HubModule.entries) {
+                toggle(module.title, appearance.shows(module)) { appearance = appearance.withModule(module, it) }
+            }
+        }
+        if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB) {
             body.addView(text("Prayer times", 16f))
             val content = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
             val contentIds = WidgetAppearance.StripContent.entries.associateWith { View.generateViewId() }
@@ -202,6 +211,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         outState.putBoolean("countdown", appearance.showCountdown)
         outState.putBoolean("dim", appearance.dimPast)
         outState.putString("strip", appearance.stripContent.name)
+        outState.putInt("hub", appearance.hubModules)
     }
 
     companion object {
@@ -231,7 +241,7 @@ internal object WidgetConfigPreview {
     fun render(context: Context, kind: WidgetKind, snapshot: WidgetSnapshot, widthDp: Int, heightDp: Int,
         appearance: WidgetAppearance): Bitmap? = safely {
         val boundedWidth = widthDp.coerceIn(72, 420)
-        val boundedHeight = heightDp.coerceIn(72, 320)
+        val boundedHeight = heightDp.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
         val density = context.resources.displayMetrics.density
         val w = (boundedWidth * density).toInt().coerceIn(1, 1600)
         val h = (boundedHeight * density).toInt().coerceIn(1, 1600)

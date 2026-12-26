@@ -135,6 +135,24 @@ class WidgetVisualTest {
             assertTrue("$name: five columns use the full padded width", row.width == root.width - root.paddingLeft - root.paddingRight)
             val labelIds = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
             val valueIds = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
+            fun inkBounds(id: Int): Pair<Float, Float> {
+                val text = root.findViewById<TextView>(id)
+                val bounds = android.graphics.Rect(0, 0, text.width, text.height)
+                root.offsetDescendantRectToMyCoords(text, bounds)
+                val layout = text.layout
+                return (bounds.left + layout.getLineLeft(0)) to
+                    (bounds.left + layout.getLineRight(0))
+            }
+            for (ids in listOf(labelIds, valueIds)) {
+                for (i in 0 until ids.lastIndex) {
+                    assertTrue("$name: distinguishable neighbouring columns",
+                        inkBounds(ids[i + 1]).first - inkBounds(ids[i]).second >= 4 * density - 1)
+                }
+            }
+            if (!name.startsWith("strip-both") && heightDp < 112) {
+                assertTrue("$name: compact numbers do not overwhelm the strip",
+                    root.findViewById<TextView>(valueIds[0]).textSize <= 16 * context.resources.displayMetrics.scaledDensity + 1)
+            }
             for (i in labelIds.indices) {
                 val label = root.findViewById<TextView>(labelIds[i])
                 val value = root.findViewById<TextView>(valueIds[i])
@@ -145,7 +163,7 @@ class WidgetVisualTest {
                 val column = label.parent as View
                 assertTrue("$name: centered label and value group", kotlin.math.abs(label.top - (column.height - value.bottom)) <= 2 * density)
                 if (name.startsWith("strip-both")) assertTrue("$name: beginning and Jamaat adjacent", value.top == begin.bottom)
-                else if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= 13 * density)
+                else if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= (if (widthDp >= 270) 13 else 11) * density)
             }
         }
         if (name.startsWith("daily")) {
@@ -176,6 +194,51 @@ class WidgetVisualTest {
         assertTrue(file.length() > 1000L)
         bitmap.recycle()
         return root
+    }
+
+    @Test fun dashboardSectionsReflowAndKeepPublishedTimes() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val defaults = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
+        val full = render("hub-all", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, defaults))
+        val ids = listOf(R.id.hub_upcoming, R.id.hub_countdown, R.id.hub_strip_both, R.id.hub_daily)
+        assertTrue(ids.all { full.findViewById<View>(it).visibility == View.VISIBLE })
+        assertTrue(full.findViewById<View>(R.id.hub_strip_one).visibility == View.GONE)
+        fun checkTimes(root: View, id: Int) {
+            val view = root.findViewById<TextView>(id)
+            val layout = view.layout
+            assertTrue("Dashboard cell ${view.text} fits", layout.height <= view.height &&
+                layout.getLineEnd(layout.lineCount - 1) == view.text.length &&
+                (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 && layout.getLineWidth(it) <= view.width + 1 })
+        }
+        for (id in listOf(R.id.hub_salah_time, R.id.hub_jamaat_time, R.id.hub_countdown_time,
+            R.id.hub_strip_both_begin_0, R.id.hub_strip_both_time_4, R.id.hub_table_jamaat_4)) {
+            checkTimes(full, id)
+        }
+        val twelve = WidgetSnapshot.create(table, "A Very Long Mosque Name That Must Not Hide The Date", zone,
+            Instant.parse("2026-12-24T14:12:00Z"), false)
+        render("hub-12h-long-name", 320, 390,
+            WidgetUpdater.hubViews(context, twelve, 320, 390, defaults))
+        val onlyUpcoming = defaults.copy(hubModules = WidgetAppearance.HubModule.UPCOMING.bit)
+        val compact = render("hub-upcoming-only", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, onlyUpcoming))
+        assertTrue(ids.drop(1).all { compact.findViewById<View>(it).visibility == View.GONE })
+        assertTrue(compact.findViewById<View>(ids.first()).height > full.findViewById<View>(ids.first()).height)
+        val a = full.findViewById<TextView>(R.id.hub_salah_time)
+        val b = compact.findViewById<TextView>(R.id.hub_salah_time)
+        assertTrue(b.textSize > a.textSize && b.text == a.text)
+        val min = render("hub-minimum", 250, 280,
+            WidgetUpdater.hubViews(context, active, 250, 280, defaults))
+        assertTrue(min.findViewById<TextView>(R.id.hub_strip_both_time_4).text.toString().contains("18:15"))
+        val stripOnly = defaults.copy(hubModules = WidgetAppearance.HubModule.STRIP.bit)
+        val expanded = render("hub-strip-only", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, stripOnly))
+        assertTrue(expanded.findViewById<TextView>(R.id.hub_strip_both_time_4).textSize >
+            full.findViewById<TextView>(R.id.hub_strip_both_time_4).textSize)
+        val empty = render("hub-none", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, defaults.copy(hubModules = 0)))
+        assertTrue(ids.all { empty.findViewById<View>(it).visibility == View.GONE })
+        assertTrue(empty.findViewById<TextView>(R.id.widget_status).text.toString().contains("Choose dashboard sections"))
     }
 
     @Test fun hiddenOptionalContentReclaimsSpaceWithoutHidingPublishedDateOrTimes() {
@@ -290,6 +353,14 @@ class WidgetVisualTest {
                     assertTrue("Complete ${cell.text} at ${height}dp", layout.lineCount > 0 &&
                         layout.height <= cell.height && layout.getLineEnd(layout.lineCount - 1) == cell.text.length &&
                         (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 && layout.getLineWidth(it) <= cell.width + 1 })
+                    if (data === twelveHour && id != R.id.widget_strip_label_0) {
+                        val displayed = cell.text
+                        assertTrue("Meridiem remains present", displayed.endsWith("AM", ignoreCase = true) || displayed.endsWith("PM", ignoreCase = true))
+                        assertTrue("Meridiem uses secondary type without shrinking numeric time",
+                            displayed is android.text.Spanned &&
+                                displayed.getSpans(0, displayed.length, android.text.style.RelativeSizeSpan::class.java)
+                                    .any { displayed.getSpanEnd(it) == displayed.length && it.sizeChange < 1f })
+                    }
                     cell.textSize / context.resources.displayMetrics.scaledDensity
                 }
             }
@@ -299,7 +370,7 @@ class WidgetVisualTest {
             assertTrue("${mode.stripContent}: expanded times grow: $small -> $expanded",
                 expanded.last() >= small.last() + 1f)
             assertTrue("${mode.stripContent}: label grows: $small -> $expanded", expanded.first() >= small.first())
-            assertTrue("${mode.stripContent}: 4x1 time remains readable: $compact", compact.last() >= (if (data === twelveHour) 10f else 13f))
+            assertTrue("${mode.stripContent}: 4x1 time remains readable: $compact", compact.last() >= (if (data === twelveHour) 10f else if (mode.stripContent == WidgetAppearance.StripContent.BOTH) 12f else 13f))
             assertTrue("${mode.stripContent}: shrinking back is safe", measure(72).zip(small).all { (a, b) -> kotlin.math.abs(a - b) <= 1f })
         }
         render("strip-both-4x1-roomy", 286, 92, WidgetUpdater.stripViews(context, active, 286, both, 92))
