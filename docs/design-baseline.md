@@ -25,7 +25,7 @@ Shared token names and formatters should be reused across native Views and Remot
 
 ### Colour baseline
 
-The shared fixed palette uses subdued selected surfaces rather than bright filled bars. Essential published times stay high contrast; past values are muted but still readable. Keep visible non-colour status markers and descriptions. Theme selection must not alter times, layout settings, or widget IDs.
+The shared fixed palette uses subdued selected surfaces rather than bright filled bars. Widget selected pills use a 1.5dp outline from the current theme and a 14dp radius. Essential published times stay high contrast; past values are muted but still readable. Keep visible non-colour status markers and descriptions. Theme selection must not alter times, layout settings, or widget IDs.
 
 | Role | Emerald (dark) | Ivory (light) | Midnight | AMOLED |
 |---|---|---|---|---|

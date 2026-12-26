@@ -7,4 +7,5 @@
     <color name="widget_past">@color/palette_ivory_past</color>
     <color name="widget_highlight">@color/palette_ivory_selected</color>
     <color name="widget_highlight_ink">@color/palette_ivory_selected_ink</color>
+    <color name="widget_outline">@color/palette_ivory_outline</color>
 </resources>

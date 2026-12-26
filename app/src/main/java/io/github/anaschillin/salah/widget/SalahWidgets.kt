@@ -469,6 +469,25 @@ object WidgetUpdater {
         return result
     }
 
+    private fun isNext(state: WidgetSnapshot.RowState?) =
+        state == WidgetSnapshot.RowState.NEXT_JAMAAT || state == WidgetSnapshot.RowState.NEXT_BEGINNING
+
+    private fun stripName(name: String, state: WidgetSnapshot.RowState?, both: Boolean): String =
+        when {
+            state == WidgetSnapshot.RowState.PAST -> "✓ $name"
+            !both && isNext(state) -> "› $name"
+            else -> name
+        }
+
+    private fun stripValue(time: String, state: WidgetSnapshot.RowState?, both: Boolean): String =
+        if (both && isNext(state)) "› $time" else time
+
+    private fun stripStateDescription(state: WidgetSnapshot.RowState?) = when {
+        isNext(state) -> ", next as of last refresh"
+        state == WidgetSnapshot.RowState.PAST -> ", passed as of last refresh"
+        else -> ""
+    }
+
     internal fun stripViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance(), heightDp: Int = 76): RemoteViews =
         RemoteViews(context.packageName, if (appearance.stripContent == WidgetAppearance.StripContent.BOTH)
             R.layout.widget_jamaat_strip_both else R.layout.widget_jamaat_strip).apply {
@@ -500,11 +519,6 @@ object WidgetUpdater {
             val ids = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
             val labels = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
             val begins = intArrayOf(R.id.widget_strip_begin_0, R.id.widget_strip_begin_1, R.id.widget_strip_begin_2, R.id.widget_strip_begin_3, R.id.widget_strip_begin_4)
-            fun marker(state: WidgetSnapshot.RowState?) = when (state) {
-                WidgetSnapshot.RowState.NEXT_JAMAAT, WidgetSnapshot.RowState.NEXT_BEGINNING -> "›"
-                WidgetSnapshot.RowState.PAST -> "✓"
-                else -> ""
-            }
             fun ink(state: WidgetSnapshot.RowState?) = when (state) {
                 WidgetSnapshot.RowState.NEXT_JAMAAT, WidgetSnapshot.RowState.NEXT_BEGINNING -> colors.accent
                 WidgetSnapshot.RowState.PAST -> if (appearance.dimPast) colors.past else colors.ink
@@ -524,7 +538,7 @@ object WidgetUpdater {
             val labelCap = plan.labelCap
             val timeCap = plan.timeCap
             val allTimes = snapshot.rows.flatMap { row ->
-                if (both) listOf(marker(row.beginningState) + (row.beginning ?: "—"), marker(row.state) + (row.jamaat ?: "—"))
+                if (both) listOf(stripValue(row.beginning, row.beginningState, true), stripValue(row.jamaat, row.state, true))
                 else listOf((if (beginningOnly) row.beginning else row.jamaat) ?: "—")
             }
             val split = allTimes.any { it.contains(' ') } && plan.allowSplitMeridiem
@@ -533,7 +547,7 @@ object WidgetUpdater {
             val timeHeight = plan.timeHeight
             val labelSize = snapshot.rows.minOfOrNull { row ->
                 val state = if (beginningOnly) row.beginningState else row.state
-                fitSp(context, (if (both) "" else marker(state)) + row.name, cellWidth, labelHeight, labelCap, typography = appearance.typography)
+                fitSp(context, stripName(row.name, state, both), cellWidth, labelHeight, labelCap, typography = appearance.typography)
             } ?: 12f
             val valueSize = allTimes.minOfOrNull { time ->
                 fitSp(context, formatted(time), cellWidth, timeHeight, timeCap, true, if (split) 2 else 1, appearance.typography)
@@ -547,25 +561,27 @@ object WidgetUpdater {
                 val time = (if (beginningOnly) row?.beginning else row?.jamaat) ?: "—"
                 // The single-time strip has exactly one selected prayer column.
                 // Both-time mode can have different next events, so retain independent cues.
-                val selected = !both && (state == WidgetSnapshot.RowState.NEXT_JAMAAT ||
-                    state == WidgetSnapshot.RowState.NEXT_BEGINNING)
+                val selected = isNext(state)
                 // Fill only genuinely compact cells. Tall cells retain the next
                 // marker and accent ink instead of stretching a decorative pill.
-                val filled = selected && plan.fillSelectedColumn
+                val filled = selected && !both && plan.fillSelectedColumn
+                val timePill = selected && !filled
                 setInt(columns[i], "setBackgroundResource", if (filled) colors.highlightBackground else 0)
-                setTextColor(labels[i], if (filled) colors.highlightInk else if (both) colors.ink else ink(state))
-                setTextColor(ids[i], if (filled) colors.highlightInk else ink(state))
-                setTextViewText(labels[i], (if (both) "" else marker(state)) + name)
-                setTextViewText(ids[i], formatted(if (both) marker(state) + time else time))
+                setTextColor(labels[i], if (filled) colors.highlightInk else if (both && state != WidgetSnapshot.RowState.PAST) colors.ink else ink(state))
+                setInt(ids[i], "setBackgroundResource", if (timePill) colors.highlightBackground else 0)
+                setTextColor(ids[i], if (filled || timePill) colors.highlightInk else ink(state))
+                setTextViewText(labels[i], stripName(name, state, both))
+                setTextViewText(ids[i], formatted(stripValue(time, state, both)))
                 font(labels[i], labelSize)
                 font(ids[i], valueSize)
                 setContentDescription(ids[i], "$name ${if (beginningOnly) "beginning" else "Jamaat"}, $time${description(state)}")
-                setContentDescription(labels[i], name + if (both) "" else description(state))
+                setContentDescription(labels[i], name + if (both && state != WidgetSnapshot.RowState.PAST) "" else description(state))
                 if (both) {
                     val begin = row?.beginning ?: "—"
                     val beginState = row?.beginningState
-                    setTextColor(begins[i], ink(beginState))
-                    setTextViewText(begins[i], formatted(marker(beginState) + begin))
+                    setInt(begins[i], "setBackgroundResource", if (isNext(beginState)) colors.highlightBackground else 0)
+                    setTextColor(begins[i], if (isNext(beginState)) colors.highlightInk else ink(beginState))
+                    setTextViewText(begins[i], formatted(stripValue(begin, beginState, true)))
                     font(begins[i], valueSize)
                     setContentDescription(begins[i], "$name beginning, $begin${description(beginState)}")
                 }
@@ -640,11 +656,6 @@ object WidgetUpdater {
                 WidgetSnapshot.RowState.PAST -> if (appearance.dimPast) colors.past else colors.ink
                 else -> colors.ink
             }
-            fun marker(state: WidgetSnapshot.RowState?) = when (state) {
-                WidgetSnapshot.RowState.NEXT_JAMAAT, WidgetSnapshot.RowState.NEXT_BEGINNING -> "›"
-                WidgetSnapshot.RowState.PAST -> "✓"
-                else -> ""
-            }
 
             if (active && up) {
                 val sala = snapshot.salahDisplay
@@ -675,11 +686,11 @@ object WidgetUpdater {
             }
             if (active && strip) {
                 val labels = snapshot.rows.map { row ->
-                    (if (both) "" else marker(if (beginningOnly) row.beginningState else row.state)) + row.name
+                    stripName(row.name, if (beginningOnly) row.beginningState else row.state, both)
                 }
-                val begins = snapshot.rows.map { marker(it.beginningState) + it.beginning }
+                val begins = snapshot.rows.map { stripValue(it.beginning, it.beginningState, true) }
                 val times = snapshot.rows.map { row ->
-                    if (both) marker(row.state) + row.jamaat else if (beginningOnly) row.beginning else row.jamaat
+                    stripValue(if (beginningOnly) row.beginning else row.jamaat, if (beginningOnly) row.beginningState else row.state, both)
                 }
                 val h = section(stripWeight)
                 val lines = if (both) 3.75f else 2.75f
@@ -696,12 +707,14 @@ object WidgetUpdater {
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
                     val state = if (beginningOnly) row?.beginningState else row?.state
-                    cell(labelIds[i], labels.getOrNull(i) ?: "—", peerLabels, if (both) colors.ink else rowInk(state))
-                    cell(timeIds[i], stripTime(times.getOrNull(i) ?: "—"), peerTimes, rowInk(state))
-                    setContentDescription(timeIds[i], "${row?.name ?: "Prayer"} ${if (beginningOnly) "beginning" else "Jamaat"}, ${times.getOrNull(i) ?: "—"}")
+                    cell(labelIds[i], labels.getOrNull(i) ?: "—", peerLabels, if (both && state != WidgetSnapshot.RowState.PAST) colors.ink else rowInk(state))
+                    setInt(timeIds[i], "setBackgroundResource", if (isNext(state)) colors.highlightBackground else 0)
+                    cell(timeIds[i], stripTime(times.getOrNull(i) ?: "—"), peerTimes, if (isNext(state)) colors.highlightInk else rowInk(state))
+                    setContentDescription(timeIds[i], "${row?.name ?: "Prayer"} ${if (beginningOnly) "beginning" else "Jamaat"}, ${(if (beginningOnly) row?.beginning else row?.jamaat) ?: "—"}${stripStateDescription(state)}")
                     if (both) {
-                        cell(beginIds[i], stripTime(begins.getOrNull(i) ?: "—"), peerTimes, rowInk(row?.beginningState))
-                        setContentDescription(beginIds[i], "${row?.name ?: "Prayer"} beginning, ${begins.getOrNull(i) ?: "—"}")
+                        setInt(beginIds[i], "setBackgroundResource", if (isNext(row?.beginningState)) colors.highlightBackground else 0)
+                        cell(beginIds[i], stripTime(begins.getOrNull(i) ?: "—"), peerTimes, if (isNext(row?.beginningState)) colors.highlightInk else rowInk(row?.beginningState))
+                        setContentDescription(beginIds[i], "${row?.name ?: "Prayer"} beginning, ${row?.beginning ?: "—"}${stripStateDescription(row?.beginningState)}")
                     }
                 }
             }
