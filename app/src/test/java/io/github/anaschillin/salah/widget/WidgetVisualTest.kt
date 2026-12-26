@@ -178,6 +178,51 @@ class WidgetVisualTest {
         return root
     }
 
+    @Test fun dashboardSectionsReflowAndKeepPublishedTimes() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val defaults = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
+        val full = render("hub-all", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, defaults))
+        val ids = listOf(R.id.hub_upcoming, R.id.hub_countdown, R.id.hub_strip_both, R.id.hub_daily)
+        assertTrue(ids.all { full.findViewById<View>(it).visibility == View.VISIBLE })
+        assertTrue(full.findViewById<View>(R.id.hub_strip_one).visibility == View.GONE)
+        fun checkTimes(root: View, id: Int) {
+            val view = root.findViewById<TextView>(id)
+            val layout = view.layout
+            assertTrue("Dashboard cell ${view.text} fits", layout.height <= view.height &&
+                layout.getLineEnd(layout.lineCount - 1) == view.text.length &&
+                (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 && layout.getLineWidth(it) <= view.width + 1 })
+        }
+        for (id in listOf(R.id.hub_salah_time, R.id.hub_jamaat_time, R.id.hub_countdown_time,
+            R.id.hub_strip_both_begin_0, R.id.hub_strip_both_time_4, R.id.hub_table_jamaat_4)) {
+            checkTimes(full, id)
+        }
+        val twelve = WidgetSnapshot.create(table, "A Very Long Mosque Name That Must Not Hide The Date", zone,
+            Instant.parse("2026-12-24T14:12:00Z"), false)
+        render("hub-12h-long-name", 320, 390,
+            WidgetUpdater.hubViews(context, twelve, 320, 390, defaults))
+        val onlyUpcoming = defaults.copy(hubModules = WidgetAppearance.HubModule.UPCOMING.bit)
+        val compact = render("hub-upcoming-only", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, onlyUpcoming))
+        assertTrue(ids.drop(1).all { compact.findViewById<View>(it).visibility == View.GONE })
+        assertTrue(compact.findViewById<View>(ids.first()).height > full.findViewById<View>(ids.first()).height)
+        val a = full.findViewById<TextView>(R.id.hub_salah_time)
+        val b = compact.findViewById<TextView>(R.id.hub_salah_time)
+        assertTrue(b.textSize > a.textSize && b.text == a.text)
+        val min = render("hub-minimum", 250, 280,
+            WidgetUpdater.hubViews(context, active, 250, 280, defaults))
+        assertTrue(min.findViewById<TextView>(R.id.hub_strip_both_time_4).text.toString().contains("18:15"))
+        val stripOnly = defaults.copy(hubModules = WidgetAppearance.HubModule.STRIP.bit)
+        val expanded = render("hub-strip-only", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, stripOnly))
+        assertTrue(expanded.findViewById<TextView>(R.id.hub_strip_both_time_4).textSize >
+            full.findViewById<TextView>(R.id.hub_strip_both_time_4).textSize)
+        val empty = render("hub-none", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, defaults.copy(hubModules = 0)))
+        assertTrue(ids.all { empty.findViewById<View>(it).visibility == View.GONE })
+        assertTrue(empty.findViewById<TextView>(R.id.widget_status).text.toString().contains("Choose dashboard sections"))
+    }
+
     @Test fun hiddenOptionalContentReclaimsSpaceWithoutHidingPublishedDateOrTimes() {
         val active = snapshot("2026-12-24T14:12:00Z")
         val default = WidgetAppearance()

@@ -11,7 +11,18 @@ internal data class WidgetAppearance(
     val showCountdown: Boolean = true,
     val dimPast: Boolean = true,
     val stripContent: StripContent = StripContent.JAMAAT,
+    val hubModules: Int = 15,
 ) {
+    enum class HubModule(val bit: Int, val title: String) {
+        UPCOMING(1, "Next Salah and Jamaat"),
+        COUNTDOWN(2, "Next Jamaat countdown"),
+        STRIP(4, "Five-prayer filmstrip"),
+        DAILY(8, "Daily timetable")
+    }
+    fun shows(module: HubModule): Boolean = hubModules and module.bit != 0
+    fun withModule(module: HubModule, enabled: Boolean) =
+        copy(hubModules = if (enabled) hubModules or module.bit else hubModules and module.bit.inv())
+
     enum class Theme(val title: String) {
         SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED black")
     }
@@ -32,7 +43,8 @@ internal data class WidgetAppearance(
                     p.getBoolean("${id}_mosque", true),
                     p.getBoolean("${id}_countdown", true),
                     p.getBoolean("${id}_dim", true),
-                    runCatching { StripContent.valueOf(p.getString("${id}_strip", "JAMAAT") ?: "JAMAAT") }.getOrDefault(StripContent.JAMAAT))
+                    runCatching { StripContent.valueOf(p.getString("${id}_strip", "JAMAAT") ?: "JAMAAT") }.getOrDefault(StripContent.JAMAAT),
+                    p.getInt("${id}_hub", 15) and 15)
             }.getOrDefault(WidgetAppearance())
         }
         fun save(context: Context, id: Int, appearance: WidgetAppearance) {
@@ -40,11 +52,11 @@ internal data class WidgetAppearance(
             prefs(context).edit().putString("${id}_theme", appearance.theme.name)
                 .putBoolean("${id}_mosque", appearance.showMosque)
                 .putBoolean("${id}_countdown", appearance.showCountdown)
-                .putBoolean("${id}_dim", appearance.dimPast).putString("${id}_strip", appearance.stripContent.name).apply()
+                .putBoolean("${id}_dim", appearance.dimPast).putString("${id}_strip", appearance.stripContent.name).putInt("${id}_hub", appearance.hubModules and 15).apply()
         }
         fun remove(context: Context, ids: IntArray) {
             prefs(context).edit().apply {
-                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip")) remove("${id}_$key")
+                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip", "hub")) remove("${id}_$key")
             }.apply()
         }
         fun clear(context: Context) { prefs(context).edit().clear().apply() }

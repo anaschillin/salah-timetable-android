@@ -12,6 +12,7 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W2 | Live next Salah/Jamaat countdowns | High | Live widget countdowns |
 | W3 | Stale snapshot, missing coverage and renewal guidance | High | Widget timing and reliability |
 | W6 | Per-widget appearance and content options | High | Widget customization and physical acceptance |
+| W12 | Configurable all-in-one dashboard widget | High | Modular dashboard physical acceptance |
 | W11 | Circular countdown and optional prayer icons/progress | High | Separate widget variant after W6 |
 | W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
 | W8 | Accessibility and adaptive layout refinements | Medium | Widget customization and every subsequent PR |
@@ -53,6 +54,13 @@ Validate the permission-free inexact scheduling implementation on physical launc
 - Keep all options local; no external image downloads or networking. Preserve the app-wide 12/24-hour setting by default. Mosque selection depends on multi-mosque storage.
 
 **Acceptance:** independent widget instances retain chosen settings after restart and APK upgrade; existing widgets render after upgrade; cancel leaves preferences unchanged, deleted instances are cleaned up, invalid settings fall back safely, contrast and fit remain acceptable across all themes. Physically verify the configurator on Samsung and another supported launcher where available.
+
+### W12 — Configurable dashboard widget
+
+- Keep existing standalone widgets; provide one larger dashboard with optional next Salah/Jamaat, countdown, five-prayer filmstrip and timetable modules, using one shared header.
+- Fit text to measured bounds and redistribute layout weights when sections are disabled. Retain per-instance settings and handle all-off explicitly.
+
+**Acceptance:** verify each toggle, all combinations, resize, 12/24-hour, long mosque names, theme and independent instances on Samsung and another launcher; review native visual artifacts before recommending an APK.
 
 ### W11 — Circular countdown, icons and progress
 
