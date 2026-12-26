@@ -26,7 +26,7 @@ object WidgetLayoutPolicy {
         // A separated secondary line is only appropriate when it has ample room.
         val footer = !compact && height >= 192 && countdown
         val body = (height - 2 * WidgetSizing.insetVertical(height) - (if (compact) 18 else 48) - 4 - (if (footer) 20 else 0)).coerceAtLeast(16)
-        val label = if (compact) minOf(18f, body * 0.48f) else body * 0.325f
+        val label = if (compact) body * 0.48f else body * 0.325f
         return Upcoming(compact, !compact, countdown && !footer && width >= 250,
             footer, (width - (if (compact) 24 else 72)).toFloat(),
             (width - 28) / 2f, label, body - label,

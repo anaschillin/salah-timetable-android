@@ -325,7 +325,7 @@ object WidgetUpdater {
                     minOf(WidgetSizing.dailyTimeSp(widthDp, size, value.length > 5),
                         fitSp(context, value, timeWidth, rowHeight, size.toInt(), true))
                 }
-            val dailyFits = timeSize >= 14f
+            val dailyFits = widthDp <= 0 || heightDp <= 0 || timeSize >= 14f
             if (!dailyFits && snapshot.rows.isNotEmpty()) {
                 setViewVisibility(R.id.widget_table, View.GONE)
                 setViewVisibility(R.id.widget_daily_context, View.GONE)
@@ -345,7 +345,7 @@ object WidgetUpdater {
                 setInt(backgrounds[index], "setBackgroundResource", colors.highlightBackground)
                 setViewVisibility(backgrounds[index], if (highlight) View.VISIBLE else View.GONE)
                 for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
-                    val cellSize = if (id == names[index]) (size - 2f).coerceAtLeast(12f) else timeSize
+                    val cellSize = if (id == names[index]) (size - 2f).coerceAtLeast(12f) else timeSize.coerceAtLeast(14f)
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, cellSize)
                     setTextColor(id, if (id == beginnings[index] && row?.state != WidgetSnapshot.RowState.PAST && !highlight)
                         colors.muted else ink)
