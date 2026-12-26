@@ -168,7 +168,7 @@ class WidgetTest {
 
     @Test fun widgetSettingsAreIndependentAndRemovedWithInstance() {
         WidgetAppearance.clear(context)
-        val custom = WidgetAppearance(WidgetAppearance.Theme.AMOLED, false, false, false, WidgetAppearance.StripContent.BOTH)
+        val custom = WidgetAppearance(WidgetAppearance.Theme.AMOLED, false, false, false, WidgetAppearance.StripContent.BOTH, 0)
         WidgetAppearance.save(context, 101, custom)
         assertEquals(custom, WidgetAppearance.read(context, 101))
         assertEquals(WidgetAppearance(), WidgetAppearance.read(context, 102))

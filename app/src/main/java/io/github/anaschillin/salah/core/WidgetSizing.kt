@@ -8,8 +8,8 @@ object WidgetSizing {
         // Both dimensions constrain typography; scale progressively on resize.
         val header = if (showMosque) 46 else 34
         val rowBudget = 7.5f + contextRows.coerceIn(0, 2) * 0.5f
-        return kotlin.math.floor(minOf((widthDp - 32) / 12.6f, (heightDp - header) / rowBudget))
-            .coerceIn(10f, 32f)
+        return kotlin.math.floor(minOf((widthDp - 32) / 14f, (heightDp - header) / rowBudget))
+            .coerceIn(10f, 24f)
     }
 
     fun dailyTimeSp(widthDp: Int, size: Float, longTime: Boolean): Float {
