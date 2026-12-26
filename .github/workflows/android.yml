@@ -16,21 +16,24 @@ on:
         default: false
 permissions:
   contents: read
-# PR runs share a group across updates to the same PR; manual release requests
-# have independent groups so a CI cancellation cannot interrupt publishing.
-concurrency:
-  group: android-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'ci' }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+# Supersede obsolete builds, not a release already uploading its assets.
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: android-build-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'ci' }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
     outputs:
       version_name: ${{ steps.verify.outputs.version_name }}
+      source_sha: ${{ steps.verify.outputs.source_sha }}
+      publish_preview: ${{ steps.preview.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # For PRs, retain both parents of the tested merge commit.
+          fetch-depth: 2
       - name: Validate requested preview release
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_preview }}
         run: |
@@ -57,6 +60,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: Test preview release policy
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Test and assemble debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin
       - name: Upload native widget previews
@@ -98,7 +103,7 @@ jobs:
           grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='$EXPECTED_CODE'" <<< "$BADGING"
           VERSION_NAME="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<< "$BADGING")"
           [[ "$VERSION_NAME" == "$EXPECTED_NAME-preview" ]]
-          printf 'version_name=%s\n' "$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          printf 'version_name=%s\nsource_sha=%s\n' "$VERSION_NAME" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i 'Signer #1 certificate SHA-256 digest: 84de5179bd9e6fc41b274d0c40908e833e1e82b1284c95a32f66cb30dbc19890'
           mkdir -p dist
           cp "$APK" dist/salah-timetable-android-preview.apk
@@ -110,11 +115,60 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Decide whether preview publication is requested
+        id: preview
+        if: >-
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.base.ref == 'main' &&
+          startsWith(github.head_ref, 'feature/')) ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_preview &&
+          startsWith(github.ref, 'refs/heads/feature/'))
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.verify.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          PUBLISH=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git show "${PR_BASE_SHA}:app/build.gradle.kts" > "$RUNNER_TEMP/base-app.gradle.kts"
+            SUBJECT="$(git log -1 --format=%s "$PR_HEAD_SHA")"
+            PUBLISH="$(python3 scripts/preview_release_policy.py --base "$RUNNER_TEMP/base-app.gradle.kts" \
+              --proposed app/build.gradle.kts --subject="$SUBJECT")"
+          fi
+          if [[ "$PUBLISH" == true ]]; then
+            PREFIX="preview-${VERSION_NAME}"
+            EXISTING="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft == false) | .tag_name')"
+            while IFS= read -r tag; do
+              if [[ "$tag" == "$PREFIX" || "$tag" == "$PREFIX-"* ]]; then
+                printf '### Preview already published\n[Existing APK](https://github.com/%s/releases/tag/%s)\n' \
+                  "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+                PUBLISH=false
+                break
+              fi
+            done <<< "$EXISTING"
+          fi
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Preview publication requested and version not already released: $PUBLISH"
+
   preview-release:
-    # Only an explicit trusted feature-branch dispatch can publish. PR builds
-    # and ordinary pushes never receive write permissions.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_preview && startsWith(github.ref, 'refs/heads/feature/') }}
+    # Same-repository feature PRs only, or an explicit trusted dispatch.
+    # Forks, main pushes and unversioned changes never receive write permissions.
+    if: >-
+      needs.build.outputs.publish_preview == 'true' &&
+      ((github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      startsWith(github.head_ref, 'feature/')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_preview &&
+      startsWith(github.ref, 'refs/heads/feature/')))
     needs: build
+    concurrency:
+      group: android-preview-release-${{ needs.build.outputs.version_name }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -130,6 +184,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ needs.build.outputs.version_name }}
+          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+          SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
           cd dist
@@ -137,12 +193,27 @@ jobs:
           test -s "$APK"
           sha256sum "$APK" > "$APK.sha256"
           [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-poc-preview$ ]]
-          TAG="preview-${VERSION_NAME}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          NOTES="Private testing build from ${GITHUB_REF_NAME} at ${GITHUB_SHA}.
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          PREFIX="preview-${VERSION_NAME}"
+          # Keep existing updater-compatible tags and detect any previously
+          # published build of the same version, including legacy run suffixes.
+          # An API error fails closed; never create a potentially duplicate release.
+          EXISTING="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | .tag_name')"
+          while IFS= read -r tag; do
+            if [[ "$tag" == "$PREFIX" || "$tag" == "$PREFIX-"* ]]; then
+              printf '### Preview already published\n[Existing APK](https://github.com/%s/releases/tag/%s)\n' \
+                "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done <<< "$EXISTING"
+          TAG="${PREFIX}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          NOTES="Private testing build from ${SOURCE_BRANCH} at verified checkout ${SOURCE_SHA}.
+          PR builds validate the proposed merge; manual builds validate the branch commit.
           CI: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           Install the APK over the existing Preview app to retain local data. Signed with the test-only Preview key; not a production release."
           gh release create "$TAG" "$APK" "$APK.sha256" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
             --title "Salah Timetable ${VERSION_NAME} — build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
             --notes "$NOTES" --prerelease --latest=false
           printf '### Preview prerelease\n[Download APK and SHA-256](https://github.com/%s/releases/tag/%s)\n' \

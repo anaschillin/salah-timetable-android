@@ -31,4 +31,12 @@ class WidgetSizingTest {
         assertTrue(WidgetSizing.dailyTextSp(350, 320) > WidgetSizing.dailyTextSp(350, 180))
         assertTrue(WidgetSizing.dailyTimeSp(350, 24f, true) > WidgetSizing.dailyTimeSp(250, 17f, true))
     }
+    @Test fun largerPreferenceRespectsSafeDailyBounds() {
+        val compact = WidgetSizing.dailyTextSp(350, 320, scale = 0.82f)
+        val balanced = WidgetSizing.dailyTextSp(350, 320)
+        val large = WidgetSizing.dailyTextSp(350, 320, scale = 1.18f)
+        val extraLarge = WidgetSizing.dailyTextSp(350, 320, scale = 1.35f)
+        assertTrue(compact < balanced && balanced < large && large <= extraLarge)
+        assertTrue(WidgetSizing.dailyTextSp(210, 140, scale = 1.35f) < extraLarge)
+    }
 }

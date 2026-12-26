@@ -98,6 +98,11 @@ class WidgetConfigStartupTest {
                 val black = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "AMOLED black" }
                 black.performClick()
                 assertTrue(black.isChecked)
+                val balanced = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Balanced" }
+                assertTrue(balanced.isChecked)
+                val large = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Extra large" }
+                large.performClick()
+                assertTrue(large.isChecked)
                 val expected = when (kind) {
                     WidgetKind.DAILY, WidgetKind.STRIP -> "Dim passed prayers"
                     else -> "Show approximate countdown"
@@ -106,6 +111,12 @@ class WidgetConfigStartupTest {
                 toggle.performClick()
                 assertFalse(toggle.isChecked)
                 if (kind == WidgetKind.HUB) {
+                    val heading = views.filterIsInstance<TextView>().single { it.text.toString() == "Dashboard sections" }
+                    val appearanceHeading = views.filterIsInstance<TextView>().single { it.text.toString() == "Appearance" }
+                    assertTrue(views.indexOf(heading) < views.indexOf(appearanceHeading))
+                    val dailyOnly = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Daily: Jamaat only" }
+                    dailyOnly.performClick()
+                    assertTrue(dailyOnly.isChecked)
                     for (module in WidgetAppearance.HubModule.entries) {
                         val section = views.filterIsInstance<MaterialSwitch>().single { it.text.toString() == module.title }
                         assertTrue(section.isChecked)

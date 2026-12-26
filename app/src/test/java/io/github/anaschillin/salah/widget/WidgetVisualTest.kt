@@ -51,7 +51,8 @@ class WidgetVisualTest {
         root.layout(0, 0, w, h)
         val refresh = root.findViewById<TextView>(R.id.widget_refresh)
         assertTrue("$name: refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
-        assertTrue("$name: consistent 20sp refresh glyph", kotlin.math.abs(refresh.textSize - 20 * context.resources.displayMetrics.scaledDensity) < 1f)
+        val glyphSp = if (name.startsWith("strip")) 15 else 20
+        assertTrue("$name: consistently fitted refresh glyph", kotlin.math.abs(refresh.textSize - glyphSp * context.resources.displayMetrics.scaledDensity) < 1f)
         val mosque = root.findViewById<TextView>(R.id.widget_mosque)
         val mosqueBounds = android.graphics.Rect(0, 0, mosque.width, mosque.height)
         root.offsetDescendantRectToMyCoords(mosque, mosqueBounds)
@@ -151,7 +152,7 @@ class WidgetVisualTest {
             }
             if (!name.startsWith("strip-both") && heightDp < 112) {
                 assertTrue("$name: compact numbers do not overwhelm the strip",
-                    root.findViewById<TextView>(valueIds[0]).textSize <= 16 * context.resources.displayMetrics.scaledDensity + 1)
+                    root.findViewById<TextView>(valueIds[0]).textSize <= 19 * context.resources.displayMetrics.scaledDensity + 1)
             }
             for (i in labelIds.indices) {
                 val label = root.findViewById<TextView>(labelIds[i])
@@ -239,6 +240,35 @@ class WidgetVisualTest {
             WidgetUpdater.hubViews(context, active, 320, 390, defaults.copy(hubModules = 0)))
         assertTrue(ids.all { empty.findViewById<View>(it).visibility == View.GONE })
         assertTrue(empty.findViewById<TextView>(R.id.widget_status).text.toString().contains("Choose dashboard sections"))
+    }
+
+    @Test fun dashboardAllModuleCombinationsAndIndependentDailyColumns() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val defaults = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
+        val ids = listOf(R.id.hub_upcoming, R.id.hub_countdown, R.id.hub_strip_both, R.id.hub_daily)
+        for (mask in 0..15) {
+            val views = WidgetUpdater.hubViews(context, active, 320, 390, defaults.copy(hubModules = mask))
+            val root = views.apply(context, FrameLayout(context))
+            ids.forEachIndexed { i, id ->
+                assertTrue("Mask $mask, section $i", root.findViewById<View>(id).visibility ==
+                    if (mask and (1 shl i) != 0) View.VISIBLE else View.GONE)
+            }
+        }
+        val daily = defaults.copy(hubModules = WidgetAppearance.HubModule.DAILY.bit)
+        val both = render("hub-daily-both", 320, 390, WidgetUpdater.hubViews(context, active, 320, 390, daily))
+        for (mode in listOf(WidgetAppearance.StripContent.BEGINNING, WidgetAppearance.StripContent.JAMAAT)) {
+            val single = render("hub-daily-${mode.name.lowercase()}", 320, 390,
+                WidgetUpdater.hubViews(context, active, 320, 390, daily.copy(hubDailyContent = mode)))
+            val begin = mode == WidgetAppearance.StripContent.BEGINNING
+            val shown = if (begin) R.id.hub_table_begin_4 else R.id.hub_table_jamaat_4
+            val hidden = if (begin) R.id.hub_table_jamaat_4 else R.id.hub_table_begin_4
+            val cell = single.findViewById<TextView>(shown)
+            assertTrue(single.findViewById<View>(hidden).visibility == View.GONE)
+            assertTrue(single.findViewById<View>(if (begin) R.id.hub_table_header_jamaat else R.id.hub_table_header_begin).visibility == View.GONE)
+            assertTrue(cell.width > both.findViewById<View>(shown).width)
+            assertTrue(cell.text == both.findViewById<TextView>(shown).text)
+            assertTrue(cell.layout.getLineEnd(cell.layout.lineCount - 1) == cell.text.length && cell.layout.height <= cell.height)
+        }
     }
 
     @Test fun hiddenOptionalContentReclaimsSpaceWithoutHidingPublishedDateOrTimes() {
@@ -378,6 +408,50 @@ class WidgetVisualTest {
         render("strip-both-4x2-12h", 286, 160, WidgetUpdater.stripViews(context, twelveHour, 286, both, 160))
         render("strip-beginning-4x2", 286, 160, WidgetUpdater.stripViews(context, active, 286, beginning, 160))
         render("strip-jamaat-4x2", 286, 160, WidgetUpdater.stripViews(context, active, 286, WidgetAppearance(), 160))
+    }
+
+    @Test fun typographyPreferencesRespectHostBoundsAndRetainValues() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val density = context.resources.displayMetrics.density
+        val targets = listOf(
+            Triple(WidgetKind.DAILY, R.id.widget_jamaat_2, 350 to 320),
+            Triple(WidgetKind.UPCOMING, R.id.widget_next_jamaat, 350 to 160),
+            Triple(WidgetKind.SQUARE, R.id.widget_square_time, 220 to 240),
+            Triple(WidgetKind.STRIP, R.id.widget_strip_2, 350 to 140),
+            Triple(WidgetKind.HUB, R.id.hub_jamaat_time, 360 to 460)
+        )
+        for ((kind, id, dims) in targets) {
+            val (w, h) = dims
+            var previous = 0f
+            var first = 0f
+            var expected: String? = null
+            for ((index, scale) in WidgetAppearance.Typography.entries.withIndex()) {
+                val appearance = WidgetAppearance(typography = scale)
+                val root = kind.views(context, active, w, h, appearance).apply(context, FrameLayout(context))
+                root.measure(View.MeasureSpec.makeMeasureSpec((w * density).toInt(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec((h * density).toInt(), View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, (w * density).toInt(), (h * density).toInt())
+                val time = root.findViewById<TextView>(id)
+                val layout = time.layout
+                assertTrue("${kind.title} ${scale.title}: preferred size must not shrink", time.textSize >= previous)
+                assertTrue("${kind.title} ${scale.title}: complete time fits",
+                    layout.height <= time.height && layout.getLineEnd(layout.lineCount - 1) == time.text.length &&
+                        (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 && layout.getLineWidth(it) <= time.width + 1 })
+                if (index == 0) {
+                    expected = time.text.toString()
+                    first = time.textSize
+                } else assertTrue("${kind.title}: unchanged published time", expected == time.text.toString())
+                previous = time.textSize
+            }
+            assertTrue("${kind.title}: extra-large grows over compact at this host size", previous > first)
+        }
+        // Capture the actual launcher-sized layouts for visual review.
+        val large = WidgetAppearance(typography = WidgetAppearance.Typography.LARGE)
+        render("square-preset-large", 144, 160, WidgetUpdater.squareViews(context, active, large, 144, 160))
+        render("upcoming-preset-large", 286, 105, WidgetUpdater.upcomingViews(context, active, 286, 105, large))
+        render("daily-preset-large", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256, large))
+        render("strip-preset-large", 320, 130, WidgetUpdater.stripViews(context, active, 320, large, 130))
+        render("hub-preset-large", 360, 460, WidgetUpdater.hubViews(context, active, 360, 460, large))
     }
 
     @Test fun otherWidgetsResizeWithoutClipping() {

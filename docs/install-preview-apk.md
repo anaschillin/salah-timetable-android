@@ -6,7 +6,7 @@ The test build is **Salah Timetable Preview**, application ID `io.github.anaschi
 
 ## Download and install
 
-Maintainers publish a new test prerelease explicitly using **Actions → Android CI / Preview Release → Run workflow**, selecting a trusted `feature/*` branch and enabling **Publish signed testing APK**. Ordinary PR updates produce CI artifacts without creating a release. The in-app updater continues to discover published prereleases in the existing format.
+Successful same-repository `feature/*` PRs into `main` automatically publish a test prerelease when both the version code and name increase relative to the base and that version has not already been released. Repeated commits at the same released version only produce CI artifacts; increment the app version for a new device-test build. A manual fallback remains in **Actions → Android CI / Preview Release → Run workflow**, selecting a trusted feature branch and enabling **Publish signed testing APK**. It also prevents duplicate versions. The in-app updater continues to discover prereleases in the existing format.
 
 1. Open [GitHub prereleases](https://github.com/anaschillin/salah-timetable-android/releases) in a browser signed into an account with repository access.
 2. Select the successful build for the intended branch/commit; download `salah-timetable-android-preview.apk` from Assets. The release includes a SHA-256 checksum. Alternatively, download the `salah-timetable-preview-apk` CI artifact and extract its ZIP.
@@ -44,4 +44,6 @@ The pinned Preview key is deliberately public and **not secret**. Anyone with it
 The production app has no network access. Preview uses network and package-install capabilities only for explicitly enabled updates. Neither variant sends timetable data, uses telemetry or requests broad storage access. See [README](../README.md) for the full privacy and security contract.
 
 
-For the Salah dashboard widget, add a 4×4 placement; test each module independently, all enabled, all disabled, resizing and restoring sections, both-time filmstrip, and two instances with different configurations. Verify text growth and no clipped labels on the actual launcher.
+For the Salah dashboard widget, add a 4×4 placement; tap its header/settings gear to open the correct instance, test independent beginning/Jamaat daily-table and filmstrip modes, test each module independently, all enabled, all disabled, resizing and restoring sections, both-time filmstrip, and two instances with different configurations. Verify text growth and no clipped labels on the actual launcher.
+
+For widget typography acceptance, choose Compact, Balanced, Large and Extra large on each placed widget, compare the live preview with the Samsung launcher, then save distinct sizes for two instances. Resize and hide content to verify refitting rather than clipping; larger settings may be constrained by small host bounds.
