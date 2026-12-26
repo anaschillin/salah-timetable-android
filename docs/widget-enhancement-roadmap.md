@@ -2,7 +2,7 @@
 
 ## Scope
 
-This living backlog tracks pending home-screen widget improvements. Current widget behaviour is described in the [dashboard reference](android-dashboard.md). Items below are proposals or outstanding work, not claims of implemented features. All work must preserve the app's offline, published-mosque-timetable approach. Refer to the [overall implementation roadmap](implementation-roadmap.md) for non-widget milestones and the [adaptive design proposal](adaptive-design-proposal.md) for the researched responsive widget family and concrete layout acceptance targets.
+This living backlog tracks pending home-screen widget improvements. Current widget behaviour is described in the [dashboard reference](android-dashboard.md). Items below are proposals or outstanding work, not claims of implemented features. All work must preserve the app's offline, published-mosque-timetable approach. Refer to the [overall implementation roadmap](implementation-roadmap.md) for non-widget milestones and the [design baseline](design-baseline.md) for mandatory design standards; see the [adaptive design proposal](adaptive-design-proposal.md) for the researched responsive widget family and concrete layout acceptance targets.
 
 ## Prioritized backlog
 

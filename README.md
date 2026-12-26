@@ -52,6 +52,7 @@ The **Android CI / Preview Release** workflow runs once per pull-request update 
 
 - [Implementation roadmap](docs/implementation-roadmap.md): pending application improvements, security and release gates.
 - [Widget enhancement roadmap](docs/widget-enhancement-roadmap.md): pending widget timing, layout, configuration and reminder improvements.
+- [Design baseline](docs/design-baseline.md): visual system, adaptive layout and accessibility/release criteria.
 - [Repository instructions](AGENTS.md): required roadmap and documentation maintenance.
 
 This repository is independent of the [Home Assistant Salah Timetable integration](https://github.com/anaschillin/home-assistant-salah-timetable). Project source is MIT-licensed; third-party PDFBox-Android notices and licences apply.

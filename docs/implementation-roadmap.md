@@ -2,7 +2,7 @@
 
 This living backlog tracks outstanding improvements to the standalone, offline published-mosque-timetable application. Current implemented behaviour is described in [README](../README.md) and the [dashboard reference](android-dashboard.md). See the [widget enhancement roadmap](widget-enhancement-roadmap.md) for widget-specific work.
 
-The [adaptive app and widget design proposal](adaptive-design-proposal.md) records research and recommended sequencing; all new features and dependencies are proposals until separately scoped.
+The [design baseline](design-baseline.md) governs UI work. The [adaptive app and widget design proposal](adaptive-design-proposal.md) records research and recommended sequencing; all new features and dependencies are proposals until separately scoped.
 
 ## Open milestones
 
