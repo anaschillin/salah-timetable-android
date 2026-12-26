@@ -1,5 +1,7 @@
 package io.github.anaschillin.salah.widget
 
+import android.content.Context
+
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.view.View
