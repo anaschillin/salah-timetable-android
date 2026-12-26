@@ -47,13 +47,17 @@ System resolves to Ivory or Emerald according to device mode. Dynamic is explici
 
 Introduce only working destinations, progressively:
 
-- **Today:** active mosque, date, next Beginning/Jamaat, approximate or live countdown labelled correctly, five daily rows, yesterday/today/tomorrow, existing compact/standard/detailed settings. Timetable browser one tap away. Ramadan and Islamic night context optional. Keep previous events and provenance accessible without dominating the screen.
+- **Today:** active mosque/date and compact header, an optional original prayer-day timeline near the top, independent next Beginning/Jamaat and correctly labelled countdown, spacious aligned five-row table, existing yesterday/today/tomorrow and compact/standard/detailed settings. Timetable browser one tap away. Ramadan and Islamic night context optional. Keep previous events and provenance accessible without dominating the screen.
 - **Quran:** continue reading, fixed 13-line IndoPak Mushaf, Surah/Juz/page index, exact edition/page/line bookmarks and verse/word anchors, optional audio screen and mini-player. Exact edition, font and text licensing and proofreading precede distribution.
 - **Worship:** local sourced Duas, morning/evening/post-Salah adhkar, favourites, Salawat/Durood and optional authorised FCPM integration. No invented references or forced accounts.
 - **Masajid:** saved primary/secondary mosques, approved timetable imports, temporary holiday selection with explicit return/expiry, optional location search. A directory listing is not a verified timetable.
 - Settings via top bar; Ramadan as a contextual mode, not a separate permanent tab. Active audio mini-player only when playback exists; a fullscreen reader may hide navigation.
 
 Use bottom navigation in compact phone windows and a rail with list-detail/supporting panes where larger windows permit. Preserve navigation, source selection and reading state after rotate, resize and process recreation. Do not expose empty destinations prematurely.
+
+### Prayer-day timeline (A17 / W13)
+
+Design an original, restrained chronological rail using shared palette roles; the supplied visual reference establishes the usability idea of seeing where one is in the prayer day, not a design to reproduce. Prefer a clean time rail with a labelled elapsed/next segment and selected event, not a decorative solar arc, weather artwork, or astronomical position claim. Mark approved Salah Beginning and Jamaat separately (user-selectable focus, with both mode when readable), optionally show published Sunrise as context. Use mosque-local time and exact approved source values. Mark elapsed *time*, never infer prayer completion. In Today, a moving indicator may be tied to real clock time and explicitly separated from the next Jamaat. For past/future date selection do not show a live indicator for that day. Preserve required dates for tomorrow and distinguish missing values; do not interpolate absent events or invent solar positions. Intervals may be time-proportional only when accurate and legible; if closely spaced markers collide, use clearly ordered labels or a reduced representation rather than misleading spacing. Provide an accessible textual equivalent and readable times, 12/24h, Friday Jumu'ah, DST and coverage/rollover tests. Keep the standalone widget approximate as of its snapshot; reuse permission-free refresh and explicit expiry behaviour. No new permissions, external imagery or network.
 
 ## Widget family
 
@@ -66,6 +70,7 @@ Cell spans are suggestions, not real dp: select layout from host-reported width 
 | Next Jamaat square | One event, readable label, time, explicit future date; optional estimate. | Independent typography budgets for time, name and estimate; optional native progress only when source/expiry are correct. |
 | Daily timetable | Five prayer rows and selected known columns; no unreadably small full table. | Aligned Begin/Jamaat columns, clear next and past states, published Sunrise/Khutbah if available. |
 | Modular dashboard | Preserve chosen modules but show honest compact alternative if all cannot fit. | Offer the hero + timetable preset rather than repeated time rows; eventually favour it by default for new placements only when upgrades can distinguish legacy defaults. Other modules freely configurable and restored on growth. Existing placements keep their saved selection. |
+| Prayer timeline (proposed) | 4×1 target: next published event, date and legible chronological markers; honest next-event fallback when too narrow. | 4×2 target and above: labelled prayer timeline, optional Sunrise, independent Beginning/Jamaat focus or both when readable, compact countdown; standalone first, optional dashboard module after acceptance. |
 
 A compact widget may omit a dedicated refresh control if its 48dp hit area would overlap content; tapping the whole widget opens the app and triggers normal refresh. Larger hosts should retain an accessible inline refresh without overlaps. Manual update/scheduling semantics and approved data remain unchanged. Always preserve independently selected Beginning/Jamaat modes, dates, stale/missing states and per-instance configuration. Do not silently drop an enabled time column; if needed, show a clearly labelled relevant next-event fallback retaining both types and dates.
 
@@ -77,8 +82,10 @@ Initial Phase 1 thresholds are tunable hypotheses, not device guarantees: nomina
 
 ## Delivery and review gates
 
-- Phase 1: responsive widget policy and native strip/upcoming first, then square/daily/hub (W8/W6/W12). Keep native render tests.
-- Phase 2: app design tokens, app shell and Today-first layout (A3).
+- Phase 1: responsive widget policy, strip/upcoming and dashboard refinements (W8/W6/W12); finish the current preview acceptance. Keep native render tests. Remaining square and filmstrip refinements are non-blocking W8 follow-ups.
+- Phase 2A (next): Today-first layout and app prayer-day timeline (A3/A17), using shared semantic tokens and existing approved timetable model.
+- Phase 2B: adaptive app shell, working navigation and settings layout (A3); avoid empty future destinations.
+- Phase 2C: original standalone prayer timeline widget (W13), reusing the shared timeline model and approved snapshot semantics; optional dashboard module only after device acceptance.
 - Phase 3: lossless multi-mosque migration, primary/secondary/holiday and Ramadan (A7/A8/A2); current source and security audits remain release blockers.
 - Phase 4: licensed 13-line reader and local bookmarks (A12), Duas/adhkar and FCPM (A13/A14).
 - Phase 5: local Quran audio, optional authorised catalogue/download/background playback and mosque finder (A16/A15), Wear OS separately (A11).

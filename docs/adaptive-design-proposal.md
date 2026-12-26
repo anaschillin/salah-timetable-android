@@ -12,7 +12,7 @@ Use four primary destinations once available (do not expose placeholders before 
 
 | Destination | Content |
 | --- | --- |
-| Today | Active mosque and contextual date; next Beginning and Jamaat cards; today’s prayer table; existing yesterday/today/tomorrow and compact/standard/detailed options; optional Islamic night and Ramadan context; a single resume-reading card when useful. |
+| Today | Active mosque and contextual date; original prayer-day timeline and independent next Beginning and Jamaat cards; today’s prayer table; existing yesterday/today/tomorrow and compact/standard/detailed options; optional Islamic night and Ramadan context; a single resume-reading card when useful. |
 | Quran | Continue reading, Surah/Juz/page indexes, bookmarks, search, recitations/downloads and integrated mini-player. |
 | Worship | Duas, morning/evening/post-Salah adhkar, Salawat/Durood, optional local counters/favourites. FCPM links or licensed material if separately approved. |
 | Masajid | Saved primary/secondary mosques, temporary travel/holiday selection, find nearby, timetable import/review/source history. |
@@ -92,8 +92,8 @@ Use Media3/ExoPlayer with local imported/licensed files first; catalogue reciter
 
 ## Delivery order and acceptance
 
-1. W8/W6/W12: agree original widget mockups and density rules. One preview feature PR for native render policy + strip/upcoming first, then square/daily/hub; keep provider IDs and settings. W1–W3 correctness remains a parallel prerequisite for countdown improvements; no fake live timers.
-2. A3: app shell + shared token foundation and Today redesign; preserve existing feature modes/browser. Add future destinations only as implemented.
+1. W8/W6/W12: finish current adaptive dashboard preview acceptance and preserve provider IDs/settings. Continue square and filmstrip polish in separate follow-ups; do not block the app layout redesign on these. W1–W3 correctness remains a prerequisite for countdown improvements; no fake live timers.
+2. A3/A17: next, original Today layout with shared prayer timeline hero, independent next events, aligned timetable, date modes and browser. Then build the adaptive app shell; expose future destinations only as implemented. W13 follows with an independently configurable native timeline widget. See the governing [design baseline](design-baseline.md#prayer-day-timeline-a17--w13) for visual and data semantics.
 3. A7/A8/A2: multi-mosque migration and per-widget scope, holiday and approved Ramadan overlay; retain parser/security gates.
 4. A12: fixed edition reader and line bookmarks after source proof/permissions. A13: local sourced Duas; A14: optional FCPM link/counter with integration discovery.
 5. A16: local Quran player; licensed audio packs and background/network feature review separately. A15: mosque directory and optional search/location; schedule after trusted data decision. A11: Wear companion as separate later surface with shared data model.

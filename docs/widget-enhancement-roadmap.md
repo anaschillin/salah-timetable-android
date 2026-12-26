@@ -13,6 +13,7 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W3 | Stale snapshot, missing coverage and renewal guidance | High | Widget timing and reliability |
 | W6 | Per-widget appearance and content options | High | Widget customization and physical acceptance |
 | W12 | Configurable all-in-one dashboard widget | High | Modular dashboard physical acceptance |
+| W13 | Prayer timeline widget | High | Phase 2C, after app timeline (A17) |
 | W11 | Circular countdown and optional prayer icons/progress | High | Separate widget variant after W6 |
 | W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
 | W8 | Responsive layout policy, readable typography and accessibility | High | First widget design PR, then every subsequent PR |
@@ -64,6 +65,14 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 **Acceptance:** verify each toggle, all combinations, staged preset Save/Cancel, auto compact-to-full resizing without altering saved settings, estimate space reclaimed, non-overlapping action targets, 12/24-hour, future dates, long mosque names, theme and independent instances on Samsung and another launcher; review native visual artifacts before recommending an APK.
 
+### W13 — Prayer timeline widget
+
+- Reuse the shared domain model developed for the app Today timeline ([A17](implementation-roadmap.md)). Original 4×1 and 4×2 layouts, adapting to actual host dp, with a concise next-event hero and chronological prayer markers. Distinguish published Beginning from Jamaat (configurable per placement, both when legible), optional published Sunrise, and past/next markers with text and shape as well as colour. Use the shared theme system.
+- Preserve required future dates and distinguish missing/expired coverage; do not infer solar positions, prayer completion, or a calculated prayer timetable. The widget displays snapshot progress/countdown with honest refresh semantics under W1–W3; no new permission, background loop or networking. Use an accessible text equivalent if a custom drawable/bitmap is chosen.
+- Use a short next-event fallback for cramped hosts or marker collisions, not illegible times or dropped enabled event types. Keep new provider/instance preferences separate from the existing five widgets; test 12/24-hour, display/font scaling and light/dark/AMOLED/Dynamic colour schemes. Optional hub timeline module only after standalone acceptance.
+
+**Acceptance:** pure chronological-position and event-state tests, independent modes, Friday, DST, after Isha/next-day, missing/read-failure/expiry, simultaneous or closely spaced events, minimum/expanded native renders, launch/configure/resize/reapply on Samsung and another launcher where available. Confirm the rail does not imply prayer performance or real-time widget updates. Preserve all existing placements and local data.
+
 ### W11 — Circular countdown, icons and progress
 
 - Design an original circular next-event countdown widget, with optional simple prayer icons and an event-progress indicator. Choose a clearly defined interval from actual published events, not an inferred Jamaat or fabricated prayer window.
@@ -113,9 +122,10 @@ Investigate platform and launcher support, particularly Samsung One UI and relev
 1. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
 2. W2: add countdowns against that foundation, with safe expiry behaviour.
 3. W8 + W6 + W12: prioritise a coherent responsive-layout policy and visual proof for all five existing widget variants, starting with strip/upcoming then square/daily/hub. W7 context follows where it fits; include W8 checks in every PR. W1–W3 timing/freshness correctness remains required for countdown changes.
-4. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
-5. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
-6. W10: feasibility first, then a separate implementation if supported.
+4. After the current dashboard preview acceptance, prioritise the app Today layout and shared timeline (A3/A17), then the standalone W13 timeline widget in Phase 2C. Square and filmstrip polish can proceed separately without blocking the app visual redesign.
+5. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
+6. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
+7. W10: feasibility first, then a separate implementation if supported.
 
 For each code PR, increment version code/name for the installable preview, retain the existing preview app ID and pinned signing certificate, and publish the test APK through the existing GitHub Actions pipeline. Run pure Kotlin event/model tests, Robolectric RemoteViews/lifecycle tests, Android build and privacy checks; verify XML resources, upgrade/data retention, no-timetable and coverage gaps, Friday and next-day rollovers, ambiguous/nonexistent local times, multiple widget sizes and light/dark display.
 
