@@ -2,7 +2,7 @@
 
 ## Scope
 
-This living backlog tracks pending home-screen widget improvements. Current widget behaviour is described in the [dashboard reference](android-dashboard.md). Items below are proposals or outstanding work, not claims of implemented features. All work must preserve the app's offline, published-mosque-timetable approach. Refer to the [overall implementation roadmap](implementation-roadmap.md) for non-widget milestones.
+This living backlog tracks pending home-screen widget improvements. Current widget behaviour is described in the [dashboard reference](android-dashboard.md). Items below are proposals or outstanding work, not claims of implemented features. All work must preserve the app's offline, published-mosque-timetable approach. Refer to the [overall implementation roadmap](implementation-roadmap.md) for non-widget milestones and the [design baseline](design-baseline.md) for mandatory design standards; see the [adaptive design proposal](adaptive-design-proposal.md) for the researched responsive widget family and concrete layout acceptance targets.
 
 ## Prioritized backlog
 
@@ -15,9 +15,11 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W12 | Configurable all-in-one dashboard widget | High | Modular dashboard physical acceptance |
 | W11 | Circular countdown and optional prayer icons/progress | High | Separate widget variant after W6 |
 | W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
-| W8 | Accessibility and adaptive layout refinements | Medium | Widget customization and every subsequent PR |
+| W8 | Responsive layout policy, readable typography and accessibility | High | First widget design PR, then every subsequent PR |
 | W9 | Local prayer reminders | Medium | Optional reminder scheduling |
 | W10 | Lock-screen widget feasibility | Later | Separate device/platform feasibility PR |
+
+**Phase 1A (in review, preview 0.2.43):** shared pure geometry policy for upcoming and the five-prayer strip, compact refresh suppression, expanded strip inline refresh, compact next-column highlighting and expanded accent ink in single-time mode, expanded countdown footer and reclaimed height when disabled. Native screenshot tests and physical launcher verification remain required. The minimum size and existing narrow fallback are unchanged; further content-aware readability fallback and square/daily/hub work follow.
 
 ### W1 — Event-driven refresh and automatic transitions
 
@@ -58,7 +60,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 ### W12 — Configurable dashboard widget
 
 - Keep existing standalone widgets; provide one larger dashboard with optional next Salah/Jamaat, countdown, five-prayer filmstrip and timetable modules, using one shared header.
-- Fit text to measured bounds and redistribute layout weights when sections are disabled. Retain per-instance settings and handle all-off explicitly. Put the section switches first, add direct configuration from the header, and support independent daily table and strip time-column selection. Hidden columns redistribute horizontal space.
+- Fit text to measured bounds and redistribute layout weights when sections are disabled. Proposal: for NEW placements default to next-event plus daily table to avoid duplicated countdown/strip content; retain existing selections on upgrade. On a constrained all-on placement show a clearly explained compact alternative without deleting saved choices; restore when enough space is available. Retain per-instance settings and handle all-off explicitly. Put the section switches first, add direct configuration from the header, and support independent daily table and strip time-column selection. Hidden columns redistribute horizontal space.
 
 **Acceptance:** verify each toggle, all combinations, resize, 12/24-hour, long mosque names, theme and independent instances on Samsung and another launcher; review native visual artifacts before recommending an APK.
 
@@ -87,6 +89,9 @@ Validate the permission-free inexact scheduling implementation on physical launc
 - Use accessible descriptions for prayer, Beginning, Jamaat, time and status; ensure reading order, visible non-colour cues for next/past states, sufficient contrast in normal/highlight/urgent states, and practical touch targets for refresh and opening the app.
 - Verify rounded highlight treatment, balanced beginning-left/Jamaat-right typography and vertically centered five-prayer strip against the supplied reference mockups at actual launcher sizes; preserve table alignment and compact sizing without excessive dead space. Prefer native supported RemoteViews features; evaluate Glance only if it offers measurable benefits and can preserve compatibility, privacy and dependency constraints.
 
+- Proposal: split a pure measured-bounds layout policy from the existing RemoteViews renderer, with compact/standard/expanded templates, semantic type roles, minimum readability targets and content-aware fallbacks. Five-cell strip single-time for short hosts; both-time mode uses explicit stacked rows or an honest alternative when it cannot fit. Separate time/countdown/label roles in square and upcoming. Test actual hit areas and header overlays; no critical times silently reduced to tiny text. Hiding content must release bounded space. Preserve provider IDs and per-instance settings.
+- Establish curated native render goldens and role-floor/fallback tests; measure actual launcher dp versus reported bounds on Samsung/Pixel and record chosen variant. See [design proposal](adaptive-design-proposal.md) for the detailed audit and initial thresholds (not confirmed launcher measurements).
+
 **Acceptance:** TalkBack and real launcher checks; no clipping, overlap, unreadably small text, hidden controls or giant unused space. Check compact and expanded variants separately, including label-to-value adjacency, hero text scaling and complete two-line fit at deliberately mismatched reported and actual launcher heights, using measured actual host bounds and physical-device screenshots against the reference; do not treat XML validity alone as visual acceptance. Inspect synthetic native RemoteViews PNG artifacts from CI before recommending an APK; confirm the result on physical launchers. Validate both default and resized widgets with manual and automatic refresh.
 
 ### W9 — Local prayer reminders
@@ -107,7 +112,7 @@ Investigate platform and launcher support, particularly Samsung One UI and relev
 
 1. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
 2. W2: add countdowns against that foundation, with safe expiry behaviour.
-3. W6 + W7 + W8: expand and validate configuration and context incrementally; include W8 checks in every PR.
+3. W8 + W6 + W12: prioritise a coherent responsive-layout policy and visual proof for all five existing widget variants, starting with strip/upcoming then square/daily/hub. W7 context follows where it fits; include W8 checks in every PR. W1–W3 timing/freshness correctness remains required for countdown changes.
 4. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
 5. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
 6. W10: feasibility first, then a separate implementation if supported.
