@@ -5,7 +5,7 @@
 ## Product principles
 
 1. Prayer times first: show approved masjid-published Salah Beginning and Jamaat as independent events. Never silently calculate, substitute, infer congregations or hide missing coverage. Required future event dates, mosque/timezone, source and relevant status must remain clear.
-2. Calm, useful and recognisable: use consistent Material 3-inspired hierarchy; preserve Classic emerald/dark and optional Material You. Use restrained surfaces, one primary emphasis and generous, intentional breathing room. Avoid unnecessary borders, duplicated information and decorative controls.
+2. Calm, useful and recognisable: use consistent Material 3-inspired hierarchy; use the shared Emerald/Ivory identity, Midnight and AMOLED alternatives, optional Dynamic system tones. Use restrained surfaces, one primary emphasis and generous, intentional breathing room. Avoid unnecessary borders, duplicated information and decorative controls.
 3. Offline and private by default: no unnecessary permissions, accounts, telemetry or cloud dependency. The only currently approved network use is explicitly opted-in Preview updates. Separate scope and privacy review before any new permission/source/integration. Preserve existing data, widget IDs and per-instance settings during upgrades.
 4. Adapt the information architecture to space, rather than shrinking an entire UI. Prioritise legibility and accessibility before decoration. Do not copy proprietary layouts, imagery, fonts, content or source code from reference packages.
 
@@ -13,7 +13,7 @@
 
 | Token family | Baseline |
 | --- | --- |
-| Colours | Semantic surface/onSurface, secondary surface, muted, accent/onAccent, next-event, past-event, unavailable, outline/divider and error. Theme-resolved; do not scatter new hex codes through renderers. |
+| Colours | Semantic background, surface, container, ink, muted, accent/onAccent, past, selected surface/ink and outline. Centralised Android resources shared between app and RemoteViews; never scatter new hex codes through renderers. |
 | Spacing | 4/8/12/16/24dp rhythm. App 16dp typical outer margin; widget 8–12dp normal inset, increase only where room permits. Equal outer edges, deliberate internal gaps, avoid unoccupied placeholder space. |
 | Shape | Rounded app cards typically 16–24dp, widget surfaces compatible with launcher rounding. No nested cards unless grouping genuinely improves understanding. |
 | App text | System sans for app chrome; 14–16sp body, 12–14sp supporting, 18–22sp titles, 28–40sp key numeric values when space permits. Arabic reading uses independently licensed/proofread fonts. |
@@ -22,6 +22,26 @@
 | Accessibility | Target 4.5:1 contrast for normal text and 3:1 for large text, meaningful reading order and descriptions, state signalled by text/shape as well as colour. Use 48dp targets for distinct controls; no overlapping hitboxes. Respect font and display scaling, RTL, and screen resizing. |
 
 Shared token names and formatters should be reused across native Views and RemoteViews. The renderers need not share a UI framework. Retain the current Android Views/RemoteViews stack for Phase 1; any Compose or Glance migration requires separate measurable benefit and scope review.
+
+### Colour baseline
+
+The shared fixed palette uses subdued selected surfaces rather than bright filled bars. Essential published times stay high contrast; past values are muted but still readable. Keep visible non-colour status markers and descriptions. Theme selection must not alter times, layout settings, or widget IDs.
+
+| Role | Emerald (dark) | Ivory (light) | Midnight | AMOLED |
+|---|---|---|---|---|
+| Background | `#17211F` | `#F5F5EF` | `#151D2A` | `#000000` |
+| Surface | `#202D29` | `#FFFFFA` | `#1B2533` | `#111713` |
+| Container | `#263630` | `#EBEEE6` | `#243142` | `#1A231E` |
+| Ink | `#F1F5F0` | `#202D26` | `#F2F0E9` | `#F1F5F0` |
+| Muted | `#A8B8B0` | `#516259` | `#A8B3C4` | `#A8B8B0` |
+| Accent | `#9AD4B1` | `#286247` | `#E5C88B` | `#9AD4B1` |
+| On accent | `#153324` | `#FFFFFF` | `#35270E` | `#153324` |
+| Past | `#859990` | `#5B6E62` | `#8996A8` | `#859990` |
+| Selected surface | `#30463A` | `#DCEBDF` | `#3B3528` | `#203229` |
+| Selected ink | `#E1F6E7` | `#244A34` | `#F5E4BC` | `#E1F6E7` |
+| Outline | `#65796E` | `#778B7D` | `#63738A` | `#576D5F` |
+
+System resolves to Ivory or Emerald according to device mode. Dynamic is explicitly opt-in and uses Android 12+ system tones; older versions fall back to System. Fixed themes use one shared token file (`app/src/main/res/values/palette_colors.xml`); dynamic and system resource aliases remain configuration-aware. Default app theme is System; new widget settings inherit app appearance unless explicitly overridden. Saved legacy Classic and Material You preferences map to Emerald and Dynamic. Do not change saved per-widget overrides when the app theme changes.
 
 ## App information architecture
 

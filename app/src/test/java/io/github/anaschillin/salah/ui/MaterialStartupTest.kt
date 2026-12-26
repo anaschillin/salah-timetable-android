@@ -200,31 +200,62 @@ class MaterialStartupTest {
         }
     }
 
-    @Test fun classicPaletteIsTheDefaultAndMatchesTheOriginalDashboard() {
+    @Test fun systemPaletteIsTheDefaultAndMatchesTheWidgetSystemTokens() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
-            assertEquals(SalahPalette.CLASSIC, SalahPalette.appearance(activity))
-            assertEquals(android.graphics.Color.rgb(12, 26, 33), SalahPalette.background(activity))
-            assertEquals(android.graphics.Color.rgb(23, 43, 50), SalahPalette.container(activity))
-            assertEquals(android.graphics.Color.rgb(115, 208, 173), SalahPalette.primary(activity))
+            assertEquals(SalahPalette.Theme.SYSTEM.key, SalahPalette.appearance(activity))
+            assertEquals(activity.getColor(io.github.anaschillin.salah.R.color.widget_background_color), SalahPalette.background(activity))
+            assertEquals(activity.getColor(io.github.anaschillin.salah.R.color.salah_surface_variant), SalahPalette.container(activity))
+            assertEquals(activity.getColor(io.github.anaschillin.salah.R.color.widget_accent), SalahPalette.primary(activity))
             assertTrue(containsText(activity.window.decorView, "Choose PDF"))
         } finally {
             controller.pause().stop().destroy()
         }
     }
 
-    @Test fun materialYouRemainsAnOptInAppearance() {
+    @Test fun legacyMaterialYouPreferenceRemainsAnOptInAppearance() {
         app.getSharedPreferences(OfflineDashboard.PREFS, 0)
-            .edit().putString(SalahPalette.APPEARANCE_KEY, SalahPalette.SYSTEM).commit()
+            .edit().putString(SalahPalette.APPEARANCE_KEY, "system").commit()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
-            assertEquals(SalahPalette.SYSTEM, SalahPalette.appearance(activity))
+            assertEquals(SalahPalette.Theme.DYNAMIC.key, SalahPalette.appearance(activity))
+            assertEquals(activity.getColor(io.github.anaschillin.salah.R.color.widget_background_color), SalahPalette.background(activity))
             assertTrue(containsMaterialButton(activity.window.decorView))
         } finally {
             controller.pause().stop().destroy()
         }
     }
 
+    @Test fun allThemesInflateAndInheritingWidgetsUseTheSameTokens() {
+        for (theme in SalahPalette.Theme.entries) {
+            app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit()
+                .putString(SalahPalette.APPEARANCE_KEY, theme.key).commit()
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+            try {
+                val activity = controller.get()
+                val colors = io.github.anaschillin.salah.widget.WidgetColors.resolve(activity,
+                    io.github.anaschillin.salah.widget.WidgetAppearance.Theme.INHERIT)
+                assertEquals(theme.key, SalahPalette.appearance(activity))
+                assertEquals(theme.title, colors.backgroundColor, SalahPalette.background(activity))
+                assertEquals(theme.title, colors.ink, SalahPalette.onSurface(activity))
+                assertEquals(theme.title, colors.accent, SalahPalette.primary(activity))
+                assertEquals(theme.title, colors.highlightColor, SalahPalette.selectedSurface(activity))
+                assertEquals(theme.title, colors.highlightInk, SalahPalette.selectedInk(activity))
+                assertTrue(containsMaterialButton(activity.window.decorView))
+                assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(
+                    SalahPalette.onPrimary(activity), SalahPalette.primary(activity)) >= 4.5)
+            } finally {
+                controller.pause().stop().destroy()
+            }
+        }
+    }
+
+    @Test fun legacyAndInvalidThemeKeysResolveSafely() {
+        assertEquals(SalahPalette.Theme.EMERALD, SalahPalette.Theme.fromKey("classic"))
+        assertEquals(SalahPalette.Theme.DYNAMIC, SalahPalette.Theme.fromKey("system"))
+        assertEquals(SalahPalette.Theme.SYSTEM, SalahPalette.Theme.fromKey("invalid"))
+        assertEquals(SalahPalette.Theme.SYSTEM, SalahPalette.Theme.fromKey(null))
+    }
 }

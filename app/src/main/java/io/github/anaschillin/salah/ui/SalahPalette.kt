@@ -7,77 +7,76 @@ import android.graphics.Color
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
 import io.github.anaschillin.salah.R
 
-/**
- * Material 3 components with two appearances:
- * - Classic restores the original dark Salah dashboard (default).
- * - System follows DayNight and Android 12+ Material You wallpaper colours.
- * Both use the same application logic and app-private settings.
- */
+/** Shared theme selection; app and widgets resolve the same palette tokens. */
 internal object SalahPalette {
     const val APPEARANCE_KEY = "appearance"
-    const val CLASSIC = "classic"
-    const val SYSTEM = "system"
     private const val PREFS = OfflineDashboard.PREFS
 
-    fun appearance(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(APPEARANCE_KEY, CLASSIC)
-            .let { if (it == SYSTEM) SYSTEM else CLASSIC }
+    enum class Theme(val key: String, val title: String, val style: Int) {
+        SYSTEM("follow_system", "System — device light/dark", R.style.Theme_SalahTimetable),
+        EMERALD("emerald", "Emerald — charcoal and sage green", R.style.Theme_SalahTimetable_Emerald),
+        IVORY("ivory", "Ivory — warm white and sage", R.style.Theme_SalahTimetable_Ivory),
+        MIDNIGHT("midnight", "Midnight — navy and gold", R.style.Theme_SalahTimetable_Midnight),
+        AMOLED("amoled", "AMOLED — pure black", R.style.Theme_SalahTimetable_Amoled),
+        DYNAMIC("dynamic", "Dynamic — Android wallpaper colours", R.style.Theme_SalahTimetable_Dynamic);
 
-    private fun classic(context: Context) = appearance(context) == CLASSIC
-
-    /** Call before Activity.super.onCreate, so the AppCompat view theme is stable. */
-    fun configureAppearance(activity: Activity) {
-        if (classic(activity)) {
-            activity.setTheme(R.style.Theme_SalahTimetable_Classic)
-        } else {
-            activity.setTheme(R.style.Theme_SalahTimetable)
-            DynamicColors.applyToActivityIfAvailable(activity)
+        companion object {
+            // Preserve the meaning of previously stored preferences without rewriting data.
+            fun fromKey(key: String?): Theme = when (key) {
+                "classic" -> EMERALD
+                "system" -> DYNAMIC
+                else -> entries.firstOrNull { it.key == key } ?: SYSTEM
+            }
         }
+    }
+
+    fun selectedTheme(context: Context): Theme = Theme.fromKey(
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(APPEARANCE_KEY, null))
+
+    fun appearance(context: Context): String = selectedTheme(context).key
+
+    fun configureAppearance(activity: Activity) {
+        activity.setTheme(selectedTheme(activity).style)
     }
 
     private fun role(context: Context, attribute: Int, fallback: Int) =
         MaterialColors.getColor(context, attribute, fallback)
 
     fun background(context: Context): Int =
-        if (classic(context)) Color.rgb(12, 26, 33)
-        else role(context, android.R.attr.colorBackground, Color.WHITE)
+        role(context, android.R.attr.colorBackground, Color.WHITE)
 
     fun surface(context: Context): Int =
-        if (classic(context)) Color.rgb(23, 43, 50)
-        else role(context, com.google.android.material.R.attr.colorSurface, Color.WHITE)
+        role(context, com.google.android.material.R.attr.colorSurface, Color.WHITE)
 
     fun container(context: Context): Int =
-        if (classic(context)) Color.rgb(23, 43, 50)
-        else role(context, com.google.android.material.R.attr.colorSurfaceVariant, Color.LTGRAY)
+        role(context, com.google.android.material.R.attr.colorSurfaceVariant, Color.LTGRAY)
 
     fun containerHigh(context: Context): Int =
-        if (classic(context)) Color.rgb(30, 53, 60)
-        else MaterialColors.layer(container(context), onSurface(context), 0.05f)
+        MaterialColors.layer(container(context), onSurface(context), 0.05f)
 
     fun onSurface(context: Context): Int =
-        if (classic(context)) Color.rgb(236, 246, 241)
-        else role(context, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+        role(context, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
 
     fun muted(context: Context): Int =
-        if (classic(context)) Color.rgb(169, 193, 187)
-        else role(context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.DKGRAY)
+        role(context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.DKGRAY)
 
     fun primary(context: Context): Int =
-        if (classic(context)) Color.rgb(115, 208, 173)
-        else role(context, androidx.appcompat.R.attr.colorPrimary, Color.rgb(22, 107, 85))
+        role(context, androidx.appcompat.R.attr.colorPrimary, Color.rgb(40, 98, 71))
 
     fun onPrimary(context: Context): Int =
-        if (classic(context)) Color.rgb(8, 28, 27)
-        else role(context, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
+        role(context, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
+
+    fun selectedSurface(context: Context): Int =
+        role(context, com.google.android.material.R.attr.colorPrimaryContainer, container(context))
+
+    fun selectedInk(context: Context): Int =
+        role(context, com.google.android.material.R.attr.colorOnPrimaryContainer, onSurface(context))
 
     fun outline(context: Context): Int =
-        if (classic(context)) Color.rgb(58, 91, 93)
-        else role(context, com.google.android.material.R.attr.colorOutline, Color.GRAY)
+        role(context, com.google.android.material.R.attr.colorOutline, Color.GRAY)
 
     fun button(context: Context, title: String, prominent: Boolean, onClick: () -> Unit): MaterialButton =
         MaterialButton(context).apply {

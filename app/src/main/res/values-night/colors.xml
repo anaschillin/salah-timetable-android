@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="salah_primary">#7AD9B6</color>
-    <color name="salah_on_primary">#003927</color>
-    <color name="salah_background">#0E1713</color>
-    <color name="salah_surface">#101B16</color>
-    <color name="salah_surface_variant">#293D33</color>
-    <color name="salah_on_surface">#E4F3E9</color>
-    <color name="salah_on_surface_variant">#B3CCBD</color>
-    <color name="salah_outline">#81998A</color>
+    <!-- System appearance resolves to Ivory by day and Emerald at night. -->
+    <color name="salah_primary">@color/palette_emerald_accent</color>
+    <color name="salah_on_primary">@color/palette_emerald_on_accent</color>
+    <color name="salah_background">@color/palette_emerald_background</color>
+    <color name="salah_surface">@color/palette_emerald_surface</color>
+    <color name="salah_surface_variant">@color/palette_emerald_container</color>
+    <color name="salah_on_surface">@color/palette_emerald_ink</color>
+    <color name="salah_on_surface_variant">@color/palette_emerald_muted</color>
+    <color name="salah_outline">@color/palette_emerald_outline</color>
+    <color name="salah_selected">@color/palette_emerald_selected</color>
+    <color name="salah_selected_ink">@color/palette_emerald_selected_ink</color>
+    <color name="salah_past">@color/palette_emerald_past</color>
 </resources>

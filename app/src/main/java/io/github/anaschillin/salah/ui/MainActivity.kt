@@ -109,6 +109,7 @@ class MainActivity : AppCompatActivity() {
             paragraph("Offline timetable • Private • No account required")
             paragraph("No approved timetable. Select a supported local PDF to begin.")
             button("Choose PDF") { choosePdf() }
+            button("Appearance", primary = false) { showAppearancePicker() }
             button("Widget settings", primary = false) { WidgetConfigActivity.showPicker(this) }
             button("App updates", primary = false) { AppUpdates.show(this) }
             paragraph("Known text-based mosque layouts only. Unsupported PDFs are rejected without replacing your saved data.")
@@ -126,6 +127,25 @@ class MainActivity : AppCompatActivity() {
         body.addView(dashboard!!.view())
     }
 
+    private fun showAppearancePicker() {
+        val themes = SalahPalette.Theme.entries
+        var selected = SalahPalette.selectedTheme(this)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Appearance")
+            .setSingleChoiceItems(themes.map { it.title }.toTypedArray(), themes.indexOf(selected)) { _, index ->
+                selected = themes[index]
+            }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply") { _, _ ->
+                if (selected != SalahPalette.selectedTheme(this)) {
+                    getSharedPreferences(OfflineDashboard.PREFS, MODE_PRIVATE).edit()
+                        .putString(SalahPalette.APPEARANCE_KEY, selected.key).apply()
+                    WidgetUpdater.refresh(this)
+                    recreate()
+                }
+            }.show()
+    }
+
     private fun confirmErase() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Delete all local Salah data?")
@@ -140,7 +160,7 @@ class MainActivity : AppCompatActivity() {
                     active = null
                     pending = null
                     WidgetUpdater.refresh(this)
-                    showHome()
+                    recreate()
                 } catch (_: Exception) {
                     message("Could not delete saved data; try again")
                 }

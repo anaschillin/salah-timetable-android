@@ -1,9 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_background_color">#F4F2E7</color>
-    <color name="widget_ink">#14251F</color>
-    <color name="widget_muted">#456257</color>
-    <color name="widget_accent">#146747</color>
-    <color name="widget_past">#526C65</color>
-    <color name="widget_highlight">#155E47</color>
-    <color name="widget_highlight_ink">#FFFFFF</color>
+    <color name="widget_background_color">@color/palette_ivory_background</color>
+    <color name="widget_ink">@color/palette_ivory_ink</color>
+    <color name="widget_muted">@color/palette_ivory_muted</color>
+    <color name="widget_accent">@color/palette_ivory_accent</color>
+    <color name="widget_past">@color/palette_ivory_past</color>
+    <color name="widget_highlight">@color/palette_ivory_selected</color>
+    <color name="widget_highlight_ink">@color/palette_ivory_selected_ink</color>
 </resources>
