@@ -12,6 +12,8 @@ internal data class WidgetAppearance(
     val dimPast: Boolean = true,
     val stripContent: StripContent = StripContent.JAMAAT,
     val hubModules: Int = 15,
+    val typography: Typography = Typography.BALANCED,
+    val hubDailyContent: StripContent = StripContent.BOTH,
 ) {
     enum class HubModule(val bit: Int, val title: String) {
         UPCOMING(1, "Next Salah and Jamaat"),
@@ -22,6 +24,12 @@ internal data class WidgetAppearance(
     fun shows(module: HubModule): Boolean = hubModules and module.bit != 0
     fun withModule(module: HubModule, enabled: Boolean) =
         copy(hubModules = if (enabled) hubModules or module.bit else hubModules and module.bit.inv())
+
+    /** Preference changes the display scale, never the measured host bounds. */
+    enum class Typography(val title: String, val factor: Float) {
+        COMPACT("Compact", 0.82f), BALANCED("Balanced", 1f),
+        LARGE("Large", 1.18f), EXTRA_LARGE("Extra large", 1.35f)
+    }
 
     enum class Theme(val title: String) {
         SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED black")
@@ -44,7 +52,11 @@ internal data class WidgetAppearance(
                     p.getBoolean("${id}_countdown", true),
                     p.getBoolean("${id}_dim", true),
                     runCatching { StripContent.valueOf(p.getString("${id}_strip", "JAMAAT") ?: "JAMAAT") }.getOrDefault(StripContent.JAMAAT),
-                    p.getInt("${id}_hub", 15) and 15)
+                    p.getInt("${id}_hub", 15) and 15,
+                    runCatching { Typography.valueOf(p.getString("${id}_typography", "BALANCED") ?: "BALANCED") }
+                        .getOrDefault(Typography.BALANCED),
+                    runCatching { StripContent.valueOf(p.getString("${id}_hub_daily", "BOTH") ?: "BOTH") }
+                        .getOrDefault(StripContent.BOTH))
             }.getOrDefault(WidgetAppearance())
         }
         fun save(context: Context, id: Int, appearance: WidgetAppearance) {
@@ -52,11 +64,13 @@ internal data class WidgetAppearance(
             prefs(context).edit().putString("${id}_theme", appearance.theme.name)
                 .putBoolean("${id}_mosque", appearance.showMosque)
                 .putBoolean("${id}_countdown", appearance.showCountdown)
-                .putBoolean("${id}_dim", appearance.dimPast).putString("${id}_strip", appearance.stripContent.name).putInt("${id}_hub", appearance.hubModules and 15).apply()
+                .putBoolean("${id}_dim", appearance.dimPast).putString("${id}_strip", appearance.stripContent.name).putInt("${id}_hub", appearance.hubModules and 15)
+                .putString("${id}_typography", appearance.typography.name)
+                .putString("${id}_hub_daily", appearance.hubDailyContent.name).apply()
         }
         fun remove(context: Context, ids: IntArray) {
             prefs(context).edit().apply {
-                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip", "hub")) remove("${id}_$key")
+                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip", "hub", "typography", "hub_daily")) remove("${id}_$key")
             }.apply()
         }
         fun clear(context: Context) { prefs(context).edit().clear().apply() }
