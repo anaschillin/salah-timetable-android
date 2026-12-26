@@ -22,7 +22,7 @@ This living backlog tracks outstanding improvements to the standalone, offline p
 - Approved PDF rows and mosque IANA timezone are the source of truth. Never infer Jamaat values or fill missing dates with guesses. Separate derived Islamic night/Hijri guidance from source data.
 - Production has no INTERNET or automatic updates. Preview-only opt-in APK updates are available and described in the installation guide; no broad storage permission, ads, analytics, accounts or cloud backups. Widgets read private data only. Any alarm, notification or reboot permissions require explicit scope review and updated privacy tests before implementation.
 - Preserve app ID, Preview test certificate and database; increment version code for independently testable code changes. Confirm installation over the existing Preview preserves data.
-- Keep separate feature PRs and use CI to publish test-only signed preview artifacts/prereleases. Merge only after CI, relevant physical-device acceptance and approval.
+- Keep separate feature PRs. Use PR CI for merge validation and explicitly dispatch a signed preview prerelease from the trusted feature branch when a device acceptance build is needed. Merge only after CI, relevant physical-device acceptance and approval.
 - Verify source coverage, missing/stale/disabled states, responsive screen sizes, font scaling, timezone boundaries, midnight, Friday and DST. Do not silently substitute data.
 - The source parser security assessment and full source audit are public-release blockers.
 

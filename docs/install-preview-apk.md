@@ -6,6 +6,8 @@ The test build is **Salah Timetable Preview**, application ID `io.github.anaschi
 
 ## Download and install
 
+Maintainers publish a new test prerelease explicitly using **Actions → Android CI / Preview Release → Run workflow**, selecting a trusted `feature/*` branch and enabling **Publish signed testing APK**. Ordinary PR updates produce CI artifacts without creating a release. The in-app updater continues to discover published prereleases in the existing format.
+
 1. Open [GitHub prereleases](https://github.com/anaschillin/salah-timetable-android/releases) in a browser signed into an account with repository access.
 2. Select the successful build for the intended branch/commit; download `salah-timetable-android-preview.apk` from Assets. The release includes a SHA-256 checksum. Alternatively, download the `salah-timetable-preview-apk` CI artifact and extract its ZIP.
 3. Open the APK using Android's system installer. Choose Update when offered for the existing Preview application.
