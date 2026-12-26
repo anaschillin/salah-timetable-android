@@ -12,6 +12,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -19,13 +21,18 @@ import android.text.InputType
 import android.util.Base64
 import android.widget.EditText
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import io.github.anaschillin.salah.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.net.URL
+import java.lang.ref.WeakReference
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -47,7 +54,32 @@ object PreviewUpdater {
     private val worker = Executors.newSingleThreadExecutor()
     private val lock = Any()
     private var generation = 0L
-    private var checking = false
+    // All flight operations run under lock alongside the existing generation gate.
+    private val flight = CheckFlight()
+
+    /** The manual UI can observe a running check without starting another request.
+     * Completion drains exactly once and is delivered outside the updater lock. */
+    internal class CheckFlight {
+        private var callbacks: MutableList<() -> Unit>? = null
+        val checking: Boolean get() = callbacks != null
+
+        fun start(done: () -> Unit) {
+            kotlin.check(callbacks == null)
+            callbacks = mutableListOf(done)
+        }
+
+        fun join(done: () -> Unit): Boolean {
+            val active = callbacks ?: return false
+            active.add(done)
+            return true
+        }
+
+        fun finish(): List<() -> Unit> {
+            val completed = callbacks.orEmpty()
+            callbacks = null
+            return completed
+        }
+    }
     private val redirects = setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")
     private fun prefs(c: Context) = c.getSharedPreferences("preview_updates", Context.MODE_PRIVATE)
     private fun enabled(c: Context) = prefs(c).getString("secret", null) != null
@@ -215,10 +247,16 @@ object PreviewUpdater {
         synchronized(lock) {
             val p = prefs(app)
             val elapsed = System.currentTimeMillis() - p.getLong("last", 0L)
-            if (!enabled(app) || checking || (!force && elapsed in 0 until PERIOD)) { done(); return }
-            checking = true
+            if (!enabled(app) || (!force && elapsed in 0 until PERIOD)) { done(); return }
+            if (flight.checking) {
+                // Manual requests join the real in-flight operation; automatic
+                // refreshes and jobs retain the existing skip behavior.
+                if (force) flight.join(done) else done()
+                return
+            }
             epoch = generation
             p.edit().putLong("last", System.currentTimeMillis()).putString("status", "Checking for updates…").apply()
+            flight.start(done)
         }
         worker.execute {
             val temporary = File(app.filesDir, "updates/download.part.apk")
@@ -270,9 +308,9 @@ object PreviewUpdater {
                         .putString("status", "Update check failed. Check connection or token access; retry manually.").apply()
                 }
             } finally {
-                temporary.delete()
-                synchronized(lock) { checking = false }
-                done()
+                runCatching { temporary.delete() }
+                val callbacks = synchronized(lock) { flight.finish() }
+                callbacks.forEach { callback -> runCatching { callback() } }
             }
         }
     }
@@ -333,27 +371,89 @@ object PreviewUpdater {
                 input.text.clear()
                 runCatching { save(a, value); schedule(a) }.onSuccess {
                     Toast.makeText(a, "Automatic checks enabled.", Toast.LENGTH_SHORT).show()
-                    check(a, true) { a.runOnUiThread { if (!a.isDestroyed && !a.isFinishing) show(a) } }
+                    startManualCheck(a)
                 }.onFailure { Toast.makeText(a, "Could not save token securely. Verify the token format.", Toast.LENGTH_LONG).show() }
             }.show()
     }
+    private fun startManualCheck(a: Activity) {
+        showCheckProgress(a, { done -> check(a, true, done) })
+    }
+
+    /** Main-thread dialog. Closing it hides only the UI, not the opt-in download.
+     * The worker retains weak UI references and will not reopen a dismissed screen. */
+    internal fun showCheckProgress(a: Activity, start: (() -> Unit) -> Unit,
+        onComplete: (Activity) -> Unit = { show(it) }): AlertDialog {
+        val builder = MaterialAlertDialogBuilder(a)
+            .setTitle(R.string.preview_update_check_title)
+            .setView(R.layout.preview_update_progress)
+            .setNegativeButton(R.string.preview_update_close, null)
+        // Revocation must remain available even while a long download is in progress.
+        if (enabled(a)) builder.setNeutralButton(R.string.preview_update_disable) { _, _ ->
+            disable(a)
+            show(a)
+        }
+        val dialog = builder.create()
+
+        // MainActivity is a LifecycleOwner. Dismiss when it is destroyed (e.g.
+        // rotation), so an application-scoped check cannot leak its window.
+        val owner = a as? LifecycleOwner
+        val observer = object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                dialog.dismiss()
+            }
+        }
+        dialog.setOnDismissListener { owner?.lifecycle?.removeObserver(observer) }
+        dialog.show()
+        owner?.lifecycle?.addObserver(observer)
+
+        val activityRef = WeakReference(a)
+        val dialogRef = WeakReference(dialog)
+        val handler = Handler(Looper.getMainLooper())
+        val finished: () -> Unit = {
+            handler.post {
+                val activity = activityRef.get()
+                val progress = dialogRef.get()
+                if (activity != null && !activity.isDestroyed && !activity.isFinishing &&
+                    progress?.isShowing == true) {
+                    progress.dismiss()
+                    onComplete(activity)
+                }
+            }
+        }
+        runCatching { start(finished) }.onFailure {
+            dialog.dismiss()
+            Toast.makeText(a, R.string.preview_update_start_failed, Toast.LENGTH_LONG).show()
+        }
+        return dialog
+    }
+
     fun show(a: Activity): Boolean {
         val p = prefs(a)
         val current = installed(a)
         val active = enabled(a)
+        if (active && synchronized(lock) { flight.checking }) {
+            // Reopen the same operation. If it finished between this snapshot
+            // and registration, restore the current status immediately.
+            showCheckProgress(a, { done ->
+                if (!synchronized(lock) { flight.join(done) }) done()
+            })
+            return true
+        }
+        val status = p.getString("status", "Enabled").orEmpty().let {
+            // A process can die during a check. Never present an old checking
+            // string as live progress when there is no worker in this process.
+            if (it == "Checking for updates…") "Previous check interrupted. Check again." else it
+        }
         val options = mutableListOf<Pair<String, () -> Unit>>()
         if (active) {
-            options.add("Check now" to {
-                Toast.makeText(a, "Checking and downloading if newer…", Toast.LENGTH_SHORT).show()
-                check(a, true) { a.runOnUiThread { if (!a.isDestroyed && !a.isFinishing) show(a) } }
-            })
+            options.add("Check now" to { startManualCheck(a) })
             if (ready(a).isFile && p.getString("readyVersion", "") != current.versionName) options.add("Install downloaded update" to { install(a) })
             options.add("Disable automatic updates and remove token" to { disable(a); show(a) })
         } else options.add("Enable automatic checks and downloads" to { configure(a) })
         options.add("Open GitHub releases in browser" to {
             runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/anaschillin/salah-timetable-android/releases"))) }
         })
-        MaterialAlertDialogBuilder(a).setTitle("App updates — ${current.versionName}\n" + if (active) p.getString("status", "Enabled") else "Automatic updates off")
+        MaterialAlertDialogBuilder(a).setTitle("App updates — ${current.versionName}\n" + if (active) status else "Automatic updates off")
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
             .setNegativeButton("Close", null)
             .show()
