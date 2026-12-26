@@ -59,6 +59,9 @@ dependencies {
 
 // Full test failures in CI, so emulator/Robolectric issues can be diagnosed.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    // Use the same canonical Maven Central endpoint as Gradle; Robolectric
+    // otherwise fetches large test-only SDK jars from repo1 (CI HTTP 429).
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
     systemProperty("widgetPreviewDir", layout.buildDirectory.dir("widget-previews").get().asFile.absolutePath)
     testLogging {
         events("failed")
