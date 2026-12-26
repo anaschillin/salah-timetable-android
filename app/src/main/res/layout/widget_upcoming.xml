@@ -10,7 +10,7 @@
         <TextView android:id="@+id/widget_date" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="6dp" android:gravity="end|center_vertical" android:includeFontPadding="false"
                 android:textColor="@color/widget_muted" android:textSize="12sp" android:maxLines="1" />
-        <TextView android:id="@+id/widget_updated" android:layout_width="0dp" android:layout_weight="0.65" android:layout_marginStart="4dp" android:layout_height="match_parent"
+        <TextView android:id="@+id/widget_updated" android:layout_width="0dp" android:layout_weight="0.65" android:layout_marginStart="2dp" android:layout_height="match_parent"
             android:gravity="end|center_vertical" android:textSize="11sp" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="1sp" />
     </LinearLayout>
@@ -18,17 +18,17 @@
         android:textColor="@color/widget_muted" android:includeFontPadding="false" android:textSize="13sp" android:text="Loading timetable…" />
     <LinearLayout android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="horizontal" android:gravity="bottom" android:visibility="gone">
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginEnd="4dp">
-            <TextView android:id="@+id/widget_next_salah_label" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.8"
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginEnd="2dp">
+            <TextView android:id="@+id/widget_next_salah_label" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.96"
                 android:gravity="start|bottom" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:textSize="13sp" android:textStyle="normal" android:maxLines="1" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/widget_next_salah" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2"
+            <TextView android:fontFeatureSettings="tnum" android:id="@+id/widget_next_salah" android:layout_marginTop="4dp" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.04"
                 android:gravity="start|top" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textStyle="bold"
                 android:textSize="40sp" android:maxLines="1" android:breakStrategy="simple"/>
         </LinearLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginStart="4dp">
-            <TextView android:id="@+id/widget_next_jamaat_label" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.8"
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginStart="2dp">
+            <TextView android:id="@+id/widget_next_jamaat_label" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.96"
                 android:gravity="end|bottom" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:textSize="13sp" android:textStyle="normal" android:maxLines="1" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/widget_next_jamaat" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2"
+            <TextView android:fontFeatureSettings="tnum" android:id="@+id/widget_next_jamaat" android:layout_marginTop="4dp" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.04"
                 android:gravity="end|top" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textStyle="bold"
                 android:textSize="40sp" android:maxLines="1" android:breakStrategy="simple"/>
         </LinearLayout>

@@ -25,12 +25,12 @@ object WidgetLayoutPolicy {
         val compact = WidgetSizing.compactUpcoming(heightDp)
         // A separated secondary line is only appropriate when it has ample room.
         val footer = !compact && height >= 192 && countdown
-        val body = (height - (if (compact) 38 else 72) - (if (footer) 20 else 0)).coerceAtLeast(16)
-        val label = body * if (compact) 0.4f else 0.325f
+        val body = (height - 2 * WidgetSizing.insetVertical(height) - (if (compact) 18 else 48) - 4 - (if (footer) 20 else 0)).coerceAtLeast(16)
+        val label = if (compact) body * 0.48f else body * 0.325f
         return Upcoming(compact, !compact, countdown && !footer && width >= 250,
-            footer, (width - (if (compact) 36 else 84)).toFloat(),
-            (width - 36) / 2f, label, body - label,
-            if (compact) 15 else 18, if (compact) 36 else 52)
+            footer, (width - (if (compact) 24 else 72)).toFloat(),
+            (width - 28) / 2f, label, body - label,
+            13, 32)
     }
 
     data class Strip(
@@ -51,12 +51,11 @@ object WidgetLayoutPolicy {
         // An inline 48dp action gets its own row rather than covering a prayer cell.
         // Short/standard strips rely on automatic updates and tap-to-open.
         val refresh = !fallback && width >= 270 && heightDp >= 200
-        val body = (heightDp - (if (refresh) 64 else 32)).coerceAtLeast(20)
+        val body = (heightDp - 2 * WidgetSizing.insetVertical(heightDp) - (if (refresh) 48 else 16)).coerceAtLeast(20)
         return Strip(fallback, refresh, (width - 24) / 5f - 6f,
-            body * (if (both) 0.8f / 2.8f else 0.375f),
-            body * (if (both) 1f / 2.8f else 0.625f),
-            if (heightDp < 112) 15 else 18,
-            if (both) (if (heightDp < 112) 17 else 24) else (if (heightDp < 112) 19 else 28),
+            body * (if (both) 1.25f / 3.25f else 0.42f),
+            body * (if (both) 1f / 3.25f else 0.58f),
+            14, 16,
             heightDp >= 112, !fallback && heightDp < 112)
     }
 
@@ -89,7 +88,7 @@ object WidgetLayoutPolicy {
         fun weight(up: Boolean, timer: Boolean, film: Boolean, table: Boolean) =
             ((if (up) 2.5f else 0f) + (if (timer) 2.5f else 0f) +
                 (if (film) stripWeight else 0f) + (if (table) 7.5f else 0f)).coerceAtLeast(1f)
-        val available = (height - 72 - if (staleStamp) 18 else 0).coerceAtLeast(0)
+        val available = (height - 68 - if (staleStamp) 18 else 0).coerceAtLeast(0)
         val normalEstimate = upcoming && !countdown && estimateAvailable
         val normalBody = (available - if (normalEstimate) 18 else 0).coerceAtLeast(0).toFloat()
         val normalWeight = weight(upcoming, countdown, strip, daily)
