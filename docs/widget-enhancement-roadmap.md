@@ -35,7 +35,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 ### W2 — Live countdowns
 
-- Validate the approximate hours:minutes Jamaat countdown and explore reliable live countdown alternatives. Show the published event date explicitly when not today; normal headers omit the timestamp, while the estimate remains labelled and read failures expose the last successful refresh if known.
+- Validate the approximate hours/minutes (e.g. `in ~18 min` or `in ~1 h 25 min`) Jamaat countdown and explore reliable live countdown alternatives. Show the published event date explicitly when not today; normal headers omit the timestamp, while the estimate remains labelled and read failures expose the last successful refresh if known.
 - Investigate native RemoteViews Chronometer countdown support (including launcher/API differences) and use a monotonic time base where appropriate. Do not run per-second app background jobs. Validate how counters behave when clock/timezone changes, the display sleeps or the launcher delays refreshing.
 - Integrate with W1: a countdown must stop or transition safely when a target is reached. Never display a negative countdown, continue counting an expired event as upcoming, or imply a new event if its published value is unavailable. If reliable rollover cannot be achieved, retain static times and an honest snapshot label.
 - Consider non-colour-only urgent emphasis in the final 10 minutes (e.g. amber and a label), with adequate contrast; make this optional.

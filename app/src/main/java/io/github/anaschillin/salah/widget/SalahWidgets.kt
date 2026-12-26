@@ -366,7 +366,7 @@ object WidgetUpdater {
             // Separate labels from the time fields so the countdown cannot shrink
             // one prayer time relative to the other. Both time fields share equal
             // width, height, gravity axis and font weight.
-            val primaryBase = label(jamaat, "jamaat", "Next Jamaat")
+            val primaryBase = label(jamaat, "Jamaat", "Next Jamaat")
             val countdown = snapshot.jamaatCountdown?.takeIf { appearance.showCountdown }?.let { "in ~$it" }
             val fullPrimaryLabel = primaryBase + (countdown?.let { " · $it" } ?: "")
             val primaryLabel = if (plan.inlineCountdown) fullPrimaryLabel else primaryBase
@@ -649,7 +649,7 @@ object WidgetUpdater {
             if (active && up) {
                 val sala = snapshot.salahDisplay
                 val jam = snapshot.jamaatDisplay
-                val labels = listOf(label(sala, "Next Salah", "begins"), label(jam, "Next Jamaat", "jamaat"))
+                val labels = listOf(label(sala, "Next Salah", "begins"), label(jam, "Next Jamaat", "Jamaat"))
                 val values = listOf(sala?.time ?: "—", jam?.time ?: "—")
                 val h = section(2.5f)
                 val ls = labels.minOf { fitSp(context, it, width / 2, h * 0.4f, 18, typography = appearance.typography) }
