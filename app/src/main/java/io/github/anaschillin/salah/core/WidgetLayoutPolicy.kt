@@ -26,11 +26,12 @@ object WidgetLayoutPolicy {
         // A separated secondary line is only appropriate when it has ample room.
         val footer = !compact && height >= 192 && countdown
         val body = (height - 2 * WidgetSizing.insetVertical(height) - (if (compact) 18 else 48) - 4 - (if (footer) 20 else 0)).coerceAtLeast(16)
-        val label = if (compact) body * 0.48f else body * 0.325f
+        val label = if (compact) body * 0.425f else body * 0.325f
         return Upcoming(compact, !compact, countdown && !footer && width >= 250,
             footer, (width - (if (compact) 24 else 72)).toFloat(),
             (width - 28) / 2f, label, body - label,
-            13, 32)
+            if (compact) 13 else WidgetSizing.grow(13, 17, body.toFloat(), 52f, 16f),
+            WidgetSizing.grow(32, 44, body.toFloat(), 50f, 5f))
     }
 
     data class Strip(
@@ -55,7 +56,8 @@ object WidgetLayoutPolicy {
         return Strip(fallback, refresh, (width - 24) / 5f - 6f,
             body * (if (both) 1.25f / 3.25f else 0.42f),
             body * (if (both) 1f / 3.25f else 0.58f),
-            14, 16,
+            WidgetSizing.grow(14, if (heightDp < 112) 15 else 18, body.toFloat(), 44f, 18f),
+            WidgetSizing.grow(16, if (heightDp < 112) 19 else 24, body.toFloat(), 44f, 10f),
             heightDp >= 112, !fallback && heightDp < 112)
     }
 
