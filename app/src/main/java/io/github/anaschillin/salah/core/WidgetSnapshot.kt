@@ -26,9 +26,10 @@ data class WidgetSnapshot(
     val stale: Boolean = false,
 ) {
     data class EventDisplay(val name: String, val time: String, val date: String?)
-    enum class RowState { NORMAL, NEXT_JAMAAT, PAST }
+    enum class RowState { NORMAL, NEXT_JAMAAT, PAST, NEXT_BEGINNING }
     data class Row(val name: String, val beginning: String, val jamaat: String,
-        val state: RowState = RowState.NORMAL, val context: String? = null)
+        val state: RowState = RowState.NORMAL, val context: String? = null,
+        val beginningState: RowState = RowState.NORMAL)
 
     /** Non-waking best-effort minute ticks only when the screen is interactive. */
     fun nextRefresh(now: Instant, interactive: Boolean, upcoming: Boolean): Instant? {
@@ -80,13 +81,20 @@ data class WidgetSnapshot(
                     dailyDate == today && passed(line.jamaat) -> RowState.PAST
                     else -> RowState.NORMAL
                 }
+                val nextBeginning = live.nextBeginning
+                val beginningState = when {
+                    nextBeginning != null && nextBeginning.event.at.toLocalDate() == dailyDate &&
+                        nextBeginning.name == line.name && nextBeginning.event.at.toLocalTime() == line.beginning -> RowState.NEXT_BEGINNING
+                    dailyDate == today && passed(line.beginning) -> RowState.PAST
+                    else -> RowState.NORMAL
+                }
                 val detail = when (line.name) {
                     "Fajr" -> dailyDay?.times?.get(PrayerField.SUNRISE)?.let { "Sunrise ${DashboardLogic.displayTime(it, use24Hour)}" }
                     "Jumu'ah" -> dailyDay?.times?.get(PrayerField.JUMUAH_KHUTBAH)?.let { "Khutbah ${DashboardLogic.displayTime(it, use24Hour)}" }
                     else -> null
                 }
                 Row(line.name, DashboardLogic.displayTime(line.beginning, use24Hour),
-                    DashboardLogic.displayTime(line.jamaat, use24Hour), state, detail)
+                    DashboardLogic.displayTime(line.jamaat, use24Hour), state, detail, beginningState)
             }.orEmpty()
             fun event(data: DashboardLogic.Highlight?): String {
                 if (data == null) return "—"

@@ -14,6 +14,7 @@ This living backlog tracks outstanding improvements to the standalone, offline p
 | A6 | Fajr and Tahajjud alarms | Separate opt-in alarms with configurable offsets and snooze; use derived last-third times only when valid. Verify exact-alarm capability and policy; no guaranteed delivery or silent fallback to wrong times. |
 | A7 | Multi-source and multi-mosque storage | Versioned SQLite migration for multiple mosques and successive years, transactional import and approval, renewal warnings, coverage checks, audited Ramadan overrides and optional local share/export via Android picker or chooser. |
 | A8 | Additional application modes | Monthly calendar, kiosk mode, vetted local backgrounds and Ramadan details; preserve current offline defaults and source semantics. |
+| A11 | Wear OS companion (high priority proposal; separate PRs) | Review a local-only transfer approach and dependency/privacy impact first; then implement an offline watch timetable, tile and complications against approved published values. Validate disconnected use, revision/expiry/deletion, Friday, midnight, timezone, battery and physical watches. No cloud or new permission without separate approval. |
 | A9 | Longer-term options | Qibla compass with sensor accuracy, optional tracking only after core reliability and explicit local prayer calculation fallback only if separately approved and clearly differentiated from published values. |
 
 

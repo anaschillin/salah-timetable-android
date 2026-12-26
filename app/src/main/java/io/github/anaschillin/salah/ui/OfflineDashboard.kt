@@ -28,6 +28,7 @@ import io.github.anaschillin.salah.core.IslamicNight
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.widget.WidgetUpdater
+import io.github.anaschillin.salah.widget.WidgetConfigActivity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -618,6 +619,7 @@ class OfflineDashboard(
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle("Display options")
             .setView(scroll)
+            .setNeutralButton("Widgets") { _, _ -> WidgetConfigActivity.showPicker(activity) }
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Apply") { _, _ ->
                 val selected = ids.entries.firstOrNull { it.value == choice.checkedRadioButtonId }?.key ?: current
