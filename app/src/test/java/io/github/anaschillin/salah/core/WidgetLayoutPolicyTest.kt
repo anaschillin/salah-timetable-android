@@ -47,4 +47,31 @@ class WidgetLayoutPolicyTest {
         assertFalse(both.allowSplitMeridiem)
         assertTrue(standard.allowSplitMeridiem)
     }
+
+    @Test fun dashboardCondensesWithoutChangingRequestedSectionsAndRestoresOnGrowth() {
+        fun plan(w: Int, h: Int, scale: Float = 1f) =
+            WidgetLayoutPolicy.hub(w, h, true, true, true, true, true, true, false, scale)
+        val minimum = plan(250, 280)
+        assertTrue(minimum.compact && minimum.upcoming && minimum.daily && minimum.estimate)
+        assertFalse(minimum.countdown || minimum.strip)
+        val expanded = plan(320, 390)
+        assertFalse(expanded.compact || expanded.estimate)
+        assertTrue(expanded.upcoming && expanded.countdown && expanded.strip && expanded.daily)
+        assertTrue(plan(320, 390, 1.5f).compact)
+        val short = plan(230, 210)
+        assertTrue(short.compact && short.upcoming)
+        assertFalse(short.daily)
+        assertTrue(minimum.section(7.5f) > short.section(2.5f))
+    }
+
+    @Test fun simplifiedDashboardHasIndependentEstimateBudgetAndNoAutoFallbackWhenItFits() {
+        val simple = WidgetLayoutPolicy.hub(250, 280, true, false, false, true, false, true, false)
+        val noEstimate = WidgetLayoutPolicy.hub(250, 280, true, false, false, true, false, false, false)
+        assertFalse(simple.compact)
+        assertTrue(simple.upcoming && simple.daily && simple.estimate)
+        assertFalse(noEstimate.estimate)
+        assertEquals(18f, noEstimate.bodyHeight - simple.bodyHeight, 0.01f)
+        val empty = WidgetLayoutPolicy.hub(250, 280, false, false, false, false, true, true, false)
+        assertFalse(empty.compact || empty.upcoming || empty.countdown || empty.strip || empty.daily)
+    }
 }

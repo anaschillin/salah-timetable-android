@@ -59,4 +59,60 @@ object WidgetLayoutPolicy {
             if (both) (if (heightDp < 112) 17 else 24) else (if (heightDp < 112) 19 else 28),
             heightDp >= 112, !fallback && heightDp < 112)
     }
+
+    /**
+     * Dashboard module geometry. The compact representation is derived, never saved.
+     * The shared 48dp action row and 12dp outer insets are reserved exactly once.
+     * Minima are conservative dp budgets at normal font scale, not launcher-cell counts.
+     */
+    data class Hub(
+        val compact: Boolean,
+        val upcoming: Boolean,
+        val countdown: Boolean,
+        val strip: Boolean,
+        val daily: Boolean,
+        val estimate: Boolean,
+        val bodyHeight: Float,
+        val totalWeight: Float,
+        val stripWeight: Float
+    ) {
+        fun section(weight: Float): Float = (bodyHeight * weight / totalWeight - 4f).coerceAtLeast(8f)
+    }
+
+    fun hub(widthDp: Int, heightDp: Int, upcoming: Boolean, countdown: Boolean,
+        strip: Boolean, daily: Boolean, bothStrip: Boolean, estimateAvailable: Boolean,
+        staleStamp: Boolean, fontScale: Float = 1f): Hub {
+        val width = widthDp.takeIf { it > 0 } ?: 320
+        val height = heightDp.takeIf { it > 0 } ?: 360
+        val scale = fontScale.coerceAtLeast(1f)
+        val stripWeight = if (bothStrip) 3.5f else 2.5f
+        fun weight(up: Boolean, timer: Boolean, film: Boolean, table: Boolean) =
+            ((if (up) 2.5f else 0f) + (if (timer) 2.5f else 0f) +
+                (if (film) stripWeight else 0f) + (if (table) 7.5f else 0f)).coerceAtLeast(1f)
+        val available = (height - 72 - if (staleStamp) 18 else 0).coerceAtLeast(0)
+        val normalEstimate = upcoming && !countdown && estimateAvailable
+        val normalBody = (available - if (normalEstimate) 18 else 0).coerceAtLeast(0).toFloat()
+        val normalWeight = weight(upcoming, countdown, strip, daily)
+        fun enough(enabled: Boolean, sectionWeight: Float, minimum: Float): Boolean =
+            !enabled || normalBody * sectionWeight / normalWeight >= minimum * scale
+        val selected = upcoming || countdown || strip || daily
+        val compact = selected && ((!enough(upcoming, 2.5f, 42f) ||
+            !enough(countdown, 2.5f, 42f) ||
+            !enough(strip, stripWeight, if (bothStrip) 62f else 52f) ||
+            !enough(daily, 7.5f, 120f)) ||
+            (strip && width < 270) || width < 230)
+        if (!compact) return Hub(false, upcoming, countdown, strip, daily,
+            normalEstimate, normalBody, normalWeight, stripWeight)
+
+        // On a constrained host keep both independent next events and, when there
+        // is room, the selected daily table. Explain temporarily hidden modules.
+        // An optional estimate is a separate line, not text crammed into a label.
+        val compactEstimate = estimateAvailable && (upcoming || countdown) && available >= 108
+        val compactBody = (available - 16 - if (compactEstimate) 18 else 0).coerceAtLeast(0).toFloat()
+        val keepDaily = daily && width >= 230 && compactBody * 0.75f >= 120f * scale &&
+            compactBody * 0.25f >= 40f * scale
+        return Hub(true, true, false, false, keepDaily, compactEstimate,
+            compactBody, weight(true, false, false, keepDaily), stripWeight)
+    }
+
 }
