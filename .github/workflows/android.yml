@@ -1,17 +1,48 @@
-name: Android offline proof of concept
+name: Android CI / Preview Release
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_preview && format('Android Preview Release · {0}', github.ref_name) || format('Android CI · {0} · {1}', github.event_name, github.head_ref || github.ref_name) }}
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'AGENTS.md'
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: 'Publish signed testing APK (trusted feature/* branch only)'
+        type: boolean
+        default: false
 permissions:
   contents: read
+# PR runs share a group across updates to the same PR; manual release requests
+# have independent groups so a CI cancellation cannot interrupt publishing.
+concurrency:
+  group: android-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'ci' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       version_name: ${{ steps.verify.outputs.version_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate requested preview release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_preview }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != refs/heads/feature/* ]]; then
+            echo "::error::Preview releases require a repository feature/* branch"
+            exit 1
+          fi
+          if [[ "$(git log -1 --format=%s)" == visual-review:* ]]; then
+            echo "::error::Visual-review commits are not eligible for prerelease publishing"
+            exit 1
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -58,9 +89,15 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
-          grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='43'" <<< "$BADGING"
+          # Read expected identity from the checked-in Gradle configuration;
+          # feature version bumps no longer need a separate workflow edit.
+          EXPECTED_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' app/build.gradle.kts)"
+          EXPECTED_NAME="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' app/build.gradle.kts)"
+          [[ "$EXPECTED_CODE" =~ ^[1-9][0-9]*$ ]]
+          [[ "$EXPECTED_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-poc$ ]]
+          grep -F "package: name='io.github.anaschillin.salah.offline.preview' versionCode='$EXPECTED_CODE'" <<< "$BADGING"
           VERSION_NAME="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<< "$BADGING")"
-          [[ "$VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$VERSION_NAME" == "$EXPECTED_NAME-preview" ]]
           printf 'version_name=%s\n' "$VERSION_NAME" >> "$GITHUB_OUTPUT"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i 'Signer #1 certificate SHA-256 digest: 84de5179bd9e6fc41b274d0c40908e833e1e82b1284c95a32f66cb30dbc19890'
           mkdir -p dist
@@ -74,12 +111,12 @@ jobs:
           retention-days: 14
 
   preview-release:
-    # Publish only builds from trusted, same-repository feature-branch pushes
-    # (or manual reruns on those branches). Never grant write access to a PR
-    # build or publish from main, forks, or tag pushes.
-    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/heads/feature/') && !startsWith(github.event.head_commit.message, 'visual-review:') }}
+    # Only an explicit trusted feature-branch dispatch can publish. PR builds
+    # and ordinary pushes never receive write permissions.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_preview && startsWith(github.ref, 'refs/heads/feature/') }}
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       actions: read
@@ -99,7 +136,7 @@ jobs:
           APK=salah-timetable-android-preview.apk
           test -s "$APK"
           sha256sum "$APK" > "$APK.sha256"
-          [[ "$VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-poc-preview$ ]]
           TAG="preview-${VERSION_NAME}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           NOTES="Private testing build from ${GITHUB_REF_NAME} at ${GITHUB_SHA}.
           CI: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
