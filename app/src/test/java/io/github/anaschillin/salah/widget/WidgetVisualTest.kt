@@ -629,6 +629,60 @@ class WidgetVisualTest {
         render("hub-preset-large", 360, 460, WidgetUpdater.hubViews(context, active, 360, 460, large))
     }
 
+    @Test fun roomySamsungAspectRatioWidgetsUseAvailableSpace() {
+        // Representative bounds inferred from the physical screenshots' aspect ratios,
+        // not a claim about the precise dp values reported by One UI.
+        val data = snapshot("2026-12-24T20:50:00Z")
+        val style = WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT)
+        val scaled = context.resources.displayMetrics.scaledDensity
+        fun complete(root: View, id: Int, minimumSp: Int): TextView {
+            val cell = root.findViewById<TextView>(id)
+            var node: View? = cell
+            while (node != null) {
+                assertTrue("Visible value: ${cell.text}", node.visibility == View.VISIBLE)
+                node = node.parent as? View
+            }
+            assertTrue("Readable ${cell.text}: ${cell.textSize / scaled}sp", cell.textSize >= minimumSp * scaled - 0.5f)
+            val l = cell.layout
+            assertTrue("Complete ${cell.text}",
+                l.height <= cell.height && l.getLineEnd(l.lineCount - 1) == cell.text.length &&
+                    (0 until l.lineCount).all { l.getEllipsisCount(it) == 0 && l.getLineWidth(it) <= cell.width + 1 })
+            return cell
+        }
+
+        val daily = render("daily-roomy-one-ui", 330, 400,
+            WidgetUpdater.dailyViews(context, data, 330, 400, style))
+        assertTrue(daily.findViewById<View>(R.id.widget_table).visibility == View.VISIBLE)
+        val begins = complete(daily, R.id.widget_begin_0, 21)
+        val jamaat = complete(daily, R.id.widget_jamaat_0, 21)
+        assertTrue(begins.textSize == jamaat.textSize)
+        complete(daily, R.id.widget_name_0, 19)
+
+        val square = render("square-roomy-one-ui", 160, 190,
+            WidgetUpdater.squareViews(context, data, style, 160, 190))
+        complete(square, R.id.widget_square_time, 40)
+        complete(square, R.id.widget_square_label, 14)
+        complete(square, R.id.widget_square_countdown, 12)
+
+        val hub = render("hub-roomy-one-ui", 330, 400,
+            WidgetUpdater.hubViews(context, data, 330, 400, style))
+        complete(hub, R.id.hub_countdown_time, 18)
+        complete(hub, R.id.hub_table_jamaat_0, 17)
+
+        val upcoming = render("upcoming-roomy-one-ui", 330, 92,
+            WidgetUpdater.upcomingViews(context, data, 330, 92, style))
+        val left = complete(upcoming, R.id.widget_next_salah, 23)
+        val right = complete(upcoming, R.id.widget_next_jamaat, 23)
+        assertTrue(left.textSize == right.textSize)
+        val dual = style.copy(stripContent = WidgetAppearance.StripContent.BOTH)
+        val slim = render("strip-both-roomy-one-ui", 330, 84,
+            WidgetUpdater.stripViews(context, data, 330, dual, 84))
+        val tall = render("strip-both-roomy-one-ui-expanded", 330, 164,
+            WidgetUpdater.stripViews(context, data, 330, dual, 164))
+        assertTrue(tall.findViewById<TextView>(R.id.widget_strip_0).textSize >
+            slim.findViewById<TextView>(R.id.widget_strip_0).textSize)
+    }
+
     @Test fun otherWidgetsResizeWithoutClipping() {
         val active = snapshot("2026-12-24T14:12:00Z")
         val twelveHour = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T14:12:00Z"), false)
