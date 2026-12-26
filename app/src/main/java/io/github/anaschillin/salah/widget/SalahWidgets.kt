@@ -34,7 +34,7 @@ import java.util.concurrent.Executors
 abstract class SalahWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action in listOf(WidgetUpdater.REFRESH_ACTION, WidgetUpdater.SCHEDULED_ACTION,
-                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) {
+                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
             WidgetUpdater.refresh(context, goAsync())
         } else {
             super.onReceive(context, intent)
@@ -47,6 +47,7 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         WidgetAppearance.remove(context, appWidgetIds)
+        if (this is DashboardHubWidget) WidgetAppearance.forgetHubPlacements(context, appWidgetIds)
         WidgetUpdater.refresh(context, goAsync())
     }
 
@@ -82,6 +83,7 @@ object WidgetUpdater {
                 val square = manager.getAppWidgetIds(ComponentName(app, SquareJamaatWidget::class.java))
                 val strip = manager.getAppWidgetIds(ComponentName(app, JamaatStripWidget::class.java))
                 val hub = manager.getAppWidgetIds(ComponentName(app, DashboardHubWidget::class.java))
+                WidgetAppearance.observeHubPlacements(app, hub)
                 if (daily.isEmpty() && upcoming.isEmpty() && square.isEmpty() && strip.isEmpty() && hub.isEmpty()) {
                     schedule(app, null)
                     return@execute
