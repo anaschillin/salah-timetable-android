@@ -2,11 +2,13 @@ package io.github.anaschillin.salah.core
 
 /** Conservative font scaling based on available launcher space, not screen resolution. */
 object WidgetSizing {
-    fun dailyTextSp(widthDp: Int, heightDp: Int): Float {
+    fun dailyTextSp(widthDp: Int, heightDp: Int, contextRows: Int = 2, showMosque: Boolean = true): Float {
         if (widthDp <= 0 || heightDp <= 0) return 13f
-        // Reserve header/padding and room for contextual Sunrise/Khutbah rows.
+        // Reserve only the header and context rows that are actually displayed.
         // Both dimensions constrain typography; scale progressively on resize.
-        return kotlin.math.floor(minOf((widthDp - 32) / 12.6f, (heightDp - 46) / 8.5f))
+        val header = if (showMosque) 46 else 34
+        val rowBudget = 7.5f + contextRows.coerceIn(0, 2) * 0.5f
+        return kotlin.math.floor(minOf((widthDp - 32) / 12.6f, (heightDp - header) / rowBudget))
             .coerceIn(10f, 32f)
     }
 

@@ -162,14 +162,17 @@ object WidgetUpdater {
         max: Int, bold: Boolean = false, lines: Int = 1): Float {
         val metrics = context.resources.displayMetrics
         val w = ((width - 1) * metrics.density).toInt().coerceAtLeast(1)
-        val h = ((height - 1) * metrics.density).toInt().coerceAtLeast(1)
+        val h = ((height - 1.5f) * metrics.density).toInt().coerceAtLeast(1)
         val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
         for (sp in max downTo 7) {
             paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics)
-            val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
-                .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build()
+            val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
+                .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+            // TextView includes extra line spacing for fallback fonts (e.g. ✓).
+            if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true)
+            val layout = builder.build()
             if (layout.lineCount <= lines && layout.height <= h &&
                 (0 until layout.lineCount).all { layout.getLineWidth(it) <= w }) return sp.toFloat()
         }
@@ -262,7 +265,11 @@ object WidgetUpdater {
             val colors = WidgetColors.resolve(context, appearance.theme)
             common(this, snapshot, snapshot.dailyDate, appearance, colors)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
-            val size = WidgetSizing.dailyTextSp(widthDp, heightDp)
+            val showMosque = appearance.showMosque && snapshot.mosque.isNotEmpty()
+            setViewVisibility(R.id.widget_header_spacer, if (showMosque) View.INVISIBLE else View.GONE)
+            font(R.id.widget_date, if (showMosque) 12f else fitSp(context, snapshot.dailyDate,
+                ((widthDp.takeIf { it > 0 } ?: 286) - 80).toFloat(), 20f, 16))
+            val size = WidgetSizing.dailyTextSp(widthDp, heightDp, snapshot.rows.count { it.context != null }, showMosque)
             setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, minOf(size, 16f))
             for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat)) {
                 setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, size - 2f))
@@ -326,11 +333,13 @@ object WidgetUpdater {
             val eventDate = jamaat?.date?.takeIf { it == salah?.date } ?: snapshot.date
             val colors = WidgetColors.resolve(context, appearance.theme)
             common(this, snapshot, eventDate, appearance, colors)
+            font(R.id.widget_date, if (appearance.showMosque && snapshot.mosque.isNotEmpty()) 12f
+                else fitSp(context, eventDate, ((widthDp.takeIf { it > 0 } ?: 286) - 84).toFloat(),
+                    if (compact) 18f else 24f, 16))
             setTextColor(R.id.widget_next_jamaat, colors.ink)
             setTextColor(R.id.widget_next_salah, colors.ink)
             setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
-            // Native TextView autosizing measures the actual RemoteViews bounds, including
-            // host padding, 12-hour time strings and the selected font size.
+            // Size the labels and matching time fields against the reported host bounds.
             setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, if (compact) 14f else 16f)
             fun label(event: WidgetSnapshot.EventDisplay?, suffix: String, fallback: String): String {
                 if (event == null) return fallback
@@ -338,7 +347,7 @@ object WidgetUpdater {
             }
             // Separate labels from the time fields so the countdown cannot shrink
             // one prayer time relative to the other. Both time fields share equal
-            // width, height, gravity axis, font weight and native autosize bounds.
+            // width, height, gravity axis and font weight.
             val primaryLabel = label(jamaat, "jamaat", "Next Jamaat") +
                 (snapshot.jamaatCountdown?.takeIf { appearance.showCountdown }?.let { " · in ~$it" } ?: "")
             val secondaryLabel = label(salah, "begins", "Next Salah")
@@ -350,6 +359,8 @@ object WidgetUpdater {
             setTextViewText(R.id.widget_next_salah, salah?.time ?: "—")
             val w = ((widthDp.takeIf { it > 0 } ?: 286) - 36) / 2f
             val h = ((heightDp.takeIf { it > 0 } ?: 130) - (if (compact) 38 else 72)).coerceAtLeast(16)
+            // The countdown is inline, so hiding it frees horizontal label space,
+            // not an extra row. Keep the time allocation stable and refit each label.
             val labelH = h * if (compact) 0.4f else 0.325f
             val valueH = h - labelH
             val size = minOf(fitSp(context, jamaat?.time ?: "—", w, valueH, 72, true),
@@ -376,9 +387,14 @@ object WidgetUpdater {
             setTextColor(R.id.widget_date, colors.muted)
             setTextColor(R.id.widget_updated, colors.muted)
             setTextColor(R.id.widget_square_time, colors.ink)
-            setTextViewText(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "")
-            setViewVisibility(R.id.widget_mosque, if (appearance.showMosque) View.VISIBLE else View.GONE)
+            val showMosque = appearance.showMosque && snapshot.mosque.isNotEmpty()
+            setTextViewText(R.id.widget_mosque, if (showMosque) snapshot.mosque else "")
+            setViewVisibility(R.id.widget_mosque, if (showMosque) View.VISIBLE else View.GONE)
+            val dateBesideRefresh = !showMosque && widthDp >= 144
+            // Narrow squares need the date on its own full-width line below refresh.
+            setViewVisibility(R.id.widget_header_spacer, if (!showMosque && !dateBesideRefresh) View.VISIBLE else View.GONE)
             setTextViewText(R.id.widget_date, date)
+            font(R.id.widget_date, fitSp(context, date, (widthDp - (if (dateBesideRefresh) 72 else 24)).toFloat(), 18f, 14))
             setTextViewText(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) "As of ${snapshot.updated}" else "")
             setViewVisibility(R.id.widget_updated, if (snapshot.stale && snapshot.updated.isNotEmpty()) View.VISIBLE else View.GONE)
             val status = snapshot.status.ifEmpty { if (event == null) "No next Jamaat" else "" }
@@ -402,7 +418,7 @@ object WidgetUpdater {
             }
             setTextViewText(R.id.widget_square_time, content)
             font(R.id.widget_square_time, fitSp(context, content, (widthDp - 24).toFloat(),
-                (heightDp - 56 - (if (snapshot.stale) 18 else 0)).toFloat(), 80, true, if (countdown == null) 2 else 3))
+                (heightDp - (if (dateBesideRefresh) 38 else 56) - (if (snapshot.stale && snapshot.updated.isNotEmpty()) 18 else 0)).toFloat(), 80, true, if (countdown == null) 2 else 3))
 
             setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. ${countdown?.let { "Approximate countdown $it as of ${snapshot.updated}" } ?: ""}")
             attachActions(context, this, SquareJamaatWidget::class.java)
@@ -461,8 +477,8 @@ object WidgetUpdater {
             }
             val split = allTimes.any { it.contains(' ') } && heightDp >= 112
             fun formatted(value: String) = if (split) value.replace(' ', '\n') else value
-            val labelHeight = bodyHeight * if (both) 0.285f else 0.375f
-            val timeHeight = bodyHeight * if (both) 0.3575f else 0.625f
+            val labelHeight = bodyHeight * if (both) (0.8f / 2.8f) else 0.375f
+            val timeHeight = bodyHeight * if (both) (1f / 2.8f) else 0.625f
             val labelSize = snapshot.rows.minOfOrNull { row ->
                 val state = if (beginningOnly) row.beginningState else row.state
                 fitSp(context, (if (both) "" else marker(state)) + row.name, cellWidth, labelHeight, 30)

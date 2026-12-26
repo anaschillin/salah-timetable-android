@@ -18,6 +18,12 @@ class WidgetSizingTest {
         assertFalse(WidgetSizing.compactUpcoming(0))
     }
 
+    @Test fun hiddenHeaderAndAbsentContextFreeSpaceButDoNotOverrideWidthLimit() {
+        assertTrue(WidgetSizing.dailyTextSp(350, 190, 1, false) > WidgetSizing.dailyTextSp(350, 190, 1, true))
+        assertTrue(WidgetSizing.dailyTextSp(350, 190, 0, true) > WidgetSizing.dailyTextSp(350, 190, 2, true))
+        assertEquals(WidgetSizing.dailyTextSp(245, 320, 0, false), WidgetSizing.dailyTextSp(245, 320, 2, true), 0f)
+    }
+
     @Test fun largerWidgetsUseMoreReadableTypeButNarrowOnesDoNotOvergrow() {
         assertEquals(25f, WidgetSizing.dailyTextSp(350, 320), 0f)
         assertEquals(17f, WidgetSizing.dailyTextSp(250, 240), 0f)
