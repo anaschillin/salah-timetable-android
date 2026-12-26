@@ -242,6 +242,50 @@ class WidgetVisualTest {
         return root
     }
 
+    @Test fun pickerPreviewsUseSyntheticNativeLayoutsAndHaveLegacyImages() {
+        val entries = listOf(
+            Triple(R.xml.widget_daily_info, "daily", 320 to 240),
+            Triple(R.xml.widget_upcoming_info, "upcoming", 320 to 92),
+            Triple(R.xml.widget_square_info, "square", 160 to 190),
+            Triple(R.xml.widget_strip_info, "strip", 320 to 92),
+            Triple(R.xml.widget_hub_info, "hub", 320 to 390))
+        val ns = "http://schemas.android.com/apk/res/android"
+        val density = context.resources.displayMetrics.density
+        for ((provider, name, dims) in entries) {
+            val parser = context.resources.getXml(provider)
+            try {
+                while (parser.next() != org.xmlpull.v1.XmlPullParser.START_TAG) { }
+                val layout = parser.getAttributeResourceValue(ns, "previewLayout", 0)
+                val drawable = parser.getAttributeResourceValue(ns, "previewImage", 0)
+                val description = parser.getAttributeResourceValue(ns, "description", 0)
+                assertTrue("$name picker metadata", layout != 0 && drawable != 0 && description != 0)
+                assertTrue(context.getString(description).isNotBlank())
+                assertTrue(context.getDrawable(drawable) != null)
+                val root = RemoteViews(context.packageName, layout).apply(context, FrameLayout(context))
+                val w = (dims.first * density).toInt()
+                val h = (dims.second * density).toInt()
+                root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, w, h)
+                fun texts(v: View): List<TextView> = if (v is TextView) listOf(v)
+                    else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+                    else emptyList()
+                val visible = texts(root).filter { it.visibility == View.VISIBLE }
+                assertTrue("$name contains sample date", visible.any { it.text.contains("Thu 24 Dec") })
+                assertTrue("$name contains sample time", visible.any { it.text.contains("15:00") })
+                assertTrue("$name contains no live loading status", visible.none { it.text.contains("Loading") })
+                val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                bitmap.density = context.resources.displayMetrics.densityDpi
+                root.draw(Canvas(bitmap))
+                val dir = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
+                File(dir, "picker-$name.png").outputStream().use {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                bitmap.recycle()
+            } finally { parser.close() }
+        }
+    }
+
     @Test fun dashboardSectionsReflowAndKeepPublishedTimes() {
         val active = snapshot("2026-12-24T14:12:00Z")
         val defaults = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
