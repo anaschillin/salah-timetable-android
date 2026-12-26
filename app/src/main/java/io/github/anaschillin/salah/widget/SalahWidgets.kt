@@ -290,6 +290,12 @@ object WidgetUpdater {
             val beginnings = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
             val backgrounds = intArrayOf(R.id.widget_highlight_0, R.id.widget_highlight_1, R.id.widget_highlight_2, R.id.widget_highlight_3, R.id.widget_highlight_4)
+            val timeWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 32) / 3.85f
+            val timeSize = snapshot.rows.flatMap { listOf(it.beginning, it.jamaat) }
+                .ifEmpty { listOf("—") }.minOf { value ->
+                    minOf(WidgetSizing.dailyTimeSp(widthDp, size, value.length > 5),
+                        fitSp(context, value, timeWidth, size * 1.5f, size.toInt(), true))
+                }
             for (index in names.indices) {
                 val row = snapshot.rows.getOrNull(index)
                 val highlight = row?.state == WidgetSnapshot.RowState.NEXT_JAMAAT
@@ -301,11 +307,7 @@ object WidgetUpdater {
                 setInt(backgrounds[index], "setBackgroundResource", colors.highlightBackground)
                 setViewVisibility(backgrounds[index], if (highlight) View.VISIBLE else View.GONE)
                 for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
-                    val value = if (id == beginnings[index]) row?.beginning else row?.jamaat
-                    val timeWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 32) / 3.85f
-                    val cellSize = if (id == names[index]) size else minOf(
-                        WidgetSizing.dailyTimeSp(widthDp, size, (value?.length ?: 0) > 5),
-                        fitSp(context, value ?: "—", timeWidth, size * 1.5f, size.toInt(), true))
+                    val cellSize = if (id == names[index]) size else timeSize
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, cellSize)
                     setTextColor(id, if (id == beginnings[index] && row?.state != WidgetSnapshot.RowState.PAST && !highlight)
                         colors.muted else ink)
@@ -578,16 +580,25 @@ object WidgetUpdater {
         appearance: WidgetAppearance = WidgetAppearance(), widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_hub).apply {
             val colors = WidgetColors.resolve(context, appearance.theme)
-            val up = appearance.shows(WidgetAppearance.HubModule.UPCOMING)
-            val timer = appearance.shows(WidgetAppearance.HubModule.COUNTDOWN)
-            val strip = appearance.shows(WidgetAppearance.HubModule.STRIP)
-            val daily = appearance.shows(WidgetAppearance.HubModule.DAILY)
+            val requestedUp = appearance.shows(WidgetAppearance.HubModule.UPCOMING)
+            val requestedTimer = appearance.shows(WidgetAppearance.HubModule.COUNTDOWN)
+            val requestedStrip = appearance.shows(WidgetAppearance.HubModule.STRIP)
+            val requestedDaily = appearance.shows(WidgetAppearance.HubModule.DAILY)
             val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
             val beginningOnly = appearance.stripContent == WidgetAppearance.StripContent.BEGINNING
+            val estimate = snapshot.jamaatCountdown?.takeIf { appearance.showCountdown && snapshot.jamaatDisplay != null }
+            val plan = WidgetLayoutPolicy.hub(widthDp, heightDp, requestedUp, requestedTimer,
+                requestedStrip, requestedDaily && snapshot.rows.isNotEmpty(), both, estimate != null,
+                snapshot.stale && snapshot.updated.isNotEmpty(), context.resources.configuration.fontScale)
+            val up = plan.upcoming
+            val timer = plan.countdown
+            val strip = plan.strip
+            val daily = plan.daily
             val date = if (strip || daily) snapshot.dailyDate else snapshot.date
             common(this, snapshot, date, appearance, colors)
             val status = snapshot.status.ifEmpty {
-                if (!(up || timer || strip || daily)) "Choose dashboard sections in widget settings"
+                if (!(requestedUp || requestedTimer || requestedStrip || requestedDaily)) "Choose dashboard sections in widget settings"
+                else if (!(up || timer || strip || daily)) "No approved times for this date"
                 else ""
             }
             setTextViewText(R.id.widget_status, status)
@@ -599,21 +610,31 @@ object WidgetUpdater {
             visible(R.id.hub_strip_one, strip && !both)
             visible(R.id.hub_strip_both, strip && both)
             visible(R.id.hub_daily, daily)
+            visible(R.id.hub_upcoming_estimate, plan.estimate)
+            visible(R.id.hub_compact_notice, plan.compact)
             val width = (widthDp - 24).coerceAtLeast(48).toFloat()
-            // XML: 12dp top/bottom, 22dp header, optional stale stamp,
-            // and 2dp padding above and below each visible module.
-            val body = (heightDp - 46 - (if (snapshot.stale && snapshot.updated.isNotEmpty()) 18 else 0)).coerceAtLeast(20)
-            val stripWeight = if (both) 3.5f else 2.5f
-            val weight = ((if (up) 2.5f else 0f) + (if (timer) 2.5f else 0f) +
-                (if (strip) stripWeight else 0f) + (if (daily) 7.5f else 0f)).coerceAtLeast(1f)
-            fun section(w: Float) = (body * w / weight - 4).coerceAtLeast(8f)
+            val headerWidth = (width - 96).coerceAtLeast(20f)
+            font(R.id.widget_mosque, fitSp(context, "My Mosque", headerWidth, 21f, 14, true))
+            font(R.id.widget_date, fitSp(context, date, headerWidth, 18f, 12))
+            val compactNotice = "Compact view · resize for all sections"
+            setTextViewText(R.id.hub_compact_notice, compactNotice)
+            setTextColor(R.id.hub_compact_notice, colors.muted)
+            font(R.id.hub_compact_notice, fitSp(context, compactNotice, width, 16f, 11))
+            val estimateText = estimate?.let { "Next Jamaat · in ~$it" } ?: ""
+            setTextViewText(R.id.hub_upcoming_estimate, estimateText)
+            setTextColor(R.id.hub_upcoming_estimate, colors.accent)
+            font(R.id.hub_upcoming_estimate, fitSp(context, estimateText, width, 18f, 13))
+            setContentDescription(R.id.hub_upcoming_estimate, "Approximate next Jamaat countdown $estimateText as of ${snapshot.updated}")
+            val stripWeight = plan.stripWeight
+            fun section(w: Float) = plan.section(w)
             fun cell(id: Int, text: CharSequence, sp: Float, ink: Int = colors.ink) {
                 setTextViewText(id, text)
                 setTextColor(id, ink)
                 font(id, sp)
             }
             fun label(event: WidgetSnapshot.EventDisplay?, fallback: String, suffix: String): String =
-                event?.let { "${it.name} $suffix" + (it.date?.takeIf { d -> d != date }?.let { d -> " · $d" } ?: "") } ?: fallback
+                event?.let { "${it.name} $suffix" +
+                    ((it.date ?: snapshot.date).takeIf { d -> d != date }?.let { d -> " · $d" } ?: "") } ?: fallback
             fun rowInk(state: WidgetSnapshot.RowState?): Int = when (state) {
                 WidgetSnapshot.RowState.NEXT_JAMAAT, WidgetSnapshot.RowState.NEXT_BEGINNING -> colors.accent
                 WidgetSnapshot.RowState.PAST -> if (appearance.dimPast) colors.past else colors.ink
@@ -628,8 +649,7 @@ object WidgetUpdater {
             if (active && up) {
                 val sala = snapshot.salahDisplay
                 val jam = snapshot.jamaatDisplay
-                val labels = listOf(label(sala, "Next Salah", "begins"), label(jam, "Next Jamaat", "jamaat") +
-                    (snapshot.jamaatCountdown?.takeIf { appearance.showCountdown && !timer }?.let { " · in ~$it" } ?: ""))
+                val labels = listOf(label(sala, "Next Salah", "begins"), label(jam, "Next Jamaat", "jamaat"))
                 val values = listOf(sala?.time ?: "—", jam?.time ?: "—")
                 val h = section(2.5f)
                 val ls = labels.minOf { fitSp(context, it, width / 2, h * 0.4f, 18, typography = appearance.typography) }
@@ -740,7 +760,8 @@ object WidgetUpdater {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 setOnClickPendingIntent(R.id.hub_settings, configure)
                 setOnClickPendingIntent(R.id.hub_header, configure)
-                if (!(up || timer || strip || daily)) setOnClickPendingIntent(R.id.widget_status, configure)
+                if (!(requestedUp || requestedTimer || requestedStrip || requestedDaily))
+                    setOnClickPendingIntent(R.id.widget_status, configure)
             }
         }
 }

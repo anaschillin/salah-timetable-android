@@ -105,21 +105,31 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         body.addView(text(kind.title, 25f))
         var refreshPreview: () -> Unit = {}
-        fun toggle(label: String, selected: Boolean, update: (Boolean) -> Unit) {
-            body.addView(MaterialSwitch(this).apply {
+        fun toggle(label: String, selected: Boolean, update: (Boolean) -> Unit): MaterialSwitch =
+            MaterialSwitch(this).apply {
                 text = label
                 setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
                 minHeight = dp(48)
                 isChecked = selected
                 setOnCheckedChangeListener { _, enabled -> update(enabled); refreshPreview() }
-            })
-        }
+                body.addView(this)
+            }
         if (kind == WidgetKind.HUB) {
             body.addView(text("Dashboard sections", 18f))
-            for (module in WidgetAppearance.HubModule.entries) {
+            val switches = WidgetAppearance.HubModule.entries.associateWith { module ->
                 toggle(module.title, appearance.shows(module)) { appearance = appearance.withModule(module, it) }
             }
-            body.addView(text("Hidden sections free space for the remaining sections.", 12f))
+            body.addView(com.google.android.material.button.MaterialButton(this).apply {
+                text = "Use next times and timetable"
+                minHeight = dp(48)
+                setOnClickListener {
+                    switches.forEach { (module, control) ->
+                        control.isChecked = module == WidgetAppearance.HubModule.UPCOMING ||
+                            module == WidgetAppearance.HubModule.DAILY
+                    }
+                }
+            })
+            body.addView(text("Hidden sections free space. Smaller placements may use a compact view; resize to restore your selected sections.", 12f))
         }
         body.addView(text("Widget preview", 14f))
         // Never embed launcher RemoteViews directly into the activity hierarchy.

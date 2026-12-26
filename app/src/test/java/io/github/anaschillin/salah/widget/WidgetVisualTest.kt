@@ -88,6 +88,22 @@ class WidgetVisualTest {
                 (0 until dateLayout.lineCount).all { dateLayout.getEllipsisCount(it) == 0 && dateLayout.getLineWidth(it) <= date.width + 1 } &&
                 dateLayout.height <= date.height)
         }
+        if (name.startsWith("hub")) {
+            val settings = root.findViewById<View>(R.id.hub_settings)
+            val settingsBounds = android.graphics.Rect(0, 0, settings.width, settings.height)
+            root.offsetDescendantRectToMyCoords(settings, settingsBounds)
+            assertTrue("$name: settings target", settings.width >= 48 * density && settings.height >= 48 * density)
+            assertTrue("$name: independent action targets", settingsBounds.right <= refreshBounds.left)
+            for (id in listOf(R.id.hub_upcoming, R.id.hub_countdown, R.id.hub_strip_one,
+                R.id.hub_strip_both, R.id.hub_daily, R.id.hub_upcoming_estimate)) {
+                val module = root.findViewById<View>(id)
+                if (module.visibility == View.VISIBLE) {
+                    val bounds = android.graphics.Rect(0, 0, module.width, module.height)
+                    root.offsetDescendantRectToMyCoords(module, bounds)
+                    assertTrue("$name: actions above visible module", bounds.top >= refreshBounds.bottom)
+                }
+            }
+        }
         if (name.startsWith("upcoming")) {
             val beginning = root.findViewById<TextView>(R.id.widget_next_salah)
             val jamaat = root.findViewById<TextView>(R.id.widget_next_jamaat)
@@ -247,7 +263,18 @@ class WidgetVisualTest {
         assertTrue(b.textSize > a.textSize && b.text == a.text)
         val min = render("hub-minimum", 250, 280,
             WidgetUpdater.hubViews(context, active, 250, 280, defaults))
-        assertTrue(min.findViewById<TextView>(R.id.hub_strip_both_time_4).text.toString().contains("18:15"))
+        assertTrue(min.findViewById<View>(R.id.hub_compact_notice).visibility == View.VISIBLE)
+        assertTrue(min.findViewById<View>(R.id.hub_upcoming).visibility == View.VISIBLE)
+        assertTrue(min.findViewById<View>(R.id.hub_daily).visibility == View.VISIBLE)
+        assertTrue(min.findViewById<View>(R.id.hub_strip_both).visibility == View.GONE)
+        assertTrue(min.findViewById<View>(R.id.hub_countdown).visibility == View.GONE)
+        for (id in listOf(R.id.hub_salah_time, R.id.hub_jamaat_time, R.id.hub_table_begin_4,
+            R.id.hub_table_jamaat_4, R.id.hub_upcoming_estimate, R.id.hub_compact_notice)) checkTimes(min, id)
+        assertTrue(min.findViewById<TextView>(R.id.hub_table_jamaat_4).text.toString() == "18:15")
+        // Reapply the same preferences at a larger host size; no settings write required.
+        WidgetUpdater.hubViews(context, active, 320, 390, defaults).reapply(context, min)
+        assertTrue(ids.all { min.findViewById<View>(it).visibility == View.VISIBLE })
+        assertTrue(min.findViewById<View>(R.id.hub_compact_notice).visibility == View.GONE)
         val stripOnly = defaults.copy(hubModules = WidgetAppearance.HubModule.STRIP.bit)
         val expanded = render("hub-strip-only", 320, 390,
             WidgetUpdater.hubViews(context, active, 320, 390, stripOnly))
@@ -257,6 +284,33 @@ class WidgetVisualTest {
             WidgetUpdater.hubViews(context, active, 320, 390, defaults.copy(hubModules = 0)))
         assertTrue(ids.all { empty.findViewById<View>(it).visibility == View.GONE })
         assertTrue(empty.findViewById<TextView>(R.id.widget_status).text.toString().contains("Choose dashboard sections"))
+    }
+
+    @Test fun dashboardCompactPreservesDateAndSettingsAndSeparateEstimate() {
+        val tomorrow = WidgetSnapshot.create(table, "Long Masjid Name That May Ellipsize", zone,
+            Instant.parse("2026-12-24T20:12:00Z"), false)
+        val all = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
+        val compact = render("hub-compact-12h-tomorrow", 250, 280,
+            WidgetUpdater.hubViews(context, tomorrow, 250, 280, all))
+        assertTrue(compact.findViewById<TextView>(R.id.widget_date).text.toString() == tomorrow.dailyDate)
+        assertTrue(compact.findViewById<TextView>(R.id.hub_salah_time).text.toString() == tomorrow.salahDisplay!!.time)
+        assertTrue(compact.findViewById<TextView>(R.id.hub_jamaat_time).text.toString() == tomorrow.jamaatDisplay!!.time)
+        assertTrue(compact.findViewById<View>(R.id.hub_upcoming_estimate).visibility == View.VISIBLE)
+
+        val simple = all.copy(hubModules = WidgetAppearance.HubModule.UPCOMING.bit or WidgetAppearance.HubModule.DAILY.bit)
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val shown = render("hub-simplified", 320, 390, WidgetUpdater.hubViews(context, active, 320, 390, simple))
+        val hidden = render("hub-simplified-no-estimate", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, simple.copy(showCountdown = false)))
+        assertTrue(shown.findViewById<View>(R.id.hub_upcoming_estimate).visibility == View.VISIBLE)
+        assertTrue(hidden.findViewById<View>(R.id.hub_upcoming_estimate).visibility == View.GONE)
+        assertTrue(hidden.findViewById<View>(R.id.hub_daily).height > shown.findViewById<View>(R.id.hub_daily).height)
+        val missing = WidgetSnapshot.create(null, null, null, Instant.parse("2026-12-24T14:12:00Z"), true, true)
+        val empty = render("hub-compact-unavailable", 250, 280,
+            WidgetUpdater.hubViews(context, missing, 250, 280, all))
+        assertTrue(empty.findViewById<View>(R.id.widget_status).visibility == View.VISIBLE)
+        assertTrue(empty.findViewById<View>(R.id.hub_upcoming).visibility == View.GONE)
+        assertTrue(empty.findViewById<View>(R.id.hub_compact_notice).visibility == View.GONE)
     }
 
     @Test fun dashboardAllModuleCombinationsAndIndependentDailyColumns() {
@@ -542,7 +596,13 @@ class WidgetVisualTest {
         render("upcoming-compact-resize", 180, 64, WidgetUpdater.upcomingViews(context, active, 180, 64))
         render("square-compact-resize", 96, 96, WidgetUpdater.squareViews(context, active, widthDp = 96, heightDp = 96))
         render("daily-expanded", 350, 320, WidgetUpdater.dailyViews(context, active, 350, 320))
-        render("daily-expanded-12h", 350, 320, WidgetUpdater.dailyViews(context, twelveHour, 350, 320))
+        val daily12h = render("daily-expanded-12h", 350, 320, WidgetUpdater.dailyViews(context, twelveHour, 350, 320))
+        val peerTimeIds = listOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3,
+            R.id.widget_begin_4, R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2,
+            R.id.widget_jamaat_3, R.id.widget_jamaat_4)
+        assertTrue("All daily published times share one fitted font", peerTimeIds.map {
+            daily12h.findViewById<TextView>(it).textSize
+        }.distinct().size == 1)
         render("daily-minimum-12h", 250, 156, WidgetUpdater.dailyViews(context, twelveHour, 250, 156))
     }
 
