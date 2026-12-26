@@ -4,11 +4,15 @@ Applies to the entire Salah Timetable Android repository.
 
 ## Required workflow for every task
 
-1. Read this file, [README.md](README.md), the [implementation roadmap](docs/implementation-roadmap.md), and the [widget enhancement roadmap](docs/widget-enhancement-roadmap.md) before planning or editing. Read other relevant documents and inspect the current code, configuration and tests; do not rely on past conversation or outdated documentation.
+1. Read this file, [README.md](README.md), the [implementation roadmap](docs/implementation-roadmap.md), and the [widget enhancement roadmap](docs/widget-enhancement-roadmap.md), and the [design baseline](docs/design-baseline.md) before planning or editing. Read other relevant documents and inspect the current code, configuration and tests; do not rely on past conversation or outdated documentation.
 2. Identify the agreed task scope and existing backlog items. Keep unrelated features in separate PRs. Capture worthwhile new ideas, requested enhancements, defects and follow-up work in the appropriate roadmap even if they are outside the active PR. Do not implement or promise them without scope approval.
 3. Update the relevant roadmap in the same PR whenever work changes its scope, priorities, dependencies, assumptions, acceptance criteria or remaining work. Give new items stable IDs where useful, a concise rationale, priority and testable acceptance criteria. Deduplicate against existing items and link between roadmaps instead of maintaining parallel backlogs. Mark unverified ideas as proposals; never label them shipped. Remove completed items from the active backlog after their acceptance gates are met, documenting the resulting current behaviour in the appropriate reference doc.
 4. Before committing or opening/updating a PR, review README.md and **all first-party documentation under docs/**, including both roadmaps. Correct any stale statements affected by this work and remove obsolete historical references you encounter. Verify relevant source paths, links, features, limitations, version information and build/test commands.
 5. Include the documentation review and any roadmap updates in the final PR summary. If no changes are needed, state that they were reviewed and remain current. Do not create meaningless edits solely to demonstrate a review.
+
+## Design governance
+
+- Use [docs/design-baseline.md](docs/design-baseline.md) as the design source of truth for app screens, home-screen widgets, navigation, visual tokens, responsive layout and accessibility. Follow its acceptance gates and link it in visual PRs. Keep proposals distinct from shipped behaviour; document deviations and follow-up work in the relevant roadmap. Do not copy proprietary reference UI or assets. Phase changes are scoped and tested independently.
 
 ## Living documentation policy
 
@@ -28,7 +32,7 @@ Applies to the entire Salah Timetable Android repository.
 
 ## Completion checklist
 
-- [ ] Read both roadmaps and checked scope.
+- [ ] Read both roadmaps and the design baseline; checked scope and design compliance.
 - [ ] Captured relevant new ideas and updated affected backlog entries (or confirmed no change).
 - [ ] Reviewed README and all first-party docs; removed stale history and verified current behaviour and links.
 - [ ] Preserved applicable provenance, security, privacy and compatibility requirements.
