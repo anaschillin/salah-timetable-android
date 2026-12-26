@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 11 and earlier fall back to the fixed system palette. -->
+    <color name="palette_dynamic_background">@color/palette_ivory_background</color>
+    <color name="palette_dynamic_surface">@color/palette_ivory_surface</color>
+    <color name="palette_dynamic_container">@color/palette_ivory_container</color>
+    <color name="palette_dynamic_ink">@color/palette_ivory_ink</color>
+    <color name="palette_dynamic_muted">@color/palette_ivory_muted</color>
+    <color name="palette_dynamic_accent">@color/palette_ivory_accent</color>
+    <color name="palette_dynamic_on_accent">@color/palette_ivory_on_accent</color>
+    <color name="palette_dynamic_past">@color/palette_ivory_past</color>
+    <color name="palette_dynamic_selected">@color/palette_ivory_selected</color>
+    <color name="palette_dynamic_selected_ink">@color/palette_ivory_selected_ink</color>
+    <color name="palette_dynamic_outline">@color/palette_ivory_outline</color>
+</resources>

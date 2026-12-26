@@ -56,7 +56,6 @@ class OfflineDashboard(
     private val ink = SalahPalette.onSurface(activity)
     private val pale = SalahPalette.muted(activity)
     private val green = SalahPalette.primary(activity)
-    private val onGreen = SalahPalette.onPrimary(activity)
     private val stroke = SalahPalette.outline(activity)
     private var offset = 0
     private var lastToday: LocalDate = LocalDate.now(zone)
@@ -291,8 +290,8 @@ class OfflineDashboard(
                 insetTop = 0
                 insetBottom = 0
                 elevation = 0f
-                setTextColor(if (chosen) onGreen else pale)
-                backgroundTintList = ColorStateList.valueOf(if (chosen) green else panel)
+                setTextColor(if (chosen) SalahPalette.selectedInk(activity) else pale)
+                backgroundTintList = ColorStateList.valueOf(if (chosen) SalahPalette.selectedSurface(activity) else panel)
                 strokeWidth = 0
                 isSelected = chosen
                 contentDescription = "Show $label prayer timetable"
@@ -575,10 +574,7 @@ class OfflineDashboard(
         val currentAppearance = SalahPalette.appearance(activity)
         val appearanceGroup = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
         val appearanceIds = mutableMapOf<String, Int>()
-        listOf(
-            SalahPalette.CLASSIC to "Classic dark — original emerald design",
-            SalahPalette.SYSTEM to "Material You — system light/dark and wallpaper colours"
-        ).forEach { (value, description) ->
+        SalahPalette.Theme.entries.map { it.key to it.title }.forEach { (value, description) ->
             val id = View.generateViewId()
             appearanceIds[value] = id
             appearanceGroup.addView(MaterialRadioButton(activity).apply {
@@ -591,7 +587,7 @@ class OfflineDashboard(
         }
         box.addView(text("Appearance", 15f, ink, true))
         box.addView(appearanceGroup)
-        add(box, text("Classic preserves the previous dashboard colours. Material You follows the phone.", 12f, pale), 4)
+        add(box, text("Widgets can inherit this theme or use their own. Dynamic uses wallpaper colours on Android 12+ and otherwise follows System.", 12f, pale), 4)
         add(box, space(12))
         box.addView(text("Layout", 15f, ink, true))
         box.addView(choice)

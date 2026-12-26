@@ -1,37 +1,155 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- M3 fallback palette is used pre-Android 12; Android 12+ gets wallpaper colours. -->
+    <!-- All app surfaces use the same semantic palette resources as widgets. -->
     <style name="Theme.SalahTimetable" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/salah_primary</item>
         <item name="colorOnPrimary">@color/salah_on_primary</item>
+        <item name="colorPrimaryContainer">@color/salah_selected</item>
+        <item name="colorOnPrimaryContainer">@color/salah_selected_ink</item>
+        <item name="colorSecondary">@color/salah_primary</item>
+        <item name="colorOnSecondary">@color/salah_on_primary</item>
+        <item name="colorSecondaryContainer">@color/salah_selected</item>
+        <item name="colorOnSecondaryContainer">@color/salah_selected_ink</item>
+        <item name="colorTertiary">@color/salah_primary</item>
+        <item name="colorOnTertiary">@color/salah_on_primary</item>
+        <item name="colorTertiaryContainer">@color/salah_selected</item>
+        <item name="colorOnTertiaryContainer">@color/salah_selected_ink</item>
         <item name="colorSurface">@color/salah_surface</item>
         <item name="colorSurfaceVariant">@color/salah_surface_variant</item>
         <item name="colorOnSurface">@color/salah_on_surface</item>
         <item name="colorOnSurfaceVariant">@color/salah_on_surface_variant</item>
         <item name="colorOutline">@color/salah_outline</item>
         <item name="android:colorBackground">@color/salah_background</item>
-        <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:windowActionModeOverlay">true</item>
-    </style>
-
-    <!-- Deliberately always dark: preserve the trusted original emerald dashboard. -->
-    <style name="Theme.SalahTimetable.Classic" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#73D0AD</item>
-        <item name="colorOnPrimary">#081C1B</item>
-        <item name="colorPrimaryContainer">#1E353C</item>
-        <item name="colorOnPrimaryContainer">#EBF5F1</item>
-        <item name="colorSecondary">#73D0AD</item>
-        <item name="colorOnSecondary">#081C1B</item>
-        <item name="colorSurface">#172B32</item>
-        <item name="colorSurfaceVariant">#172B32</item>
-        <item name="colorOnSurface">#ECF6F1</item>
-        <item name="colorOnSurfaceVariant">#A9C1BB</item>
-        <item name="colorOutline">#3A5B5D</item>
-        <item name="android:colorBackground">#0C1A21</item>
-        <item name="android:statusBarColor">#0C1A21</item>
-        <item name="android:navigationBarColor">#0C1A21</item>
+        <item name="android:statusBarColor">@color/salah_background</item>
+        <item name="android:navigationBarColor">@color/salah_background</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+    <style name="Theme.SalahTimetable.Emerald" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/palette_emerald_accent</item>
+        <item name="colorOnPrimary">@color/palette_emerald_on_accent</item>
+        <item name="colorPrimaryContainer">@color/palette_emerald_selected</item>
+        <item name="colorOnPrimaryContainer">@color/palette_emerald_selected_ink</item>
+        <item name="colorSecondary">@color/palette_emerald_accent</item>
+        <item name="colorOnSecondary">@color/palette_emerald_on_accent</item>
+        <item name="colorSecondaryContainer">@color/palette_emerald_selected</item>
+        <item name="colorOnSecondaryContainer">@color/palette_emerald_selected_ink</item>
+        <item name="colorTertiary">@color/palette_emerald_accent</item>
+        <item name="colorOnTertiary">@color/palette_emerald_on_accent</item>
+        <item name="colorTertiaryContainer">@color/palette_emerald_selected</item>
+        <item name="colorOnTertiaryContainer">@color/palette_emerald_selected_ink</item>
+        <item name="colorSurface">@color/palette_emerald_surface</item>
+        <item name="colorSurfaceVariant">@color/palette_emerald_container</item>
+        <item name="colorOnSurface">@color/palette_emerald_ink</item>
+        <item name="colorOnSurfaceVariant">@color/palette_emerald_muted</item>
+        <item name="colorOutline">@color/palette_emerald_outline</item>
+        <item name="android:colorBackground">@color/palette_emerald_background</item>
+        <item name="android:statusBarColor">@color/palette_emerald_background</item>
+        <item name="android:navigationBarColor">@color/palette_emerald_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.SalahTimetable.Ivory" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/palette_ivory_accent</item>
+        <item name="colorOnPrimary">@color/palette_ivory_on_accent</item>
+        <item name="colorPrimaryContainer">@color/palette_ivory_selected</item>
+        <item name="colorOnPrimaryContainer">@color/palette_ivory_selected_ink</item>
+        <item name="colorSecondary">@color/palette_ivory_accent</item>
+        <item name="colorOnSecondary">@color/palette_ivory_on_accent</item>
+        <item name="colorSecondaryContainer">@color/palette_ivory_selected</item>
+        <item name="colorOnSecondaryContainer">@color/palette_ivory_selected_ink</item>
+        <item name="colorTertiary">@color/palette_ivory_accent</item>
+        <item name="colorOnTertiary">@color/palette_ivory_on_accent</item>
+        <item name="colorTertiaryContainer">@color/palette_ivory_selected</item>
+        <item name="colorOnTertiaryContainer">@color/palette_ivory_selected_ink</item>
+        <item name="colorSurface">@color/palette_ivory_surface</item>
+        <item name="colorSurfaceVariant">@color/palette_ivory_container</item>
+        <item name="colorOnSurface">@color/palette_ivory_ink</item>
+        <item name="colorOnSurfaceVariant">@color/palette_ivory_muted</item>
+        <item name="colorOutline">@color/palette_ivory_outline</item>
+        <item name="android:colorBackground">@color/palette_ivory_background</item>
+        <item name="android:statusBarColor">@color/palette_ivory_background</item>
+        <item name="android:navigationBarColor">@color/palette_ivory_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.SalahTimetable.Midnight" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/palette_midnight_accent</item>
+        <item name="colorOnPrimary">@color/palette_midnight_on_accent</item>
+        <item name="colorPrimaryContainer">@color/palette_midnight_selected</item>
+        <item name="colorOnPrimaryContainer">@color/palette_midnight_selected_ink</item>
+        <item name="colorSecondary">@color/palette_midnight_accent</item>
+        <item name="colorOnSecondary">@color/palette_midnight_on_accent</item>
+        <item name="colorSecondaryContainer">@color/palette_midnight_selected</item>
+        <item name="colorOnSecondaryContainer">@color/palette_midnight_selected_ink</item>
+        <item name="colorTertiary">@color/palette_midnight_accent</item>
+        <item name="colorOnTertiary">@color/palette_midnight_on_accent</item>
+        <item name="colorTertiaryContainer">@color/palette_midnight_selected</item>
+        <item name="colorOnTertiaryContainer">@color/palette_midnight_selected_ink</item>
+        <item name="colorSurface">@color/palette_midnight_surface</item>
+        <item name="colorSurfaceVariant">@color/palette_midnight_container</item>
+        <item name="colorOnSurface">@color/palette_midnight_ink</item>
+        <item name="colorOnSurfaceVariant">@color/palette_midnight_muted</item>
+        <item name="colorOutline">@color/palette_midnight_outline</item>
+        <item name="android:colorBackground">@color/palette_midnight_background</item>
+        <item name="android:statusBarColor">@color/palette_midnight_background</item>
+        <item name="android:navigationBarColor">@color/palette_midnight_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.SalahTimetable.Amoled" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/palette_amoled_accent</item>
+        <item name="colorOnPrimary">@color/palette_amoled_on_accent</item>
+        <item name="colorPrimaryContainer">@color/palette_amoled_selected</item>
+        <item name="colorOnPrimaryContainer">@color/palette_amoled_selected_ink</item>
+        <item name="colorSecondary">@color/palette_amoled_accent</item>
+        <item name="colorOnSecondary">@color/palette_amoled_on_accent</item>
+        <item name="colorSecondaryContainer">@color/palette_amoled_selected</item>
+        <item name="colorOnSecondaryContainer">@color/palette_amoled_selected_ink</item>
+        <item name="colorTertiary">@color/palette_amoled_accent</item>
+        <item name="colorOnTertiary">@color/palette_amoled_on_accent</item>
+        <item name="colorTertiaryContainer">@color/palette_amoled_selected</item>
+        <item name="colorOnTertiaryContainer">@color/palette_amoled_selected_ink</item>
+        <item name="colorSurface">@color/palette_amoled_surface</item>
+        <item name="colorSurfaceVariant">@color/palette_amoled_container</item>
+        <item name="colorOnSurface">@color/palette_amoled_ink</item>
+        <item name="colorOnSurfaceVariant">@color/palette_amoled_muted</item>
+        <item name="colorOutline">@color/palette_amoled_outline</item>
+        <item name="android:colorBackground">@color/palette_amoled_background</item>
+        <item name="android:statusBarColor">@color/palette_amoled_background</item>
+        <item name="android:navigationBarColor">@color/palette_amoled_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.SalahTimetable.Dynamic" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/palette_dynamic_accent</item>
+        <item name="colorOnPrimary">@color/palette_dynamic_on_accent</item>
+        <item name="colorPrimaryContainer">@color/palette_dynamic_selected</item>
+        <item name="colorOnPrimaryContainer">@color/palette_dynamic_selected_ink</item>
+        <item name="colorSecondary">@color/palette_dynamic_accent</item>
+        <item name="colorOnSecondary">@color/palette_dynamic_on_accent</item>
+        <item name="colorSecondaryContainer">@color/palette_dynamic_selected</item>
+        <item name="colorOnSecondaryContainer">@color/palette_dynamic_selected_ink</item>
+        <item name="colorTertiary">@color/palette_dynamic_accent</item>
+        <item name="colorOnTertiary">@color/palette_dynamic_on_accent</item>
+        <item name="colorTertiaryContainer">@color/palette_dynamic_selected</item>
+        <item name="colorOnTertiaryContainer">@color/palette_dynamic_selected_ink</item>
+        <item name="colorSurface">@color/palette_dynamic_surface</item>
+        <item name="colorSurfaceVariant">@color/palette_dynamic_container</item>
+        <item name="colorOnSurface">@color/palette_dynamic_ink</item>
+        <item name="colorOnSurfaceVariant">@color/palette_dynamic_muted</item>
+        <item name="colorOutline">@color/palette_dynamic_outline</item>
+        <item name="android:colorBackground">@color/palette_dynamic_background</item>
+        <item name="android:statusBarColor">@color/palette_dynamic_background</item>
+        <item name="android:navigationBarColor">@color/palette_dynamic_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.SalahTimetable.Classic" parent="Theme.SalahTimetable.Emerald" />
 </resources>
