@@ -37,8 +37,8 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
         when (this) {
             DAILY -> WidgetUpdater.dailyViews(context, snapshot, w, h, appearance)
             UPCOMING -> WidgetUpdater.upcomingViews(context, snapshot, w, h, appearance)
-            SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance)
-            STRIP -> WidgetUpdater.stripViews(context, snapshot, w, appearance)
+            SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance, w, h)
+            STRIP -> WidgetUpdater.stripViews(context, snapshot, w, appearance, h)
         }
 
     companion object {

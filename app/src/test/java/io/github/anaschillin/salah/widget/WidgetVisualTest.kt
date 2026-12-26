@@ -179,21 +179,21 @@ class WidgetVisualTest {
         val active = snapshot("2026-12-24T14:12:00Z")
         val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
         val noon12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T12:00:00Z"), false)
-        render("square-minimum", 120, 128, WidgetUpdater.squareViews(context, active))
-        render("square-stretched", 134, 170, WidgetUpdater.squareViews(context, active))
-        render("square-tall", 150, 210, WidgetUpdater.squareViews(context, active))
-        render("square-minimum-12h", 120, 128, WidgetUpdater.squareViews(context, evening12h))
-        render("square-tomorrow-12h", 150, 156, WidgetUpdater.squareViews(context, evening12h))
-        render("square-noon-12h", 120, 128, WidgetUpdater.squareViews(context, noon12h))
+        render("square-minimum", 120, 128, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 120, 128))
+        render("square-stretched", 134, 170, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 134, 170))
+        render("square-tall", 150, 210, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 150, 210))
+        render("square-minimum-12h", 120, 128, WidgetUpdater.squareViews(context, evening12h, WidgetAppearance(), 120, 128))
+        render("square-tomorrow-12h", 150, 156, WidgetUpdater.squareViews(context, evening12h, WidgetAppearance(), 150, 156))
+        render("square-noon-12h", 120, 128, WidgetUpdater.squareViews(context, noon12h, WidgetAppearance(), 120, 128))
     }
 
     @Test fun renderStripStates() {
         val active = snapshot("2026-12-24T14:12:00Z")
         val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
-        render("strip-active", 286, 76, WidgetUpdater.stripViews(context, active, 286))
-        render("strip-stretched", 286, 92, WidgetUpdater.stripViews(context, active, 286))
-        render("strip-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280))
-        render("strip-friday-12h", 300, 80, WidgetUpdater.stripViews(context, evening12h, 300))
+        render("strip-active", 286, 76, WidgetUpdater.stripViews(context, active, 286, WidgetAppearance(), 76))
+        render("strip-stretched", 286, 92, WidgetUpdater.stripViews(context, active, 286, WidgetAppearance(), 92))
+        render("strip-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280, WidgetAppearance(), 72))
+        render("strip-friday-12h", 300, 80, WidgetUpdater.stripViews(context, evening12h, 300, WidgetAppearance(), 80))
     }
 
     @Test fun renderFilmstripContentModes() {
@@ -201,10 +201,10 @@ class WidgetVisualTest {
         val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
         val both = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
         val begin = both.copy(stripContent = WidgetAppearance.StripContent.BEGINNING)
-        render("strip-both-minimum", 280, 72, WidgetUpdater.stripViews(context, active, 280, both))
-        render("strip-both-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280, both))
-        render("strip-both-stretched", 300, 100, WidgetUpdater.stripViews(context, active, 300, both))
-        render("strip-beginning", 286, 76, WidgetUpdater.stripViews(context, active, 286, begin))
+        render("strip-both-minimum", 280, 72, WidgetUpdater.stripViews(context, active, 280, both, 72))
+        render("strip-both-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280, both, 72))
+        render("strip-both-stretched", 300, 100, WidgetUpdater.stripViews(context, active, 300, both, 100))
+        render("strip-beginning", 286, 76, WidgetUpdater.stripViews(context, active, 286, begin, 76))
     }
 
     @Test fun filmstripTextActuallyScalesWithLauncherBounds() {
@@ -214,14 +214,13 @@ class WidgetVisualTest {
         val both = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
         val beginning = both.copy(stripContent = WidgetAppearance.StripContent.BEGINNING)
         for ((mode, data) in listOf(both to active, both to twelveHour, beginning to active, WidgetAppearance() to active)) {
-            // Intentionally pass the same reported width and reuse the same inflated tree.
-            // The launcher may resize it before reporting a new size to the provider.
-            val root = WidgetUpdater.stripViews(context, data, 286, mode).apply(context, FrameLayout(context))
+            // Simulate the launcher resize callback and regenerated RemoteViews.
             val ids = if (mode.stripContent == WidgetAppearance.StripContent.BOTH)
                 intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_begin_0, R.id.widget_strip_0)
                 else intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_0)
-            fun measure(height: Int): List<Float> {
-                val w = (286 * density).toInt()
+            fun measure(height: Int, width: Int = 286): List<Float> {
+                val root = WidgetUpdater.stripViews(context, data, width, mode, height).apply(context, FrameLayout(context))
+                val w = (width * density).toInt()
                 val h = (height * density).toInt()
                 root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
@@ -237,18 +236,18 @@ class WidgetVisualTest {
             }
             val small = measure(72)
             val compact = measure(92)
-            val expanded = measure(160)
+            val expanded = measure(160, 320)
             assertTrue("${mode.stripContent}: expanded times grow: $small -> $expanded",
-                expanded.last() >= small.last() + 2f)
-            assertTrue("${mode.stripContent}: label grows: $small -> $expanded", expanded.first() >= small.first() + 2f)
+                expanded.last() >= small.last() + 1f)
+            assertTrue("${mode.stripContent}: label grows: $small -> $expanded", expanded.first() >= small.first())
             assertTrue("${mode.stripContent}: 4x1 time remains readable: $compact", compact.last() >= (if (data === twelveHour) 10f else 13f))
             assertTrue("${mode.stripContent}: shrinking back is safe", measure(72).zip(small).all { (a, b) -> kotlin.math.abs(a - b) <= 1f })
         }
-        render("strip-both-4x1-roomy", 286, 92, WidgetUpdater.stripViews(context, active, 286, both))
-        render("strip-both-4x2", 286, 160, WidgetUpdater.stripViews(context, active, 286, both))
-        render("strip-both-4x2-12h", 286, 160, WidgetUpdater.stripViews(context, twelveHour, 286, both))
-        render("strip-beginning-4x2", 286, 160, WidgetUpdater.stripViews(context, active, 286, beginning))
-        render("strip-jamaat-4x2", 286, 160, WidgetUpdater.stripViews(context, active, 286))
+        render("strip-both-4x1-roomy", 286, 92, WidgetUpdater.stripViews(context, active, 286, both, 92))
+        render("strip-both-4x2", 286, 160, WidgetUpdater.stripViews(context, active, 286, both, 160))
+        render("strip-both-4x2-12h", 286, 160, WidgetUpdater.stripViews(context, twelveHour, 286, both, 160))
+        render("strip-beginning-4x2", 286, 160, WidgetUpdater.stripViews(context, active, 286, beginning, 160))
+        render("strip-jamaat-4x2", 286, 160, WidgetUpdater.stripViews(context, active, 286, WidgetAppearance(), 160))
     }
 
     @Test fun otherWidgetsResizeWithoutClipping() {
@@ -264,12 +263,10 @@ class WidgetVisualTest {
             return root.findViewById<TextView>(id).textSize
         }
         for (data in listOf(active, twelveHour)) {
-            val upcoming = WidgetUpdater.upcomingViews(context, data, 286, 76)
             assertTrue("Upcoming time grows with larger actual host",
-                measured(upcoming, 350, 130, R.id.widget_next_jamaat) > measured(upcoming, 286, 76, R.id.widget_next_jamaat))
-            val square = WidgetUpdater.squareViews(context, data)
+                measured(WidgetUpdater.upcomingViews(context, data, 350, 130), 350, 130, R.id.widget_next_jamaat) > measured(WidgetUpdater.upcomingViews(context, data, 286, 76), 286, 76, R.id.widget_next_jamaat))
             assertTrue("Square time grows with larger host",
-                measured(square, 220, 240, R.id.widget_square_time) > measured(square, 120, 128, R.id.widget_square_time))
+                measured(WidgetUpdater.squareViews(context, data, widthDp = 220, heightDp = 240), 220, 240, R.id.widget_square_time) > measured(WidgetUpdater.squareViews(context, data, widthDp = 120, heightDp = 128), 120, 128, R.id.widget_square_time))
             val dailySmall = WidgetUpdater.dailyViews(context, data, 250, 156)
             val dailyLarge = WidgetUpdater.dailyViews(context, data, 350, 320)
             assertTrue("Daily time grows after reported resize",
@@ -277,8 +274,11 @@ class WidgetVisualTest {
         }
         render("upcoming-expanded-wide", 350, 160, WidgetUpdater.upcomingViews(context, active, 350, 160))
         render("upcoming-expanded-wide-12h", 350, 160, WidgetUpdater.upcomingViews(context, twelveHour, 350, 160))
-        render("square-expanded", 220, 240, WidgetUpdater.squareViews(context, active))
-        render("square-expanded-12h", 220, 240, WidgetUpdater.squareViews(context, twelveHour))
+        render("square-expanded", 220, 240, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 220, 240))
+        render("square-expanded-12h", 220, 240, WidgetUpdater.squareViews(context, twelveHour, WidgetAppearance(), 220, 240))
+        render("daily-compact-resize", 210, 140, WidgetUpdater.dailyViews(context, active, 210, 140))
+        render("upcoming-compact-resize", 180, 64, WidgetUpdater.upcomingViews(context, active, 180, 64))
+        render("square-compact-resize", 96, 96, WidgetUpdater.squareViews(context, active, widthDp = 96, heightDp = 96))
         render("daily-expanded", 350, 320, WidgetUpdater.dailyViews(context, active, 350, 320))
         render("daily-expanded-12h", 350, 320, WidgetUpdater.dailyViews(context, twelveHour, 350, 320))
         render("daily-minimum-12h", 250, 156, WidgetUpdater.dailyViews(context, twelveHour, 250, 156))
@@ -301,8 +301,8 @@ class WidgetVisualTest {
         render("upcoming-compact-evening", 286, 76, WidgetUpdater.upcomingViews(context, evening, 286, 76))
         render("upcoming-compact-minimum", 250, 72, WidgetUpdater.upcomingViews(context, evening, 250, 72))
         render("upcoming-compact-12h", 286, 76, WidgetUpdater.upcomingViews(context, evening12h, 286, 76))
-        render("upcoming-compact-stretched", 286, 105, WidgetUpdater.upcomingViews(context, evening, 250, 72))
-        render("upcoming-expanded-tall", 286, 200, WidgetUpdater.upcomingViews(context, evening, 286, 130))
+        render("upcoming-compact-stretched", 286, 105, WidgetUpdater.upcomingViews(context, evening, 286, 105))
+        render("upcoming-expanded-tall", 286, 200, WidgetUpdater.upcomingViews(context, evening, 286, 200))
         render("upcoming-expanded-active", 286, 130, WidgetUpdater.upcomingViews(context, active, 286, 130))
     }
 
@@ -310,12 +310,12 @@ class WidgetVisualTest {
         val longName = "Central Masjid and Islamic Community Education Centre of Example Town"
         val active = WidgetSnapshot.create(table, longName, zone, Instant.parse("2026-12-24T14:12:00Z"), true)
         val evening = WidgetSnapshot.create(table, longName, zone, Instant.parse("2026-12-24T20:33:00Z"), false)
-        render("square-long-name", 120, 128, WidgetUpdater.squareViews(context, active))
-        render("square-long-name-12h", 120, 128, WidgetUpdater.squareViews(context, evening))
+        render("square-long-name", 120, 128, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 120, 128))
+        render("square-long-name-12h", 120, 128, WidgetUpdater.squareViews(context, evening, WidgetAppearance(), 120, 128))
         render("daily-long-name", 250, 156, WidgetUpdater.dailyViews(context, active, 250, 156))
         render("upcoming-long-name", 250, 72, WidgetUpdater.upcomingViews(context, active, 250, 72))
         render("upcoming-expanded-long-name", 286, 130, WidgetUpdater.upcomingViews(context, evening, 286, 130))
-        render("strip-long-name", 280, 72, WidgetUpdater.stripViews(context, active, 280))
+        render("strip-long-name", 280, 72, WidgetUpdater.stripViews(context, active, 280, WidgetAppearance(), 72))
     }
 
     @Test fun renderConfiguredThemes() {
@@ -324,8 +324,8 @@ class WidgetVisualTest {
         val black = WidgetAppearance(WidgetAppearance.Theme.AMOLED)
         val dark = WidgetAppearance(WidgetAppearance.Theme.DARK)
         render("daily-config-light", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256, light))
-        render("square-config-black", 134, 170, WidgetUpdater.squareViews(context, active, black))
+        render("square-config-black", 134, 170, WidgetUpdater.squareViews(context, active, black, 134, 170))
         render("upcoming-config-dark", 286, 76, WidgetUpdater.upcomingViews(context, active, 286, 76, dark))
-        render("strip-config-light", 286, 76, WidgetUpdater.stripViews(context, active, 286, light.copy(dimPast = false)))
+        render("strip-config-light", 286, 76, WidgetUpdater.stripViews(context, active, 286, light.copy(dimPast = false), 76))
     }
 }

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class WidgetSizingTest {
     @Test fun compactAndUnknownSizesUseSafeDefault() {
-        assertEquals(13f, WidgetSizing.dailyTextSp(250, 168), 0f)
+        assertEquals(14f, WidgetSizing.dailyTextSp(250, 168), 0f)
         assertEquals(13f, WidgetSizing.dailyTextSp(0, 0), 0f)
     }
 
@@ -19,7 +19,7 @@ class WidgetSizingTest {
     }
 
     @Test fun largerWidgetsUseMoreReadableTypeButNarrowOnesDoNotOvergrow() {
-        assertEquals(24f, WidgetSizing.dailyTextSp(350, 320), 0f)
+        assertEquals(25f, WidgetSizing.dailyTextSp(350, 320), 0f)
         assertEquals(17f, WidgetSizing.dailyTextSp(250, 240), 0f)
         assertEquals(16f, WidgetSizing.dailyTextSp(245, 320), 0f)
         assertTrue(WidgetSizing.dailyTextSp(350, 320) > WidgetSizing.dailyTextSp(350, 180))

@@ -11,6 +11,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.TypedValue
+import android.util.SizeF
+import android.os.Build
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.StaticLayout
+import android.text.Layout
 import android.view.View
 import android.widget.RemoteViews
 import io.github.anaschillin.salah.R
@@ -78,22 +85,10 @@ object WidgetUpdater {
                 }
                 val now = Instant.now()
                 val snapshot = loadSnapshot(app, now)
-                for (id in daily) {
-                    val options = manager.getAppWidgetOptions(id)
-                    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                    manager.updateAppWidget(id, dailyViews(app, snapshot, width, height, WidgetAppearance.read(app, id)))
-                }
-                for (id in upcoming) {
-                    val options = manager.getAppWidgetOptions(id)
-                    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                    manager.updateAppWidget(id, upcomingViews(app, snapshot, width, height, WidgetAppearance.read(app, id)))
-                }
-                for (id in square) manager.updateAppWidget(id, squareViews(app, snapshot, WidgetAppearance.read(app, id)))
-                for (id in strip) {
-                    val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    manager.updateAppWidget(id, stripViews(app, snapshot, width, WidgetAppearance.read(app, id)))
+                for ((kind, ids) in listOf(WidgetKind.DAILY to daily, WidgetKind.UPCOMING to upcoming,
+                    WidgetKind.SQUARE to square, WidgetKind.STRIP to strip)) {
+                    for (id in ids) manager.updateAppWidget(id,
+                        sizedViews(app, kind, snapshot, manager.getAppWidgetOptions(id), WidgetAppearance.read(app, id)))
                 }
                 val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
                 val hasCountdown = (upcoming.asSequence() + square.asSequence()).any { WidgetAppearance.read(app, it).showCountdown }
@@ -126,11 +121,8 @@ object WidgetUpdater {
                 val manager = AppWidgetManager.getInstance(app)
                 if (WidgetKind.forId(app, manager, id) != kind) false else {
                     val options = manager.getAppWidgetOptions(id)
-                    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                    // Use the same serial queue as import/delete/refresh. Only save
-                    // settings after rendering succeeds for the still-bound ID.
-                    manager.updateAppWidget(id, kind.views(app, loadSnapshot(app), width, height, appearance))
+                    // Render all supported host dimensions before saving preferences.
+                    manager.updateAppWidget(id, sizedViews(app, kind, loadSnapshot(app), options, appearance))
                     if (WidgetKind.forId(app, manager, id) != kind) false else {
                         WidgetAppearance.save(app, id, appearance)
                         true
@@ -141,6 +133,51 @@ object WidgetUpdater {
             android.os.Handler(android.os.Looper.getMainLooper()).post { complete(success) }
         }
     }
+
+    /** API 31+ hosts can select a RemoteViews for their actual size (including rotation).
+     * Older hosts get the correctly paired portrait/landscape dimensions, not min/min. */
+    internal fun sizedViews(context: Context, kind: WidgetKind, snapshot: WidgetSnapshot,
+        options: Bundle, appearance: WidgetAppearance): RemoteViews {
+        if (Build.VERSION.SDK_INT >= 31) {
+            @Suppress("DEPRECATION")
+            val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }.distinct().take(16)
+            if (sizes.isNotEmpty()) return RemoteViews(sizes.associateWith {
+                kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance)
+            })
+        }
+        val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val w = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+            else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 }
+            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: kind.width
+        val h = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+            else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }
+            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
+        return kind.views(context, snapshot, w, h, appearance)
+    }
+
+    /** Measure real font metrics, including spans and user font scaling. Explicit sizes
+     * avoid launcher-dependent TextView autosize results and keep peer columns uniform. */
+    private fun fitSp(context: Context, text: CharSequence, width: Float, height: Float,
+        max: Int, bold: Boolean = false, lines: Int = 1): Float {
+        val metrics = context.resources.displayMetrics
+        val w = ((width - 1) * metrics.density).toInt().coerceAtLeast(1)
+        val h = ((height - 1) * metrics.density).toInt().coerceAtLeast(1)
+        val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+        for (sp in max downTo 7) {
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics)
+            val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
+                .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build()
+            if (layout.lineCount <= lines && layout.height <= h &&
+                (0 until layout.lineCount).all { layout.getLineWidth(it) <= w }) return sp.toFloat()
+        }
+        return 7f
+    }
+
+    private fun RemoteViews.font(id: Int, sp: Float) =
+        setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp)
 
     internal fun loadSnapshot(context: Context, now: Instant = Instant.now(), trackRefresh: Boolean = true): WidgetSnapshot {
         val hours24 = context.getSharedPreferences(OfflineDashboard.PREFS, Context.MODE_PRIVATE)
@@ -311,6 +348,17 @@ object WidgetUpdater {
             setTextViewText(R.id.widget_next_salah_label, secondaryLabel)
             setTextViewText(R.id.widget_next_jamaat, jamaat?.time ?: "—")
             setTextViewText(R.id.widget_next_salah, salah?.time ?: "—")
+            val w = ((widthDp.takeIf { it > 0 } ?: 286) - 36) / 2f
+            val h = ((heightDp.takeIf { it > 0 } ?: 130) - (if (compact) 38 else 72)).coerceAtLeast(16)
+            val labelH = h * if (compact) 0.4f else 0.325f
+            val valueH = h - labelH
+            val size = minOf(fitSp(context, jamaat?.time ?: "—", w, valueH, 72, true),
+                fitSp(context, salah?.time ?: "—", w, valueH, 72, true))
+            font(R.id.widget_next_jamaat, size)
+            font(R.id.widget_next_salah, size)
+            font(R.id.widget_next_jamaat_label, fitSp(context, primaryLabel, w, labelH, 24, true))
+            font(R.id.widget_next_salah_label, fitSp(context, secondaryLabel, w, labelH, 24, true))
+
             setContentDescription(R.id.widget_next_jamaat, "$primaryLabel, ${jamaat?.time ?: "—"}, ${jamaat?.date ?: eventDate}." +
                 if (appearance.showCountdown && snapshot.jamaatCountdown != null) " Estimate as of ${snapshot.updated}" else "")
             setContentDescription(R.id.widget_next_salah, "$secondaryLabel, ${salah?.time ?: "—"}, ${salah?.date ?: eventDate}")
@@ -318,7 +366,7 @@ object WidgetUpdater {
         }
     }
 
-    internal fun squareViews(context: Context, snapshot: WidgetSnapshot, appearance: WidgetAppearance = WidgetAppearance()): RemoteViews =
+    internal fun squareViews(context: Context, snapshot: WidgetSnapshot, appearance: WidgetAppearance = WidgetAppearance(), widthDp: Int = 144, heightDp: Int = 160): RemoteViews =
         RemoteViews(context.packageName, if ((snapshot.jamaatDisplay?.time?.length ?: 0) > 5)
             R.layout.widget_square_12h else R.layout.widget_square).apply {
             val event = snapshot.jamaatDisplay
@@ -353,14 +401,17 @@ object WidgetUpdater {
                 content.setSpan(android.text.style.ForegroundColorSpan(colors.muted), timeEnd, content.length, flags)
             }
             setTextViewText(R.id.widget_square_time, content)
+            font(R.id.widget_square_time, fitSp(context, content, (widthDp - 24).toFloat(),
+                (heightDp - 56 - (if (snapshot.stale) 18 else 0)).toFloat(), 80, true, if (countdown == null) 2 else 3))
+
             setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. ${countdown?.let { "Approximate countdown $it as of ${snapshot.updated}" } ?: ""}")
             attachActions(context, this, SquareJamaatWidget::class.java)
         }
 
-    internal fun stripViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance()): RemoteViews =
+    internal fun stripViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance(), heightDp: Int = 76): RemoteViews =
         RemoteViews(context.packageName, if (appearance.stripContent == WidgetAppearance.StripContent.BOTH)
             R.layout.widget_jamaat_strip_both else R.layout.widget_jamaat_strip).apply {
-            val narrow = widthDp in 1..279
+            val narrow = widthDp in 1..230 || heightDp in 1..62
             val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
             val beginningOnly = appearance.stripContent == WidgetAppearance.StripContent.BEGINNING
             val title = if (both) "Begins / Jamaat" else if (beginningOnly) "Begins" else "Jamaat"
@@ -400,6 +451,25 @@ object WidgetUpdater {
                 WidgetSnapshot.RowState.PAST -> ", passed as of last refresh"
                 else -> ""
             }
+            // Tight, aligned rows with a common font size chosen for the longest cell.
+            // Use compact AM/PM on one line when possible; split consistently on taller hosts.
+            val cellWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 24) / 5f
+            val bodyHeight = (heightDp - 28).coerceAtLeast(20)
+            val allTimes = snapshot.rows.flatMap { row ->
+                if (both) listOf(marker(row.beginningState) + (row.beginning ?: "—"), marker(row.state) + (row.jamaat ?: "—"))
+                else listOf((if (beginningOnly) row.beginning else row.jamaat) ?: "—")
+            }
+            val split = allTimes.any { it.contains(' ') } && heightDp >= 112
+            fun formatted(value: String) = if (split) value.replace(' ', '\n') else value
+            val labelHeight = bodyHeight * if (both) 0.285f else 0.375f
+            val timeHeight = bodyHeight * if (both) 0.3575f else 0.625f
+            val labelSize = snapshot.rows.minOfOrNull { row ->
+                val state = if (beginningOnly) row.beginningState else row.state
+                fitSp(context, (if (both) "" else marker(state)) + row.name, cellWidth, labelHeight, 30)
+            } ?: 12f
+            val valueSize = allTimes.minOfOrNull { time ->
+                fitSp(context, formatted(time), cellWidth, timeHeight, 40, true, if (split) 2 else 1)
+            } ?: 12f
             for (i in ids.indices) {
                 val row = snapshot.rows.getOrNull(i)
                 val name = row?.name ?: "—"
@@ -408,14 +478,17 @@ object WidgetUpdater {
                 setTextColor(labels[i], if (both) colors.ink else ink(state))
                 setTextColor(ids[i], ink(state))
                 setTextViewText(labels[i], (if (both) "" else marker(state)) + name)
-                setTextViewText(ids[i], if (both) marker(state) + time else time.replace(' ', '\n'))
+                setTextViewText(ids[i], formatted(if (both) marker(state) + time else time))
+                font(labels[i], labelSize)
+                font(ids[i], valueSize)
                 setContentDescription(ids[i], "$name ${if (beginningOnly) "beginning" else "Jamaat"}, $time${description(state)}")
                 setContentDescription(labels[i], name + if (both) "" else description(state))
                 if (both) {
                     val begin = row?.beginning ?: "—"
                     val beginState = row?.beginningState
                     setTextColor(begins[i], ink(beginState))
-                    setTextViewText(begins[i], marker(beginState) + begin)
+                    setTextViewText(begins[i], formatted(marker(beginState) + begin))
+                    font(begins[i], valueSize)
                     setContentDescription(begins[i], "$name beginning, $begin${description(beginState)}")
                 }
             }
