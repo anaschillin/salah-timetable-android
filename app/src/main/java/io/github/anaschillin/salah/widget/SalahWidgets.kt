@@ -464,7 +464,8 @@ object WidgetUpdater {
             val body = (heightDp - 20 - 48 - if (stale) 18 else 0).coerceAtLeast(0).toFloat()
             val showMosque = appearance.showMosque && snapshot.mosque.isNotEmpty() &&
                 heightDp >= 144 && headerWidth >= 54f &&
-                fitSp(context, date, headerWidth, 30f, 12, lines = 2) >= 11f
+                (headerWidth >= 72f * context.resources.configuration.fontScale ||
+                    fitSp(context, date, headerWidth, 30f, 12, lines = 2) >= 11f)
             setTextViewText(R.id.widget_mosque, if (showMosque) snapshot.mosque else "")
             setViewVisibility(R.id.widget_mosque, if (showMosque) View.VISIBLE else View.GONE)
             font(R.id.widget_mosque, (14 * appearance.typography.factor).coerceIn(12f, 15f))
