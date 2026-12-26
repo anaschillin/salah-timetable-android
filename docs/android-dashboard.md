@@ -4,10 +4,10 @@ The Android-native dashboard and timetable browser use approved local PDF rows s
 
 ## Dashboard display
 
-- **Standard (default):** mosque heading, on-device clock, Yesterday/Today/Tomorrow tabs, independent live next Salah beginning, next Jamaat and previous Jamaat panels, and a five-prayer Begin/Jamaat timetable.
+- **Standard (default):** mosque heading, on-device clock, Yesterday/Today/Tomorrow tabs, prominent independent next Salah beginning and next Jamaat times/countdowns, a compact previous Jamaat summary, a prayer-day timeline, and a five-prayer Begin/Jamaat timetable.
 - **Compact:** one combined summary card; today's timetable is collapsible. Yesterday and Tomorrow always show the selected day's published timetable if available.
 - **Detailed:** Standard plus Sehri, PDF layout/source fingerprint, timezone and provenance details. Sunrise appears in a subdued sub-row directly beneath Fajr, aligned with the Beginning column, with no Jamaat. Standard and Compact display Sunrise in the footer. Missing published Sunrise is a dash.
-- **Display options:** display mode, independent next Salah/Jamaat and previous Jamaat toggles, optional calculated Hijri date, optional Islamic night card, and 12/24-hour format. Settings stay in private SharedPreferences.
+- **Display options:** display mode, independent next Salah/Jamaat and previous Jamaat toggles, optional prayer-day timeline (on by default), calculated Hijri date, Islamic night card, and 12/24-hour format. The timeline focus button remembers Beginning, Jamaat or Both independently of summary visibility. Settings stay in private SharedPreferences.
 - **Day tabs:** live summary panels appear only on Today; the other tabs show the selected day's published values without changing the live event calculation.
 - **Missing data:** missing times are shown as a dash; absent dates are identified explicitly. Never invent times.
 
@@ -15,12 +15,11 @@ The Android-native dashboard and timetable browser use approved local PDF rows s
 
 One clock snapshot feeds independent next Salah, next Jamaat and previous Jamaat calculations. Check exact published instants, mosque-local midnight, next-day rollover, missing dates, and ambiguous/nonexistent local times. The activity uses a lifecycle-bound one-second ticker, not a background service.
 
-The summary uses a single parent shell and measured available width, including multi-window:
+The summary uses one parent shell and measured content width, adjusted for the font scale. The two upcoming panels share a row at an effective width of at least 320dp; otherwise they stack. Previous Jamaat is a compact supporting row. Each upcoming panel displays its own published event time, countdown and a date label when the event is not today. No enabled panels means the shell is omitted. Android 15+ status bar insets remain applied.
 
-- At widths of at least 620dp, paired upcoming panels share a row; previous Jamaat fills a separate row when all three are enabled. Two enabled panels share the row.
-- Narrower widths stack panels; at widths of at least 340dp published Beginning/Jamaat times can be inline on the right, and at smaller widths they stack below countdowns.
-- A single enabled panel fills the shell. With none enabled the shell is omitted.
-- Android 15+ status bar insets are applied to the content scroll view.
+## Prayer-day timeline
+
+The optional timeline uses one rail for each selected event type on the selected date. Positions are proportional to actual elapsed time from mosque-local midnight to the next midnight (including 23- and 25-hour days). The triangle indicates the live clock and a ring identifies the next published event; muted previous time markers indicate passed clock times, not prayer completion. Yesterday and Tomorrow use only the published schedule, with no live indicator. Missing values or DST gaps/overlaps are unplotted, not estimated. Coincident or close events may share a marker; the daily timetable remains the named, exact textual representation and each rail has an accessible description with all five values and timing states. Friday uses published Jumu'ah with the existing published midday fallback. Sunrise remains contextual in the timetable, not an additional Salah or Jamaat marker. The table independently labels the next beginning and Jamaat and uses the configured time format. Compact mode retains its optional table. The standalone timeline widget is a separate future phase.
 
 ## Islamic night guidance
 

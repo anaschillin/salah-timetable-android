@@ -17,28 +17,22 @@ object DashboardLogic {
     enum class Mode { COMPACT, STANDARD, DETAILED }
 
 
-    /**
-     * Android equivalent of the HA summary-shell placement policy. The input is
-     * the actual available dashboard width, not a hard-coded phone/tablet type.
-     * This keeps font scaling, split-screen and rotation deterministic.
-     */
-    enum class SummaryArrangement { HIDDEN, COMPACT, STACKED, PAIRED, SINGLE }
-    data class SummaryPlacement(val arrangement: SummaryArrangement, val timesOnRight: Boolean)
+    /** Two independent upcoming events share a row only when text has room. */
+    enum class SummaryArrangement { HIDDEN, STACKED, PAIRED, SINGLE }
 
     fun summaryPlacement(
         contentWidthDp: Int,
-        mode: Mode,
+        fontScale: Float,
         showNext: Boolean,
         showPrevious: Boolean,
-        showNextJamaat: Boolean = false,
-    ): SummaryPlacement {
+        showNextJamaat: Boolean,
+    ): SummaryArrangement {
         val count = listOf(showNext, showPrevious, showNextJamaat).count { it }
-        if (count == 0) return SummaryPlacement(SummaryArrangement.HIDDEN, false)
-        val inlineTimes = contentWidthDp >= 340
-        if (mode == Mode.COMPACT) return SummaryPlacement(SummaryArrangement.COMPACT, inlineTimes)
-        if (count == 1) return SummaryPlacement(SummaryArrangement.SINGLE, inlineTimes)
-        if (contentWidthDp >= 620) return SummaryPlacement(SummaryArrangement.PAIRED, false)
-        return SummaryPlacement(SummaryArrangement.STACKED, inlineTimes)
+        if (count == 0) return SummaryArrangement.HIDDEN
+        if (count == 1) return SummaryArrangement.SINGLE
+        val effectiveWidth = contentWidthDp / fontScale.coerceAtLeast(1f)
+        return if (showNext && showNextJamaat && effectiveWidth >= 320f)
+            SummaryArrangement.PAIRED else SummaryArrangement.STACKED
     }
 
     // Sunrise is contextual to Fajr, not a sixth prayer or a Jamaat time.

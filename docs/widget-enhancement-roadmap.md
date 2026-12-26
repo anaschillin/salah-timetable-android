@@ -123,7 +123,7 @@ Investigate platform and launcher support, particularly Samsung One UI and relev
 1. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
 2. W2: add countdowns against that foundation, with safe expiry behaviour.
 3. W8 + W6 + W12: prioritise a coherent responsive-layout policy and visual proof for all five existing widget variants, starting with strip/upcoming then square/daily/hub. W7 context follows where it fits; include W8 checks in every PR. W1–W3 timing/freshness correctness remains required for countdown changes.
-4. After the current dashboard preview acceptance, prioritise the app Today layout and shared timeline (A3/A17), then the standalone W13 timeline widget in Phase 2C. Square and filmstrip polish can proceed separately without blocking the app visual redesign.
+4. With the owner-approved widget preview merged, verify the app Today layout and shared timeline (A3/A17), then implement the standalone W13 timeline widget in Phase 2C after app acceptance. Square and filmstrip polish can proceed separately without blocking the app visual redesign.
 5. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
 6. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
 7. W10: feasibility first, then a separate implementation if supported.
