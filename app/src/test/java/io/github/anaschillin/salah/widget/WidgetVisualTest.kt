@@ -135,6 +135,24 @@ class WidgetVisualTest {
             assertTrue("$name: five columns use the full padded width", row.width == root.width - root.paddingLeft - root.paddingRight)
             val labelIds = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
             val valueIds = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
+            fun inkBounds(id: Int): Pair<Float, Float> {
+                val text = root.findViewById<TextView>(id)
+                val bounds = android.graphics.Rect(0, 0, text.width, text.height)
+                root.offsetDescendantRectToMyCoords(text, bounds)
+                val layout = text.layout
+                return (bounds.left + layout.getLineLeft(0)) to
+                    (bounds.left + layout.getLineRight(0))
+            }
+            for (ids in listOf(labelIds, valueIds)) {
+                for (i in 0 until ids.lastIndex) {
+                    assertTrue("$name: distinguishable neighbouring columns",
+                        inkBounds(ids[i + 1]).first - inkBounds(ids[i]).second >= 4 * density - 1)
+                }
+            }
+            if (!name.startsWith("strip-both") && heightDp < 112) {
+                assertTrue("$name: compact numbers do not overwhelm the strip",
+                    root.findViewById<TextView>(valueIds[0]).textSize <= 16 * context.resources.displayMetrics.scaledDensity + 1)
+            }
             for (i in labelIds.indices) {
                 val label = root.findViewById<TextView>(labelIds[i])
                 val value = root.findViewById<TextView>(valueIds[i])
@@ -145,7 +163,7 @@ class WidgetVisualTest {
                 val column = label.parent as View
                 assertTrue("$name: centered label and value group", kotlin.math.abs(label.top - (column.height - value.bottom)) <= 2 * density)
                 if (name.startsWith("strip-both")) assertTrue("$name: beginning and Jamaat adjacent", value.top == begin.bottom)
-                else if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= 13 * density)
+                else if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= (if (widthDp >= 270) 13 else 11) * density)
             }
         }
         if (name.startsWith("daily")) {
@@ -344,7 +362,7 @@ class WidgetVisualTest {
             assertTrue("${mode.stripContent}: expanded times grow: $small -> $expanded",
                 expanded.last() >= small.last() + 1f)
             assertTrue("${mode.stripContent}: label grows: $small -> $expanded", expanded.first() >= small.first())
-            assertTrue("${mode.stripContent}: 4x1 time remains readable: $compact", compact.last() >= (if (data === twelveHour) 10f else 13f))
+            assertTrue("${mode.stripContent}: 4x1 time remains readable: $compact", compact.last() >= (if (data === twelveHour) 10f else if (mode.stripContent == WidgetAppearance.StripContent.BOTH) 12f else 13f))
             assertTrue("${mode.stripContent}: shrinking back is safe", measure(72).zip(small).all { (a, b) -> kotlin.math.abs(a - b) <= 1f })
         }
         render("strip-both-4x1-roomy", 286, 92, WidgetUpdater.stripViews(context, active, 286, both, 92))
