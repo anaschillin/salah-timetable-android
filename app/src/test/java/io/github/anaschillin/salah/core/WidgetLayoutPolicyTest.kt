@@ -16,6 +16,8 @@ class WidgetLayoutPolicyTest {
         val normal = WidgetLayoutPolicy.upcoming(286, 92, true)
         assertTrue(normal.inlineCountdown)
         assertTrue(normal.timeHeight > narrow.timeHeight)
+        assertTrue(normal.timeHeight > normal.labelHeight)
+        assertTrue(WidgetLayoutPolicy.upcoming(330, 160, true).timeCap > normal.timeCap)
     }
 
     @Test fun tallUpcomingReleasesFooterHeightWhenCountdownHidden() {
@@ -40,6 +42,7 @@ class WidgetLayoutPolicyTest {
         assertFalse(standard.fillSelectedColumn || expanded.fillSelectedColumn)
         assertTrue(expanded.showRefresh)
         assertTrue(standard.timeHeight > slim.timeHeight)
+        assertTrue(standard.timeCap > slim.timeCap)
         assertTrue(expanded.timeHeight > standard.timeHeight)
         assertEquals(132f, expanded.timeHeight + expanded.labelHeight, 0.01f)
         val both = WidgetLayoutPolicy.strip(286, 76, true)

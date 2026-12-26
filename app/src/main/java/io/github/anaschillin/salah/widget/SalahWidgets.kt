@@ -313,7 +313,7 @@ object WidgetUpdater {
             val size = WidgetSizing.dailyTextSp(widthDp, heightDp, if (footer) details.size else 0, showMosque, appearance.typography.factor)
             setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, minOf(size, (14 * appearance.typography.factor).coerceIn(12f, 15f)))
             for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat)) {
-                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, minOf(17f, size - 2f)))
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, minOf(19f, size - 2f)))
                 setTextColor(id, colors.muted)
             }
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
@@ -327,7 +327,11 @@ object WidgetUpdater {
                     minOf(WidgetSizing.dailyTimeSp(widthDp, size, value.length > 5),
                         fitSp(context, value, timeWidth, rowHeight, size.toInt(), true))
                 }
-            val dailyFits = widthDp <= 0 || heightDp <= 0 || timeSize >= 14f
+            val nameSize = snapshot.rows.map { it.name }.ifEmpty { listOf("—") }.minOf { name ->
+                fitSp(context, name, timeWidth * 1.85f, rowHeight, (size - 2f).toInt().coerceAtLeast(12),
+                    true, minimumPreferred = 12)
+            }
+            val dailyFits = widthDp <= 0 || heightDp <= 0 || (timeSize >= 14f && nameSize >= 12f)
             if (!dailyFits && snapshot.rows.isNotEmpty()) {
                 setViewVisibility(R.id.widget_table, View.GONE)
                 setViewVisibility(R.id.widget_daily_context, View.GONE)
@@ -347,7 +351,7 @@ object WidgetUpdater {
                 setInt(backgrounds[index], "setBackgroundResource", colors.highlightBackground)
                 setViewVisibility(backgrounds[index], if (highlight) View.VISIBLE else View.GONE)
                 for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
-                    val cellSize = if (id == names[index]) (size - 2f).coerceAtLeast(12f) else timeSize.coerceAtLeast(14f)
+                    val cellSize = if (id == names[index]) nameSize.coerceAtLeast(12f) else timeSize.coerceAtLeast(14f)
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, cellSize)
                     setTextColor(id, if (id == beginnings[index] && row?.state != WidgetSnapshot.RowState.PAST && !highlight)
                         colors.muted else ink)
@@ -477,8 +481,10 @@ object WidgetUpdater {
             val label = event?.let { "${it.name} Jamaat" } ?: "Next Jamaat"
             val time = event?.time ?: "—"
             val countdown = snapshot.jamaatCountdown?.takeIf { appearance.showCountdown }?.let { "in ~$it" }
-            val labelSp = fitSp(context, label, width, 20f, 13, typography = appearance.typography, minimumPreferred = 12).coerceAtLeast(12f)
-            val countdownSp = fitSp(context, countdown.orEmpty(), width, 20f, 14, typography = appearance.typography, minimumPreferred = 12)
+            val labelSp = fitSp(context, label, width, 26f, WidgetSizing.squareLabelCap(heightDp),
+                typography = appearance.typography, minimumPreferred = 12).coerceAtLeast(12f)
+            val countdownSp = fitSp(context, countdown.orEmpty(), width, 26f, WidgetSizing.squareCountdownCap(heightDp),
+                typography = appearance.typography, minimumPreferred = 12)
             // Reserve a full measured line and 4dp gap for each optional role. The
             // smallest launcher bounds cannot fit a 48dp action plus all event lines.
             val labelBudget = labelSp * context.resources.configuration.fontScale * 1.25f + 4f
@@ -488,7 +494,8 @@ object WidgetUpdater {
                 body >= labelBudget + countdownBudget + 32f
             val timeBudget = body - (if (showLabel) labelBudget else 4f) -
                 (if (showCountdown) countdownBudget else 0f)
-            val timeSp = fitSp(context, time, width, timeBudget, 34, true, typography = appearance.typography, minimumPreferred = 24)
+            val timeSp = fitSp(context, time, width, timeBudget, WidgetSizing.squareTimeCap(widthDp, heightDp),
+                true, typography = appearance.typography, minimumPreferred = 24)
             val canShowHero = timeSp >= 24f
             val status = snapshot.status.ifEmpty {
                 if (event == null) "No next Jamaat"
@@ -733,8 +740,10 @@ object WidgetUpdater {
                 val labels = listOf(label(sala, "Next Salah", "begins"), label(jam, "Next Jamaat", "Jamaat"))
                 val values = listOf(sala?.time ?: "—", jam?.time ?: "—")
                 val h = section(2.5f)
-                val ls = labels.minOf { fitSp(context, it, width / 2, h * 0.4f, 13, typography = appearance.typography, minimumPreferred = 12) }
-                val ts = values.minOf { fitSp(context, it, width / 2, h * 0.6f, 32, true, typography = appearance.typography, minimumPreferred = 24) }
+                val labelCap = WidgetSizing.grow(13, 17, h, 48f, 12f)
+                val heroCap = WidgetSizing.grow(32, 44, h, 48f, 5f)
+                val ls = labels.minOf { fitSp(context, it, width / 2, h * 0.4f, labelCap, typography = appearance.typography, minimumPreferred = 12) }
+                val ts = values.minOf { fitSp(context, it, width / 2, h * 0.6f, heroCap, true, typography = appearance.typography, minimumPreferred = 24) }
                 cell(R.id.hub_salah_label, labels[0], ls, colors.muted)
                 cell(R.id.hub_jamaat_label, labels[1], ls, colors.accent)
                 cell(R.id.hub_salah_time, values[0], ts)
@@ -749,8 +758,13 @@ object WidgetUpdater {
                     (event?.time?.takeIf { countdown != null }?.let { " · $it" } ?: "")
                 val value = countdown?.let { "in ~$it" } ?: event?.time ?: "—"
                 val h = section(2.5f)
-                cell(R.id.hub_countdown_label, title, fitSp(context, title, width, h * 0.4f, 13, typography = appearance.typography), colors.accent)
-                cell(R.id.hub_countdown_time, value, fitSp(context, value, width, h * 0.6f, if (countdown != null) 14 else 34, true, typography = appearance.typography))
+                val labelCap = WidgetSizing.grow(13, 17, h, 46f, 10f)
+                // A dedicated countdown module is a primary value, unlike a small
+                // supporting estimate; use its allotted space instead of a 14sp cap.
+                val timerCap = if (countdown != null) WidgetSizing.grow(20, 34, h, 48f, 5f)
+                    else WidgetSizing.grow(34, 48, h, 48f, 5f)
+                cell(R.id.hub_countdown_label, title, fitSp(context, title, width, h * 0.4f, labelCap, typography = appearance.typography), colors.accent)
+                cell(R.id.hub_countdown_time, value, fitSp(context, value, width, h * 0.6f, timerCap, true, typography = appearance.typography))
                 setContentDescription(R.id.hub_countdown_time, "$title, $value" +
                     if (countdown != null) ", approximate countdown as of ${snapshot.updated}" else "")
             }
@@ -771,9 +785,11 @@ object WidgetUpdater {
                 val labelIds = if (both) intArrayOf(R.id.hub_strip_both_label_0, R.id.hub_strip_both_label_1, R.id.hub_strip_both_label_2, R.id.hub_strip_both_label_3, R.id.hub_strip_both_label_4) else intArrayOf(R.id.hub_strip_one_label_0, R.id.hub_strip_one_label_1, R.id.hub_strip_one_label_2, R.id.hub_strip_one_label_3, R.id.hub_strip_one_label_4)
                 val timeIds = if (both) intArrayOf(R.id.hub_strip_both_time_0, R.id.hub_strip_both_time_1, R.id.hub_strip_both_time_2, R.id.hub_strip_both_time_3, R.id.hub_strip_both_time_4) else intArrayOf(R.id.hub_strip_one_time_0, R.id.hub_strip_one_time_1, R.id.hub_strip_one_time_2, R.id.hub_strip_one_time_3, R.id.hub_strip_one_time_4)
                 val beginIds = intArrayOf(R.id.hub_strip_both_begin_0, R.id.hub_strip_both_begin_1, R.id.hub_strip_both_begin_2, R.id.hub_strip_both_begin_3, R.id.hub_strip_both_begin_4)
-                val peerLabels = (labels.ifEmpty { listOf("—") }).minOf { fitSp(context, it, width / 5 - 8f, rowH, 14, true, typography = appearance.typography, minimumPreferred = 12) }
+                val stripLabelCap = WidgetSizing.grow(14, 18, rowH, 18f, 4f)
+                val stripTimeCap = WidgetSizing.grow(16, 24, rowH, 18f, 3f)
+                val peerLabels = (labels.ifEmpty { listOf("—") }).minOf { fitSp(context, it, width / 5 - 8f, rowH, stripLabelCap, true, typography = appearance.typography, minimumPreferred = 12) }
                 val peerTimes = ((if (both) times + begins else times).ifEmpty { listOf("—") })
-                    .minOf { fitSp(context, stripTime(it), width / 5 - 8f, rowH, 16, true, typography = appearance.typography, minimumPreferred = 14) }
+                    .minOf { fitSp(context, stripTime(it), width / 5 - 8f, rowH, stripTimeCap, true, typography = appearance.typography, minimumPreferred = 14) }
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
                     val state = if (beginningOnly) row?.beginningState else row?.state
@@ -808,16 +824,18 @@ object WidgetUpdater {
                 val rows = intArrayOf(R.id.hub_table_row_0, R.id.hub_table_row_1, R.id.hub_table_row_2, R.id.hub_table_row_3, R.id.hub_table_row_4)
                 val headerIds = intArrayOf(R.id.hub_table_header_name, R.id.hub_table_header_begin, R.id.hub_table_header_jamaat)
                 listOf("Prayer", "Begins", "Jamaat").forEachIndexed { i, title ->
-                    cell(headerIds[i], title, fitSp(context, title, if (i == 0) labelW else timeW, h * 0.8f / 6.8f, 16, typography = appearance.typography), colors.muted)
+                    cell(headerIds[i], title, fitSp(context, title, if (i == 0) labelW else timeW, rowH * 0.8f / 1.2f, 17, typography = appearance.typography), colors.muted)
                 }
                 for (id in starts.toList() + headerIds[1]) visible(id, showBeginning)
                 for (id in jamaats.toList() + headerIds[2]) visible(id, showJamaat)
+                val tableTimeCap = WidgetSizing.grow(16, 28, rowH, 20f, 2.6f)
+                val tableNameCap = WidgetSizing.grow(14, 26, rowH, 20f, 2.6f)
                 val timeSize = snapshot.rows.flatMap {
                     listOfNotNull(it.beginning.takeIf { showBeginning }, it.jamaat.takeIf { showJamaat })
                 }.ifEmpty { listOf("—") }
-                    .minOf { fitSp(context, it, timeW, rowH, 16, true, typography = appearance.typography, minimumPreferred = 14) }
+                    .minOf { fitSp(context, it, timeW, rowH, tableTimeCap, true, typography = appearance.typography, minimumPreferred = 14) }
                 val nameSize = snapshot.rows.map { it.name }.ifEmpty { listOf("—") }
-                    .minOf { fitSp(context, it, labelW, rowH, 14, true, typography = appearance.typography, minimumPreferred = 12) }.coerceAtMost(timeSize)
+                    .minOf { fitSp(context, it, labelW, rowH, tableNameCap, true, typography = appearance.typography, minimumPreferred = 12) }.coerceAtMost(timeSize)
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
                     val state = if (showJamaat) row?.state else row?.beginningState
@@ -825,7 +843,7 @@ object WidgetUpdater {
                     val ink = if (highlight) colors.highlightInk else if (state == WidgetSnapshot.RowState.PAST && appearance.dimPast) colors.past else colors.ink
                     setInt(rows[i], "setBackgroundResource", if (highlight) colors.highlightBackground else 0)
                     val name = row?.name ?: "—"
-                    cell(names[i], name, minOf(nameSize, fitSp(context, name, labelW, rowH, 14, true, typography = appearance.typography, minimumPreferred = 12)), ink)
+                    cell(names[i], name, nameSize, ink)
                     cell(starts[i], row?.beginning ?: "—", timeSize, if (!showJamaat || highlight || state == WidgetSnapshot.RowState.PAST) ink else colors.muted)
                     cell(jamaats[i], row?.jamaat ?: "—", timeSize, ink)
                     setContentDescription(names[i], "${row?.name ?: "Prayer"}" +

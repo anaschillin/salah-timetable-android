@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_update_check_title">Checking for updates…</string>
+    <string name="preview_update_check_message">Any available update will be downloaded and verified. You can close this dialog while the check continues.</string>
+    <string name="preview_update_close">Close</string>
+    <string name="preview_update_disable">Disable updates</string>
+    <string name="preview_update_start_failed">Could not start update check. Try again.</string>
+</resources>
