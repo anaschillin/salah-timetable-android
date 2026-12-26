@@ -7,7 +7,7 @@ import org.junit.Test
 
 class WidgetSizingTest {
     @Test fun compactAndUnknownSizesUseSafeDefault() {
-        assertEquals(13f, WidgetSizing.dailyTextSp(250, 168), 0f)
+        assertEquals(14f, WidgetSizing.dailyTextSp(250, 168), 0f)
         assertEquals(13f, WidgetSizing.dailyTextSp(0, 0), 0f)
     }
 
@@ -18,9 +18,17 @@ class WidgetSizingTest {
         assertFalse(WidgetSizing.compactUpcoming(0))
     }
 
+    @Test fun hiddenHeaderAndAbsentContextFreeSpaceButDoNotOverrideWidthLimit() {
+        assertTrue(WidgetSizing.dailyTextSp(350, 190, 1, false) > WidgetSizing.dailyTextSp(350, 190, 1, true))
+        assertTrue(WidgetSizing.dailyTextSp(350, 190, 0, true) > WidgetSizing.dailyTextSp(350, 190, 2, true))
+        assertEquals(WidgetSizing.dailyTextSp(245, 320, 0, false), WidgetSizing.dailyTextSp(245, 320, 2, true), 0f)
+    }
+
     @Test fun largerWidgetsUseMoreReadableTypeButNarrowOnesDoNotOvergrow() {
-        assertEquals(19f, WidgetSizing.dailyTextSp(350, 320), 0f)
+        assertEquals(25f, WidgetSizing.dailyTextSp(350, 320), 0f)
         assertEquals(17f, WidgetSizing.dailyTextSp(250, 240), 0f)
         assertEquals(16f, WidgetSizing.dailyTextSp(245, 320), 0f)
+        assertTrue(WidgetSizing.dailyTextSp(350, 320) > WidgetSizing.dailyTextSp(350, 180))
+        assertTrue(WidgetSizing.dailyTimeSp(350, 24f, true) > WidgetSizing.dailyTimeSp(250, 17f, true))
     }
 }

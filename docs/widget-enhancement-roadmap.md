@@ -11,9 +11,8 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W1 | Event-driven refresh and automatic prayer transitions | High | Widget timing and reliability |
 | W2 | Live next Salah/Jamaat countdowns | High | Live widget countdowns |
 | W3 | Stale snapshot, missing coverage and renewal guidance | High | Widget timing and reliability |
-| W4 | Dedicated square countdown widget | Medium | Additional widget variants |
-| W5 | Wide, compact five-prayer Jamaat strip | Medium | Additional widget variants |
-| W6 | Per-widget appearance and content options | Medium | Widget customization |
+| W6 | Per-widget appearance and content options | High | Widget customization and physical acceptance |
+| W11 | Circular countdown and optional prayer icons/progress | High | Separate widget variant after W6 |
 | W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
 | W8 | Accessibility and adaptive layout refinements | Medium | Widget customization and every subsequent PR |
 | W9 | Local prayer reminders | Medium | Optional reminder scheduling |
@@ -47,27 +46,21 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 **Acceptance:** simulate missed refresh, date change, failed database load, deletion, replacement, expired annual coverage and missing internal dates. Never silently fall back to fabricated prayer times.
 
-### W4 — Dedicated square countdown widget
-
-- Validate the implemented launcher-selectable approximately 2×2 next Jamaat widget with a large published time, approximate snapshot countdown, mosque name, event date and refresh access. A next-Salah variant or configurable event priority remains a W6 proposal.
-- Keep a readable static date/time fallback at unsupported sizes or when data is unavailable; allow resize within tested bounds. Do not replace existing widget variants.
-
-**Acceptance:** fits actual 2×2 launcher placements, keeps the event, published time and countdown visually adjacent even at taller host heights, scales without clipping, accurately distinguishes today's and tomorrow's events, and survives add/remove, resize and upgrade.
-
-### W5 — Wide Jamaat strip
-
-- Validate the implemented separate horizontal approximately 4×1 five-prayer Jamaat-only widget: Fajr, Dhuhr/Jumu'ah, Asr, Maghrib and Isha, with the corresponding published times and next Jamaat indicator.
-- Keep the current 4×1 upcoming Salah/Jamaat widget separate. Use adaptive sizing, a concise date/snapshot indicator and accessible refresh; missing times show a dash. The current implementation falls back to the next published Jamaat at reported widths below 280dp; validate actual launcher bounds, including 12-hour times and long names.
-
-**Acceptance:** all five labels and 12/24-hour times are legible and vertically adjacent at supported widths, Friday and end-of-day states are correct, past/next status is conveyed without colour dependence, and no data is clipped.
-
 ### W6 — Per-widget appearance and content settings
 
-- Consider an Android widget configuration screen and reconfiguration action. Save settings privately by widget ID, clean up removed instances, and retain defaults for existing placements.
-- Provide useful controls: follow system/light/dark or Classic palette; optional dynamic Material colours where supported; compact/comfortable density, text size where practical, mosque name/date, next event priority (Jamaat or Salah), past dimming, and optional countdown/urgency once supported.
-- Keep settings local with no external image downloads or networking. Preserve the app-wide 12/24-hour setting by default; only add per-widget overrides if useful. Consider supporting mosque selection only after multi-mosque data storage is implemented.
+- Physically validate the native configuration screen, launcher reconfiguration (where supported), in-app picker and bounded RemoteViews image preview. The daily widget configuration previously closed on a physical Samsung device; confirm the configuration opens, including large launcher dimensions, and settings remain usable if preview rendering fails. Confirm independent theme settings (system, light, dark, AMOLED), mosque heading for supported layouts, optional estimate and past dimming, and per-strip Jamaat-only, beginning-only and combined content. Check independent event markers and readable both-time 12-hour/24-hour modes at minimum and stretched sizes. Check cancel, save, add/remove, restart, upgrade and invalid/unbound widget IDs. Defaults preserve existing placements.
+- Follow-up proposals: accessible dynamic Material colours and additional accent palettes, rounded corner and background opacity controls after wallpaper contrast review, safe text-size/density settings, selectable Salah/Jamaat focus, optional content/prayer selection and date display (never hide a required future event date). Test narrow sizes and system/display font scaling before shipping.
+- Keep all options local; no external image downloads or networking. Preserve the app-wide 12/24-hour setting by default. Mosque selection depends on multi-mosque storage.
 
-**Acceptance:** independent widget instances retain chosen settings after restart and APK upgrade; existing widgets still render after migration; invalid preferences fall back safely; contrast and fit remain acceptable across all themes.
+**Acceptance:** independent widget instances retain chosen settings after restart and APK upgrade; existing widgets render after upgrade; cancel leaves preferences unchanged, deleted instances are cleaned up, invalid settings fall back safely, contrast and fit remain acceptable across all themes. Physically verify the configurator on Samsung and another supported launcher where available.
+
+### W11 — Circular countdown, icons and progress
+
+- Design an original circular next-event countdown widget, with optional simple prayer icons and an event-progress indicator. Choose a clearly defined interval from actual published events, not an inferred Jamaat or fabricated prayer window.
+- Reuse approved data and W2 expiry constraints. Prefer native host rendering with static snapshot fallback; no per-second background tasks, new permission or copied artwork.
+- Consider optional icons and a progress treatment for existing widgets only where space/contrast tests support them.
+
+**Acceptance:** measured native renders for square and stretched bounds, missing/expired data, 12/24h, Friday and midnight rollover; no negative or falsely live countdown or invisible label. Physical launcher and battery tests before merge. Watch companion is tracked separately in [A11](implementation-roadmap.md).
 
 ### W7 — Additional timetable context
 
@@ -80,9 +73,11 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 ### W8 — Accessibility and responsive layout
 
+- Verify the spacing regression reported on Samsung: square and strip headers need breathing room; long mosque names must wrap or ellipsize without losing the published date or obstructing the 48dp refresh target. Native tests should cover minimum and default sizes, equal upcoming time typography and ordering, and centered, evenly distributed strip cells; physical launcher retest is pending.
+- Recheck the reported Samsung 4×1 and 4×2 filmstrip readability regression: the previous native-autosize preview failed CI. Validate explicit dimension-fitted peer fonts, smaller resize minima, modern size-specific RemoteViews, legacy orientation pairs, and actual growth/shrink-back after resize callbacks in all modes, including 12-hour values. Audit the upcoming, daily and square widgets for equivalent resize behavior, minimum bounds, 12-hour values and larger text. Physical 4×1 readability and 4×2 scaling remain acceptance gates. Verify that optional content is removed from sizing budgets: table and square headers, absent Sunrise/Khutbah rows, inline countdown labels, square countdown line, single-time strip rows. Required date and status remain visible; compare measured bounds and font sizes with options enabled and disabled.
 - Test compact and expanded configurations on different launcher grids, small/large phones and tablets, portrait/landscape, large font and display scaling, long mosque names and 12-hour times.
 - Use accessible descriptions for prayer, Beginning, Jamaat, time and status; ensure reading order, visible non-colour cues for next/past states, sufficient contrast in normal/highlight/urgent states, and practical touch targets for refresh and opening the app.
-- Verify rounded highlight treatment, asymmetric visual hierarchy and typography against the supplied reference mockups at actual launcher sizes; preserve table alignment and compact sizing without excessive dead space. Prefer native supported RemoteViews features; evaluate Glance only if it offers measurable benefits and can preserve compatibility, privacy and dependency constraints.
+- Verify rounded highlight treatment, balanced beginning-left/Jamaat-right typography and vertically centered five-prayer strip against the supplied reference mockups at actual launcher sizes; preserve table alignment and compact sizing without excessive dead space. Prefer native supported RemoteViews features; evaluate Glance only if it offers measurable benefits and can preserve compatibility, privacy and dependency constraints.
 
 **Acceptance:** TalkBack and real launcher checks; no clipping, overlap, unreadably small text, hidden controls or giant unused space. Check compact and expanded variants separately, including label-to-value adjacency, hero text scaling and complete two-line fit at deliberately mismatched reported and actual launcher heights, using measured actual host bounds and physical-device screenshots against the reference; do not treat XML validity alone as visual acceptance. Inspect synthetic native RemoteViews PNG artifacts from CI before recommending an APK; confirm the result on physical launchers. Validate both default and resized widgets with manual and automatic refresh.
 
@@ -104,8 +99,8 @@ Investigate platform and launcher support, particularly Samsung One UI and relev
 
 1. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
 2. W2: add countdowns against that foundation, with safe expiry behaviour.
-3. W4 + W5: add individually selectable widget variants without replacing existing placements.
-4. W6 + W7 + W8: add configuration and context incrementally; include W8 checks in every PR.
+3. W6 + W7 + W8: expand and validate configuration and context incrementally; include W8 checks in every PR.
+4. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
 5. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
 6. W10: feasibility first, then a separate implementation if supported.
 

@@ -28,6 +28,10 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_strip_info" />
         </receiver>
+        <!-- Launcher configuration is exported; activity validates the bound provider and widget ID. -->
+        <activity android:name=".widget.WidgetConfigActivity" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
         <!-- Non-exported, app-private year and date browsing screen. -->
         <activity android:name=".ui.TimetableBrowserActivity" android:exported="false" />
         <activity

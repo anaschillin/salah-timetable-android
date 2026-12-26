@@ -64,8 +64,11 @@ class WidgetTest {
         val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone,
             Instant.parse("2026-12-24T20:15:00Z"), true)
         val view = WidgetUpdater.upcomingViews(context, snap, 286, 76).apply(context, FrameLayout(context))
-        assertEquals("Fajr jamaat · in ~10:45\n07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
-        assertEquals("My Mosque · Fri 25 Dec", view.findViewById<TextView>(R.id.widget_mosque).text.toString())
+        assertEquals("07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("Fajr jamaat · in ~10:45", view.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+        assertEquals("06:08", view.findViewById<TextView>(R.id.widget_next_salah).text.toString())
+        assertEquals("My Mosque", view.findViewById<TextView>(R.id.widget_mosque).text.toString())
+        assertEquals("Fri 25 Dec", view.findViewById<TextView>(R.id.widget_date).text.toString())
         assertCompactBounds(snap)
     }
 
@@ -92,7 +95,8 @@ class WidgetTest {
             assertEquals("Widget Masjid", snapshot.mosque)
             assertTrue(snapshot.nextJamaat.endsWith("14:15"))
             val daily = WidgetUpdater.dailyViews(context, snapshot).apply(context, FrameLayout(context))
-            assertEquals("Widget Masjid · Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_mosque).text.toString())
+            assertEquals("Widget Masjid", daily.findViewById<TextView>(R.id.widget_mosque).text.toString())
+            assertEquals("Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_date).text.toString())
             assertEquals(View.GONE, daily.findViewById<TextView>(R.id.widget_updated).visibility)
             assertTrue(daily.findViewById<TextView>(R.id.widget_updated).contentDescription.toString().contains("Thu 24 Dec"))
             assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_table).visibility)
@@ -108,8 +112,9 @@ class WidgetTest {
             val compact = WidgetUpdater.upcomingViews(context, snapshot).apply(context, FrameLayout(context))
             assertTrue(compact.findViewById<TextView>(R.id.widget_next_jamaat).text.toString().endsWith("14:15"))
             val oneRow = WidgetUpdater.upcomingViews(context, snapshot, 286, 76).apply(context, FrameLayout(context))
-            assertEquals("Asr jamaat · in ~2:15\n14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
-            assertTrue(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize > oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
+            assertEquals("14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+            assertEquals("Asr jamaat · in ~2:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+            assertEquals(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize, oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
             assertCompactBounds(snapshot)
             assertEquals(View.VISIBLE, oneRow.findViewById<View>(R.id.widget_events).visibility)
             db.erase()
@@ -150,7 +155,7 @@ class WidgetTest {
         assertEquals("Jamaat · Fri 25 Dec", strip.findViewById<TextView>(R.id.widget_mosque).text.toString())
         assertEquals("Jumu'ah", strip.findViewById<TextView>(R.id.widget_strip_label_1).text.toString())
         assertEquals("13:00", strip.findViewById<TextView>(R.id.widget_strip_1).text.toString())
-        WidgetUpdater.stripViews(context, evening, 240).reapply(context, strip)
+        WidgetUpdater.stripViews(context, evening, 200).reapply(context, strip)
         assertEquals(View.GONE, strip.findViewById<View>(R.id.widget_events).visibility)
         assertEquals("Next: Fajr · 07:05", strip.findViewById<TextView>(R.id.widget_status).text.toString())
         val empty = io.github.anaschillin.salah.core.WidgetSnapshot.create(null, null, null, now, true)
@@ -159,5 +164,75 @@ class WidgetTest {
         assertEquals(View.GONE, square.findViewById<View>(R.id.widget_events).visibility)
         assertEquals(View.GONE, strip.findViewById<View>(R.id.widget_events).visibility)
         assertEquals("Import a mosque timetable", strip.findViewById<TextView>(R.id.widget_status).text.toString())
+    }
+
+    @Test fun widgetSettingsAreIndependentAndRemovedWithInstance() {
+        WidgetAppearance.clear(context)
+        val custom = WidgetAppearance(WidgetAppearance.Theme.AMOLED, false, false, false, WidgetAppearance.StripContent.BOTH)
+        WidgetAppearance.save(context, 101, custom)
+        assertEquals(custom, WidgetAppearance.read(context, 101))
+        assertEquals(WidgetAppearance(), WidgetAppearance.read(context, 102))
+        WidgetAppearance.save(context, 102, WidgetAppearance(WidgetAppearance.Theme.LIGHT))
+        WidgetAppearance.remove(context, intArrayOf(101))
+        assertEquals(WidgetAppearance(), WidgetAppearance.read(context, 101))
+        assertEquals(WidgetAppearance.Theme.LIGHT, WidgetAppearance.read(context, 102).theme)
+        context.getSharedPreferences("widget_appearance", 0).edit().putString("102_theme", "invalid").commit()
+        assertEquals(WidgetAppearance.Theme.SYSTEM, WidgetAppearance.read(context, 102).theme)
+        WidgetAppearance.clear(context)
+    }
+
+    @Test fun appearanceOptionsApplyAndResetWithoutChangingPublishedTimes() {
+        val today = LocalDate.of(2026, 12, 24)
+        val table = Timetable(listOf(DayRow(today, mapOf(
+            PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0), PrayerField.ASR_JAMAAT to LocalTime.of(14, 15)))),
+            "synthetic")
+        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone, now, true)
+        val custom = WidgetAppearance(WidgetAppearance.Theme.LIGHT, false, false, false)
+        val square = WidgetUpdater.squareViews(context, snap, custom).apply(context, FrameLayout(context))
+        assertEquals(View.GONE, square.findViewById<View>(R.id.widget_mosque).visibility)
+        assertEquals("Thu 24 Dec", square.findViewById<TextView>(R.id.widget_date).text.toString())
+        assertEquals("Asr Jamaat\n14:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        assertEquals(android.graphics.Color.parseColor("#14251F"), square.findViewById<TextView>(R.id.widget_square_time).currentTextColor)
+        WidgetUpdater.squareViews(context, snap).reapply(context, square)
+        assertEquals(View.VISIBLE, square.findViewById<View>(R.id.widget_mosque).visibility)
+        assertTrue(square.findViewById<TextView>(R.id.widget_square_time).text.toString().contains("in ~"))
+        val daily = WidgetUpdater.dailyViews(context, snap, 286, 256, custom).apply(context, FrameLayout(context))
+        assertEquals(View.GONE, daily.findViewById<View>(R.id.widget_mosque).visibility)
+        assertEquals("Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_date).text.toString())
+        assertEquals(android.graphics.Color.parseColor("#14251F"), daily.findViewById<TextView>(R.id.widget_jamaat_0).currentTextColor)
+        val strip = WidgetUpdater.stripViews(context, snap, 286, custom).apply(context, FrameLayout(context))
+        assertEquals("✓Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
+        assertEquals("07:00", strip.findViewById<TextView>(R.id.widget_strip_0).text.toString())
+        val upcoming = WidgetUpdater.upcomingViews(context, snap, 286, 76, custom).apply(context, FrameLayout(context))
+        assertEquals("14:15", upcoming.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
+        assertEquals("Asr jamaat", upcoming.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+    }
+
+    @Test fun filmstripModesPreserveIndependentPublishedTimes() {
+        val table = Timetable(listOf(DayRow(LocalDate.of(2026, 12, 24), mapOf(
+            PrayerField.FAJR_BEGIN to LocalTime.of(6, 8), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
+            PrayerField.ASR_BEGIN to LocalTime.of(14, 0), PrayerField.ASR_JAMAAT to LocalTime.of(14, 15)))), "test")
+        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Test", zone, now, true)
+        val begins = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BEGINNING)
+        val both = begins.copy(stripContent = WidgetAppearance.StripContent.BOTH)
+        val single = WidgetUpdater.stripViews(context, snap, 286, begins).apply(context, FrameLayout(context))
+        assertEquals("06:08", single.findViewById<TextView>(R.id.widget_strip_0).text.toString())
+        assertEquals("›Asr", single.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
+        val combined = WidgetUpdater.stripViews(context, snap, 286, both).apply(context, FrameLayout(context))
+        assertEquals("✓06:08", combined.findViewById<TextView>(R.id.widget_strip_begin_0).text.toString())
+        assertEquals("✓07:00", combined.findViewById<TextView>(R.id.widget_strip_0).text.toString())
+        assertEquals("›14:00", combined.findViewById<TextView>(R.id.widget_strip_begin_2).text.toString())
+        assertEquals("›14:15", combined.findViewById<TextView>(R.id.widget_strip_2).text.toString())
+        assertEquals("—", combined.findViewById<TextView>(R.id.widget_strip_begin_1).text.toString())
+        WidgetUpdater.stripViews(context, snap, 200, both).reapply(context, combined)
+        assertEquals(View.GONE, combined.findViewById<View>(R.id.widget_events).visibility)
+        assertTrue(combined.findViewById<TextView>(R.id.widget_status).text.toString().contains("Begins: Asr · 14:00"))
+        assertTrue(combined.findViewById<TextView>(R.id.widget_status).text.toString().contains("Jamaat: Asr · 14:15"))
+    }
+
+    @Test fun unboundWidgetConfigurationIsRejected() {
+        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+        assertNull(WidgetKind.forId(context, manager, -1))
+        assertNull(WidgetKind.forId(context, manager, 999999))
     }
 }

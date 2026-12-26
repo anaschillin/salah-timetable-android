@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_body" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_background" android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="4dp" android:paddingBottom="12dp">
+    android:background="@drawable/widget_background" android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="8dp" android:paddingBottom="12dp">
   <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
     <LinearLayout android:layout_width="match_parent" android:layout_height="18dp" android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:id="@+id/widget_mosque" android:layout_width="0dp" android:layout_weight="1.7" android:layout_height="match_parent"
+        <TextView android:id="@+id/widget_mosque" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
             android:gravity="start|center_vertical" android:textSize="15sp" android:textColor="@color/widget_ink" android:includeFontPadding="false"
-            android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp" android:autoSizeStepGranularity="1sp" />
-        <TextView android:id="@+id/widget_updated" android:layout_width="0dp" android:layout_weight="0.65" android:layout_height="match_parent"
+            android:maxLines="1" android:ellipsize="end" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_date" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp" android:gravity="end|center_vertical" android:includeFontPadding="false"
+                android:textColor="@color/widget_muted" android:textSize="12sp" android:maxLines="1" />
+        <TextView android:id="@+id/widget_updated" android:layout_width="0dp" android:layout_weight="0.65" android:layout_marginStart="4dp" android:layout_height="match_parent"
             android:gravity="end|center_vertical" android:textSize="11sp" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="1sp" />
         <TextView android:layout_width="48dp" android:layout_height="1dp" android:visibility="invisible" android:importantForAccessibility="no" />
@@ -16,14 +19,20 @@
         android:textColor="@color/widget_muted" android:includeFontPadding="false" android:textSize="13sp" android:text="Loading timetable…" />
     <LinearLayout android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="horizontal" android:gravity="bottom" android:visibility="gone">
-        <TextView android:id="@+id/widget_next_jamaat" android:layout_width="0dp" android:layout_weight="1.40" android:layout_height="match_parent"
-            android:gravity="start|bottom" android:textColor="@color/widget_ink" android:textSize="44sp"
-            android:includeFontPadding="false" android:maxLines="2" android:paddingEnd="4dp" android:breakStrategy="simple"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="44sp" android:autoSizeStepGranularity="1sp" />
-        <TextView android:id="@+id/widget_next_salah" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
-            android:gravity="end|bottom" android:paddingTop="11dp" android:textColor="@color/widget_ink" android:textSize="26sp"
-            android:includeFontPadding="false" android:maxLines="2" android:breakStrategy="simple"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="26sp" android:autoSizeStepGranularity="1sp" />
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginEnd="4dp">
+            <TextView android:id="@+id/widget_next_salah_label" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.8"
+                android:gravity="start|bottom" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:breakStrategy="simple"/>
+            <TextView android:id="@+id/widget_next_salah" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2"
+                android:gravity="start|top" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textStyle="bold"
+                android:textSize="40sp" android:maxLines="1" android:breakStrategy="simple"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginStart="4dp">
+            <TextView android:id="@+id/widget_next_jamaat_label" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.8"
+                android:gravity="end|bottom" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:breakStrategy="simple"/>
+            <TextView android:id="@+id/widget_next_jamaat" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2"
+                android:gravity="end|top" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textStyle="bold"
+                android:textSize="40sp" android:maxLines="1" android:breakStrategy="simple"/>
+        </LinearLayout>
     </LinearLayout>
   </LinearLayout>
     <TextView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="top|end" android:gravity="top|center_horizontal"
