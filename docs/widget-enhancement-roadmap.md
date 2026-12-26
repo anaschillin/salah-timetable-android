@@ -19,6 +19,8 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W9 | Local prayer reminders | Medium | Optional reminder scheduling |
 | W10 | Lock-screen widget feasibility | Later | Separate device/platform feasibility PR |
 
+**Phase 1A (in review, preview 0.2.42):** shared pure geometry policy for upcoming and the five-prayer strip, compact refresh suppression, expanded strip inline refresh, next-column highlighting in single-time mode, expanded countdown footer and reclaimed height when disabled. Native screenshot tests and physical launcher verification remain required. The minimum size and existing narrow fallback are unchanged; further content-aware readability fallback and square/daily/hub work follow.
+
 ### W1 — Event-driven refresh and automatic transitions
 
 Validate the permission-free inexact scheduling implementation on physical launchers. Reuse the existing approved timetable model; keep next Salah and next Jamaat independent. Exact transition delivery is not guaranteed.
