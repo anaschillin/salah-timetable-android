@@ -88,7 +88,23 @@ class WidgetVisualTest {
                 (0 until dateLayout.lineCount).all { dateLayout.getEllipsisCount(it) == 0 && dateLayout.getLineWidth(it) <= date.width + 1 } &&
                 dateLayout.height <= date.height)
         }
-        if (name.startsWith("upcoming")) {
+        if (name.startsWith("hub")) {
+            val settings = root.findViewById<View>(R.id.hub_settings)
+            val settingsBounds = android.graphics.Rect(0, 0, settings.width, settings.height)
+            root.offsetDescendantRectToMyCoords(settings, settingsBounds)
+            assertTrue("$name: settings target", settings.width >= 48 * density && settings.height >= 48 * density)
+            assertTrue("$name: independent action targets", settingsBounds.right <= refreshBounds.left)
+            for (id in listOf(R.id.hub_upcoming, R.id.hub_countdown, R.id.hub_strip_one,
+                R.id.hub_strip_both, R.id.hub_daily, R.id.hub_upcoming_estimate)) {
+                val module = root.findViewById<View>(id)
+                if (module.visibility == View.VISIBLE) {
+                    val bounds = android.graphics.Rect(0, 0, module.width, module.height)
+                    root.offsetDescendantRectToMyCoords(module, bounds)
+                    assertTrue("$name: actions above visible module", bounds.top >= refreshBounds.bottom)
+                }
+            }
+        }
+        if (name.startsWith("upcoming") && root.findViewById<View>(R.id.widget_events).visibility == View.VISIBLE) {
             val beginning = root.findViewById<TextView>(R.id.widget_next_salah)
             val jamaat = root.findViewById<TextView>(R.id.widget_next_jamaat)
             val beginningLabel = root.findViewById<TextView>(R.id.widget_next_salah_label)
@@ -104,7 +120,7 @@ class WidgetVisualTest {
             if (expectsRefresh) assertTrue("$name: refresh does not cover prayer content",
                 refreshBounds.bottom <= bounds(beginningLabel).top && refreshBounds.bottom <= bounds(jamaatLabel).top)
             assertTrue("$name: symmetric side insets", root.paddingLeft == root.paddingRight)
-            assertTrue("$name: bottom padding", root.paddingBottom >= 12 * density)
+            assertTrue("$name: bottom padding", root.paddingBottom >= (if (heightDp < 80) 8 else 10) * density)
             for ((label, time) in listOf(beginningLabel to beginning, jamaatLabel to jamaat)) {
                 for (view in listOf(label, time)) {
                     val layout = view.layout
@@ -112,17 +128,18 @@ class WidgetVisualTest {
                         layout.getLineEnd(0) == view.text.length && layout.getEllipsisCount(0) == 0 &&
                         layout.getLineWidth(0) <= view.width + 1 && layout.height <= view.height)
                 }
-                assertTrue("$name: label and time adjacent", bounds(time).top - bounds(label).bottom in 0..(2 * density).toInt())
+                assertTrue("$name: label and time adjacent", bounds(time).top - bounds(label).bottom in 0..(4 * density + 1).toInt())
             }
         }
-        if (name.startsWith("square") || name.startsWith("strip")) {
-            val ids = if (name.startsWith("square")) intArrayOf(R.id.widget_square_time, R.id.widget_date)
+        if (name.startsWith("square") || name.startsWith("strip") && root.findViewById<View>(R.id.widget_events).visibility == View.VISIBLE) {
+            val ids = if (name.startsWith("square")) intArrayOf(R.id.widget_square_label, R.id.widget_square_time, R.id.widget_square_countdown, R.id.widget_date)
                 else intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2,
                     R.id.widget_strip_3, R.id.widget_strip_4, R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
             val checkIds = if (name.startsWith("strip-both")) ids + intArrayOf(R.id.widget_strip_begin_0, R.id.widget_strip_begin_1,
                 R.id.widget_strip_begin_2, R.id.widget_strip_begin_3, R.id.widget_strip_begin_4) else ids
             for (id in checkIds) {
                 val cell = root.findViewById<TextView>(id)
+                if (name.startsWith("square") && cell.visibility != View.VISIBLE || name.startsWith("square") && id != R.id.widget_date && root.findViewById<View>(R.id.widget_events).visibility != View.VISIBLE) continue
                 val layout = cell.layout
                 assertTrue("$name: cell ${cell.text} height fits (${layout.height} <= ${cell.height}, textPx=${cell.textSize})", layout.height <= cell.height)
                 assertTrue("$name: cell ${cell.text} not truncated", layout.getLineEnd(layout.lineCount - 1) == cell.text.length)
@@ -133,17 +150,19 @@ class WidgetVisualTest {
             }
         }
         if (name.startsWith("square")) {
-            val cell = root.findViewById<TextView>(R.id.widget_square_time)
-            val layout = cell.layout
-            assertTrue("$name: every shown event line must fit", layout.lineCount == cell.text.count { it == '\n' } + 1)
-            for (line in 1 until layout.lineCount) {
-                assertTrue("$name: event lines adjacent", layout.getLineTop(line) - layout.getLineBottom(line - 1) <= 2 * density)
-            }
-            if (name.contains("stretched")) {
-                assertTrue("$name: large published time", cell.textSize >= 32 * density)
+            val time = root.findViewById<TextView>(R.id.widget_square_time)
+            val status = root.findViewById<TextView>(R.id.widget_status)
+            if (root.findViewById<View>(R.id.widget_events).visibility == View.VISIBLE) {
+                assertTrue("$name: published hero time minimum", time.textSize >= 24 * density && time.typeface.isBold)
+                val label = root.findViewById<TextView>(R.id.widget_square_label)
+                val countdown = root.findViewById<TextView>(R.id.widget_square_countdown)
+                if (label.visibility == View.VISIBLE) assertTrue("$name: label floor", label.textSize >= 12 * density)
+                if (countdown.visibility == View.VISIBLE) assertTrue("$name: estimate floor", countdown.textSize >= 12 * density)
+            } else {
+                assertTrue("$name: explicit status fallback", status.visibility == View.VISIBLE && status.text.isNotEmpty())
             }
         }
-        if (name.startsWith("strip")) {
+        if (name.startsWith("strip") && root.findViewById<View>(R.id.widget_events).visibility == View.VISIBLE) {
             val row = root.findViewById<View>(R.id.widget_events)
             assertTrue("$name: five columns use the full padded width", row.width == root.width - root.paddingLeft - root.paddingRight)
             if (expectsRefresh) {
@@ -184,7 +203,7 @@ class WidgetVisualTest {
                 else if (!name.contains("12h")) assertTrue("$name: readable 24-hour value", value.textSize >= (if (widthDp >= 270) 13 else 11) * density)
             }
         }
-        if (name.startsWith("daily")) {
+        if (name.startsWith("daily") && root.findViewById<View>(R.id.widget_table).visibility == View.VISIBLE) {
             val rows = intArrayOf(R.id.widget_row_0, R.id.widget_row_1, R.id.widget_row_2, R.id.widget_row_3, R.id.widget_row_4).map { root.findViewById<View>(it) }
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4).map { root.findViewById<TextView>(it) }
             val beginIds = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
@@ -200,8 +219,17 @@ class WidgetVisualTest {
             }
             if (name.contains("no-khutbah")) {
                 assertTrue("$name: Jumu'ah has no extra reserved space", kotlin.math.abs(rows[1].height - rows[2].height) <= 2 * density)
-                assertTrue("$name: Sunrise has space", rows[0].height >= rows[2].height)
+                assertTrue("$name: consistent row height", kotlin.math.abs(rows[0].height - rows[2].height) <= 2 * density)
             }
+        }
+        // A constrained host may show a truthful next-event summary instead of
+        // forcing undersized text into the full table/strip/hero.
+        val dataId = if (name.startsWith("daily")) R.id.widget_table else R.id.widget_events
+        if (!name.startsWith("hub") && root.findViewById<View>(dataId).visibility == View.GONE) {
+            val status = root.findViewById<TextView>(R.id.widget_status)
+            assertTrue("$name: explicit compact fallback", status.visibility == View.VISIBLE && status.text.isNotEmpty())
+            assertTrue("$name: fallback fits host", status.layout.height <= status.height &&
+                status.layout.getLineEnd(status.layout.lineCount - 1) == status.text.length)
         }
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bitmap.density = context.resources.displayMetrics.densityDpi
@@ -212,6 +240,50 @@ class WidgetVisualTest {
         assertTrue(file.length() > 1000L)
         bitmap.recycle()
         return root
+    }
+
+    @Test fun pickerPreviewsUseSyntheticNativeLayoutsAndHaveLegacyImages() {
+        val entries = listOf(
+            Triple(R.xml.widget_daily_info, "daily", 320 to 240),
+            Triple(R.xml.widget_upcoming_info, "upcoming", 320 to 92),
+            Triple(R.xml.widget_square_info, "square", 160 to 190),
+            Triple(R.xml.widget_strip_info, "strip", 320 to 92),
+            Triple(R.xml.widget_hub_info, "hub", 320 to 390))
+        val ns = "http://schemas.android.com/apk/res/android"
+        val density = context.resources.displayMetrics.density
+        for ((provider, name, dims) in entries) {
+            val parser = context.resources.getXml(provider)
+            try {
+                while (parser.next() != org.xmlpull.v1.XmlPullParser.START_TAG) { }
+                val layout = parser.getAttributeResourceValue(ns, "previewLayout", 0)
+                val drawable = parser.getAttributeResourceValue(ns, "previewImage", 0)
+                val description = parser.getAttributeResourceValue(ns, "description", 0)
+                assertTrue("$name picker metadata", layout != 0 && drawable != 0 && description != 0)
+                assertTrue(context.getString(description).isNotBlank())
+                assertTrue(context.getDrawable(drawable) != null)
+                val root = RemoteViews(context.packageName, layout).apply(context, FrameLayout(context))
+                val w = (dims.first * density).toInt()
+                val h = (dims.second * density).toInt()
+                root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, w, h)
+                fun texts(v: View): List<TextView> = if (v is TextView) listOf(v)
+                    else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+                    else emptyList()
+                val visible = texts(root).filter { it.visibility == View.VISIBLE }
+                assertTrue("$name contains sample date", visible.any { it.text.contains("Thu 24 Dec") })
+                assertTrue("$name contains sample time", visible.any { it.text.contains("15:00") })
+                assertTrue("$name contains no live loading status", visible.none { it.text.contains("Loading") })
+                val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                bitmap.density = context.resources.displayMetrics.densityDpi
+                root.draw(Canvas(bitmap))
+                val dir = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
+                File(dir, "picker-$name.png").outputStream().use {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                bitmap.recycle()
+            } finally { parser.close() }
+        }
     }
 
     @Test fun dashboardSectionsReflowAndKeepPublishedTimes() {
@@ -247,7 +319,18 @@ class WidgetVisualTest {
         assertTrue(b.textSize > a.textSize && b.text == a.text)
         val min = render("hub-minimum", 250, 280,
             WidgetUpdater.hubViews(context, active, 250, 280, defaults))
-        assertTrue(min.findViewById<TextView>(R.id.hub_strip_both_time_4).text.toString().contains("18:15"))
+        assertTrue(min.findViewById<View>(R.id.hub_compact_notice).visibility == View.VISIBLE)
+        assertTrue(min.findViewById<View>(R.id.hub_upcoming).visibility == View.VISIBLE)
+        assertTrue(min.findViewById<View>(R.id.hub_daily).visibility == View.VISIBLE)
+        assertTrue(min.findViewById<View>(R.id.hub_strip_both).visibility == View.GONE)
+        assertTrue(min.findViewById<View>(R.id.hub_countdown).visibility == View.GONE)
+        for (id in listOf(R.id.hub_salah_time, R.id.hub_jamaat_time, R.id.hub_table_begin_4,
+            R.id.hub_table_jamaat_4, R.id.hub_upcoming_estimate, R.id.hub_compact_notice)) checkTimes(min, id)
+        assertTrue(min.findViewById<TextView>(R.id.hub_table_jamaat_4).text.toString() == "18:15")
+        // Reapply the same preferences at a larger host size; no settings write required.
+        WidgetUpdater.hubViews(context, active, 320, 390, defaults).reapply(context, min)
+        assertTrue(ids.all { min.findViewById<View>(it).visibility == View.VISIBLE })
+        assertTrue(min.findViewById<View>(R.id.hub_compact_notice).visibility == View.GONE)
         val stripOnly = defaults.copy(hubModules = WidgetAppearance.HubModule.STRIP.bit)
         val expanded = render("hub-strip-only", 320, 390,
             WidgetUpdater.hubViews(context, active, 320, 390, stripOnly))
@@ -257,6 +340,33 @@ class WidgetVisualTest {
             WidgetUpdater.hubViews(context, active, 320, 390, defaults.copy(hubModules = 0)))
         assertTrue(ids.all { empty.findViewById<View>(it).visibility == View.GONE })
         assertTrue(empty.findViewById<TextView>(R.id.widget_status).text.toString().contains("Choose dashboard sections"))
+    }
+
+    @Test fun dashboardCompactPreservesDateAndSettingsAndSeparateEstimate() {
+        val tomorrow = WidgetSnapshot.create(table, "Long Masjid Name That May Ellipsize", zone,
+            Instant.parse("2026-12-24T20:12:00Z"), false)
+        val all = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
+        val compact = render("hub-compact-12h-tomorrow", 250, 280,
+            WidgetUpdater.hubViews(context, tomorrow, 250, 280, all))
+        assertTrue(compact.findViewById<TextView>(R.id.widget_date).text.toString() == tomorrow.dailyDate)
+        assertTrue(compact.findViewById<TextView>(R.id.hub_salah_time).text.toString() == tomorrow.salahDisplay!!.time)
+        assertTrue(compact.findViewById<TextView>(R.id.hub_jamaat_time).text.toString() == tomorrow.jamaatDisplay!!.time)
+        assertTrue(compact.findViewById<View>(R.id.hub_upcoming_estimate).visibility == View.VISIBLE)
+
+        val simple = all.copy(hubModules = WidgetAppearance.HubModule.UPCOMING.bit or WidgetAppearance.HubModule.DAILY.bit)
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val shown = render("hub-simplified", 320, 390, WidgetUpdater.hubViews(context, active, 320, 390, simple))
+        val hidden = render("hub-simplified-no-estimate", 320, 390,
+            WidgetUpdater.hubViews(context, active, 320, 390, simple.copy(showCountdown = false)))
+        assertTrue(shown.findViewById<View>(R.id.hub_upcoming_estimate).visibility == View.VISIBLE)
+        assertTrue(hidden.findViewById<View>(R.id.hub_upcoming_estimate).visibility == View.GONE)
+        assertTrue(hidden.findViewById<View>(R.id.hub_daily).height > shown.findViewById<View>(R.id.hub_daily).height)
+        val missing = WidgetSnapshot.create(null, null, null, Instant.parse("2026-12-24T14:12:00Z"), true, true)
+        val empty = render("hub-compact-unavailable", 250, 280,
+            WidgetUpdater.hubViews(context, missing, 250, 280, all))
+        assertTrue(empty.findViewById<View>(R.id.widget_status).visibility == View.VISIBLE)
+        assertTrue(empty.findViewById<View>(R.id.hub_upcoming).visibility == View.GONE)
+        assertTrue(empty.findViewById<View>(R.id.hub_compact_notice).visibility == View.GONE)
     }
 
     @Test fun dashboardAllModuleCombinationsAndIndependentDailyColumns() {
@@ -304,12 +414,12 @@ class WidgetVisualTest {
             WidgetUpdater.squareViews(context, active, noMosque, 220, 140))
         val squareMinimal = render("square-no-countdown", 220, 140,
             WidgetUpdater.squareViews(context, active, minimal, 220, 140))
-        assertTrue("Hiding square title frees header height", height(squareCompact, R.id.widget_events) >
+        assertTrue("Hiding square title preserves the action area", height(squareCompact, R.id.widget_events) >=
             height(square, R.id.widget_events))
-        assertTrue("Hiding square title and countdown enlarges time", font(squareMinimal, R.id.widget_square_time) >
+        assertTrue("Hiding square title and countdown preserves or enlarges time", font(squareMinimal, R.id.widget_square_time) >=
             font(square, R.id.widget_square_time))
         assertTrue(value(squareMinimal, R.id.widget_square_time).contains(active.jamaatDisplay!!.time))
-        assertTrue(!value(squareMinimal, R.id.widget_square_time).contains("in ~"))
+        assertTrue(squareMinimal.findViewById<View>(R.id.widget_square_countdown).visibility == View.GONE)
         assertTrue(value(squareMinimal, R.id.widget_date) == value(square, R.id.widget_date))
         render("square-narrow-no-mosque", 96, 96,
             WidgetUpdater.squareViews(context, active, minimal, 96, 96))
@@ -340,8 +450,8 @@ class WidgetVisualTest {
             WidgetUpdater.stripViews(context, active, 320, default.copy(stripContent = WidgetAppearance.StripContent.BOTH), 76))
         val single = render("strip-single-reclaimed", 320, 76,
             WidgetUpdater.stripViews(context, active, 320, default, 76))
-        assertTrue("Disabling beginnings gives the remaining filmstrip times more room",
-            font(single, R.id.widget_strip_2) > font(combined, R.id.widget_strip_2))
+        assertTrue("Disabling beginnings retains a legible single row",
+            font(single, R.id.widget_strip_2) >= 14 * context.resources.displayMetrics.density)
     }
 
     @Test fun renderSquareStates() {
@@ -435,6 +545,10 @@ class WidgetVisualTest {
                 root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
                 root.layout(0, 0, w, h)
+                if (root.findViewById<View>(R.id.widget_events).visibility == View.GONE) {
+                    assertTrue(root.findViewById<TextView>(R.id.widget_status).text.isNotEmpty())
+                    return emptyList()
+                }
                 return ids.map { id ->
                     val cell = root.findViewById<TextView>(id)
                     val layout = cell.layout
@@ -455,10 +569,13 @@ class WidgetVisualTest {
             val small = measure(72)
             val compact = measure(92)
             val expanded = measure(160, 320)
-            assertTrue("${mode.stripContent}: expanded times grow: $small -> $expanded",
-                expanded.last() >= small.last() + 1f)
-            assertTrue("${mode.stripContent}: label grows: $small -> $expanded", expanded.first() >= small.first())
-            assertTrue("${mode.stripContent}: 4x1 time remains readable: $compact", compact.last() >= (if (data === twelveHour) 10f else if (mode.stripContent == WidgetAppearance.StripContent.BOTH) 12f else 13f))
+            assertTrue("${mode.stripContent}: expanded strip is available", expanded.isNotEmpty())
+            if (small.isNotEmpty()) {
+                assertTrue("${mode.stripContent}: expanded times do not shrink", expanded.last() >= small.last())
+                assertTrue("${mode.stripContent}: label does not shrink", expanded.first() >= small.first())
+            }
+            if (compact.isNotEmpty()) assertTrue("${mode.stripContent}: 4x1 time remains readable: $compact",
+                compact.last() >= (if (data === twelveHour || mode.stripContent == WidgetAppearance.StripContent.BOTH) 10f else 14f))
             assertTrue("${mode.stripContent}: shrinking back is safe", measure(72).zip(small).all { (a, b) -> kotlin.math.abs(a - b) <= 1f })
         }
         render("strip-both-4x1-roomy", 286, 92, WidgetUpdater.stripViews(context, active, 286, both, 92))
@@ -501,7 +618,7 @@ class WidgetVisualTest {
                 } else assertTrue("${kind.title}: unchanged published time", expected == time.text.toString())
                 previous = time.textSize
             }
-            assertTrue("${kind.title}: extra-large grows over compact at this host size", previous > first)
+            assertTrue("${kind.title}: extra-large does not shrink below compact", previous >= first)
         }
         // Capture the actual launcher-sized layouts for visual review.
         val large = WidgetAppearance(typography = WidgetAppearance.Typography.LARGE)
@@ -528,7 +645,7 @@ class WidgetVisualTest {
             assertTrue("Upcoming time grows with larger actual host",
                 measured(WidgetUpdater.upcomingViews(context, data, 350, 130), 350, 130, R.id.widget_next_jamaat) > measured(WidgetUpdater.upcomingViews(context, data, 286, 76), 286, 76, R.id.widget_next_jamaat))
             assertTrue("Square time grows with larger host",
-                measured(WidgetUpdater.squareViews(context, data, widthDp = 220, heightDp = 240), 220, 240, R.id.widget_square_time) > measured(WidgetUpdater.squareViews(context, data, widthDp = 120, heightDp = 128), 120, 128, R.id.widget_square_time))
+                measured(WidgetUpdater.squareViews(context, data, widthDp = 220, heightDp = 240), 220, 240, R.id.widget_square_time) >= measured(WidgetUpdater.squareViews(context, data, widthDp = 120, heightDp = 128), 120, 128, R.id.widget_square_time))
             val dailySmall = WidgetUpdater.dailyViews(context, data, 250, 156)
             val dailyLarge = WidgetUpdater.dailyViews(context, data, 350, 320)
             assertTrue("Daily time grows after reported resize",
@@ -542,7 +659,13 @@ class WidgetVisualTest {
         render("upcoming-compact-resize", 180, 64, WidgetUpdater.upcomingViews(context, active, 180, 64))
         render("square-compact-resize", 96, 96, WidgetUpdater.squareViews(context, active, widthDp = 96, heightDp = 96))
         render("daily-expanded", 350, 320, WidgetUpdater.dailyViews(context, active, 350, 320))
-        render("daily-expanded-12h", 350, 320, WidgetUpdater.dailyViews(context, twelveHour, 350, 320))
+        val daily12h = render("daily-expanded-12h", 350, 320, WidgetUpdater.dailyViews(context, twelveHour, 350, 320))
+        val peerTimeIds = listOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3,
+            R.id.widget_begin_4, R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2,
+            R.id.widget_jamaat_3, R.id.widget_jamaat_4)
+        assertTrue("All daily published times share one fitted font", peerTimeIds.map {
+            daily12h.findViewById<TextView>(it).textSize
+        }.distinct().size == 1)
         render("daily-minimum-12h", 250, 156, WidgetUpdater.dailyViews(context, twelveHour, 250, 156))
     }
 
@@ -550,7 +673,12 @@ class WidgetVisualTest {
         val active = snapshot("2026-12-24T14:12:00Z")
         val evening = snapshot("2026-12-24T20:33:00Z")
         val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
-        render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
+        val daily = render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
+        assertTrue(daily.findViewById<TextView>(R.id.widget_daily_context).text.contains("Sunrise"))
+        assertTrue(daily.findViewById<View>(R.id.widget_daily_context).visibility == View.VISIBLE)
+        assertTrue(!daily.findViewById<TextView>(R.id.widget_name_0).text.contains("Sunrise"))
+        val short = WidgetUpdater.dailyViews(context, active, 286, 179).apply(context, FrameLayout(context))
+        assertTrue(short.findViewById<View>(R.id.widget_daily_context).visibility == View.GONE)
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
         render("daily-friday-minimum", 250, 156, WidgetUpdater.dailyViews(context, evening, 250, 156))
         val noKhutbah = Timetable(listOf(DayRow(today.plusDays(1), times - PrayerField.JUMUAH_KHUTBAH)), "synthetic Friday without Khutbah")

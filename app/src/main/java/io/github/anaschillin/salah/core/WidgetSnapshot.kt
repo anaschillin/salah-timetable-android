@@ -117,7 +117,13 @@ data class WidgetSnapshot(
             val countdown = live.nextJamaat?.event?.at?.toInstant()?.let {
                 val seconds = Duration.between(now, it).seconds
                 val minutes = maxOf(1L, (seconds + 59L) / 60L)
-                "%d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60)
+                val hours = minutes / 60
+                val remainder = minutes % 60
+                when {
+                    hours == 0L -> "$minutes min"
+                    remainder == 0L -> "$hours h"
+                    else -> "$hours h $remainder min"
+                }
             }
             val midnight = if (day != null || today.isBefore(table.end))
                 tomorrow.atStartOfDay(zone).toInstant() else null

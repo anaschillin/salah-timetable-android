@@ -1,5 +1,7 @@
 package io.github.anaschillin.salah.widget
 
+import android.content.Context
+
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.view.View
@@ -35,6 +37,47 @@ class WidgetTest {
     }
     @After fun cleanup() { context.deleteDatabase("salah_offline.db") }
 
+    @Test fun dashboardNewPlacementPresetDoesNotChangeLegacyOrSavedSettings() {
+        val ledger = context.getSharedPreferences("widget_dashboard_placements", Context.MODE_PRIVATE)
+        ledger.edit().clear().commit()
+        WidgetAppearance.clear(context)
+        WidgetAppearance.save(context, 102, WidgetAppearance(hubModules = 4))
+        // The complete first enumeration may run immediately after an upgrade.
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102))
+        assertEquals(15, WidgetAppearance.read(context, 101).hubModules)
+        assertEquals(4, WidgetAppearance.read(context, 102).hubModules)
+        // A subsequent new placement gets the two-section preset; unknown IDs
+        // never change the legacy read fallback.
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
+        assertEquals(9, WidgetAppearance.read(context, 103).hubModules)
+        assertEquals(15, WidgetAppearance.read(context, 104).hubModules)
+        WidgetAppearance.save(context, 103, WidgetAppearance(hubModules = 15))
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
+        assertEquals(15, WidgetAppearance.read(context, 103).hubModules)
+        // User data deletion still must not reclassify a known existing ID.
+        WidgetAppearance.clear(context)
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
+        assertEquals(15, WidgetAppearance.read(context, 103).hubModules)
+        WidgetAppearance.forgetHubPlacements(context, intArrayOf(103))
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
+        assertEquals(9, WidgetAppearance.read(context, 103).hubModules)
+        ledger.edit().clear().commit()
+        WidgetAppearance.clear(context)
+    }
+
+    @Test fun freshBootstrappedInstallGetsSimplerDashboardAndSavedChoiceWins() {
+        val ledger = context.getSharedPreferences("widget_dashboard_placements", Context.MODE_PRIVATE)
+        ledger.edit().clear().commit()
+        WidgetAppearance.clear(context)
+        WidgetAppearance.observeHubPlacements(context, intArrayOf())
+        WidgetAppearance.save(context, 202, WidgetAppearance(hubModules = 0))
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(201, 202))
+        assertEquals(9, WidgetAppearance.read(context, 201).hubModules)
+        assertEquals(0, WidgetAppearance.read(context, 202).hubModules)
+        ledger.edit().clear().commit()
+        WidgetAppearance.clear(context)
+    }
+
     private fun assertCompactBounds(snapshot: io.github.anaschillin.salah.core.WidgetSnapshot) {
         val density = context.resources.displayMetrics.density
         for ((wdp, hdp) in listOf(250 to 72, 286 to 76, 350 to 90)) {
@@ -46,6 +89,10 @@ class WidgetTest {
             assertTrue("Safe horizontal inset", root.paddingLeft >= (12 * density).toInt())
             for (id in listOf(R.id.widget_mosque, R.id.widget_next_jamaat, R.id.widget_next_salah)) {
                 val child = root.findViewById<TextView>(id)
+                if (id != R.id.widget_mosque && root.findViewById<View>(R.id.widget_events).visibility == View.GONE) {
+                    assertTrue(root.findViewById<TextView>(R.id.widget_status).text.contains("Jamaat:"))
+                    continue
+                }
                 val rect = android.graphics.Rect(0, 0, child.width, child.height)
                 root.offsetDescendantRectToMyCoords(child, rect)
                 val name = child.resources.getResourceEntryName(id)
@@ -65,7 +112,8 @@ class WidgetTest {
             Instant.parse("2026-12-24T20:15:00Z"), true)
         val view = WidgetUpdater.upcomingViews(context, snap, 286, 76).apply(context, FrameLayout(context))
         assertEquals("07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
-        assertEquals("Fajr jamaat · in ~10:45", view.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+        assertEquals("Fajr Jamaat", view.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+        assertTrue(view.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription.contains("Fajr Jamaat · in ~10 h 45 min"))
         assertEquals("06:08", view.findViewById<TextView>(R.id.widget_next_salah).text.toString())
         assertEquals("My Mosque", view.findViewById<TextView>(R.id.widget_mosque).text.toString())
         assertEquals("Fri 25 Dec", view.findViewById<TextView>(R.id.widget_date).text.toString())
@@ -113,10 +161,12 @@ class WidgetTest {
             assertTrue(compact.findViewById<TextView>(R.id.widget_next_jamaat).text.toString().endsWith("14:15"))
             val oneRow = WidgetUpdater.upcomingViews(context, snapshot, 286, 76).apply(context, FrameLayout(context))
             assertEquals("14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
-            assertEquals("Asr jamaat · in ~2:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+            assertEquals("Asr Jamaat", oneRow.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+        assertTrue(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription.contains("Asr Jamaat · in ~2 h 15 min"))
             assertEquals(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize, oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
             assertCompactBounds(snapshot)
-            assertEquals(View.VISIBLE, oneRow.findViewById<View>(R.id.widget_events).visibility)
+            assertTrue(oneRow.findViewById<View>(R.id.widget_events).visibility == View.VISIBLE ||
+                oneRow.findViewById<TextView>(R.id.widget_status).text.contains("Jamaat: Asr 14:15"))
             db.erase()
             val empty = WidgetUpdater.loadSnapshot(context, now)
             assertEquals("Import a mosque timetable", empty.status)
@@ -138,11 +188,13 @@ class WidgetTest {
         ), "test")
         val active = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Widget Masjid", zone, now, true)
         val square = WidgetUpdater.squareViews(context, active).apply(context, FrameLayout(context))
-        assertEquals("Asr Jamaat\n14:15\nin ~2:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        assertEquals("Asr Jamaat", square.findViewById<TextView>(R.id.widget_square_label).text.toString())
+        assertEquals("14:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        assertEquals("in ~2 h 15 min", square.findViewById<TextView>(R.id.widget_square_countdown).text.toString())
         val strip = WidgetUpdater.stripViews(context, active, 286).apply(context, FrameLayout(context))
-        assertEquals("✓Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
+        assertEquals("✓ Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
         assertEquals("07:00", strip.findViewById<TextView>(R.id.widget_strip_0).text.toString())
-        assertEquals("›Asr", strip.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
+        assertEquals("› Asr", strip.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
         assertEquals("14:15", strip.findViewById<TextView>(R.id.widget_strip_2).text.toString())
         assertEquals("Dhuhr", strip.findViewById<TextView>(R.id.widget_strip_label_1).text.toString())
         assertEquals("—", strip.findViewById<TextView>(R.id.widget_strip_1).text.toString())
@@ -150,7 +202,9 @@ class WidgetTest {
             Instant.parse("2026-12-24T20:15:00Z"), true)
         WidgetUpdater.squareViews(context, evening).reapply(context, square)
         assertEquals("Fri 25 Dec", square.findViewById<TextView>(R.id.widget_date).text.toString())
-        assertEquals("Fajr Jamaat\n07:05\nin ~10:50", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        assertEquals("Fajr Jamaat", square.findViewById<TextView>(R.id.widget_square_label).text.toString())
+        assertEquals("07:05", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        assertEquals("in ~10 h 50 min", square.findViewById<TextView>(R.id.widget_square_countdown).text.toString())
         WidgetUpdater.stripViews(context, evening, 286).reapply(context, strip)
         assertEquals("Jamaat · Fri 25 Dec", strip.findViewById<TextView>(R.id.widget_mosque).text.toString())
         assertEquals("Jumu'ah", strip.findViewById<TextView>(R.id.widget_strip_label_1).text.toString())
@@ -224,21 +278,22 @@ class WidgetTest {
         val square = WidgetUpdater.squareViews(context, snap, custom).apply(context, FrameLayout(context))
         assertEquals(View.GONE, square.findViewById<View>(R.id.widget_mosque).visibility)
         assertEquals("Thu 24 Dec", square.findViewById<TextView>(R.id.widget_date).text.toString())
-        assertEquals("Asr Jamaat\n14:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        assertEquals("14:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
+        assertEquals(View.GONE, square.findViewById<TextView>(R.id.widget_square_countdown).visibility)
         assertEquals(context.getColor(R.color.palette_ivory_ink), square.findViewById<TextView>(R.id.widget_square_time).currentTextColor)
         WidgetUpdater.squareViews(context, snap).reapply(context, square)
         assertEquals(View.VISIBLE, square.findViewById<View>(R.id.widget_mosque).visibility)
-        assertTrue(square.findViewById<TextView>(R.id.widget_square_time).text.toString().contains("in ~"))
+        assertTrue(square.findViewById<TextView>(R.id.widget_square_countdown).text.toString().contains("in ~"))
         val daily = WidgetUpdater.dailyViews(context, snap, 286, 256, custom).apply(context, FrameLayout(context))
         assertEquals(View.GONE, daily.findViewById<View>(R.id.widget_mosque).visibility)
         assertEquals("Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_date).text.toString())
         assertEquals(context.getColor(R.color.palette_ivory_ink), daily.findViewById<TextView>(R.id.widget_jamaat_0).currentTextColor)
         val strip = WidgetUpdater.stripViews(context, snap, 286, custom).apply(context, FrameLayout(context))
-        assertEquals("✓Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
+        assertEquals("✓ Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
         assertEquals("07:00", strip.findViewById<TextView>(R.id.widget_strip_0).text.toString())
         val upcoming = WidgetUpdater.upcomingViews(context, snap, 286, 76, custom).apply(context, FrameLayout(context))
         assertEquals("14:15", upcoming.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
-        assertEquals("Asr jamaat", upcoming.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
+        assertEquals("Asr Jamaat", upcoming.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
     }
 
     @Test fun filmstripModesPreserveIndependentPublishedTimes() {
@@ -250,12 +305,23 @@ class WidgetTest {
         val both = begins.copy(stripContent = WidgetAppearance.StripContent.BOTH)
         val single = WidgetUpdater.stripViews(context, snap, 286, begins).apply(context, FrameLayout(context))
         assertEquals("06:08", single.findViewById<TextView>(R.id.widget_strip_0).text.toString())
-        assertEquals("›Asr", single.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
+        assertEquals("› Asr", single.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
         val combined = WidgetUpdater.stripViews(context, snap, 286, both).apply(context, FrameLayout(context))
-        assertEquals("✓06:08", combined.findViewById<TextView>(R.id.widget_strip_begin_0).text.toString())
-        assertEquals("✓07:00", combined.findViewById<TextView>(R.id.widget_strip_0).text.toString())
-        assertEquals("›14:00", combined.findViewById<TextView>(R.id.widget_strip_begin_2).text.toString())
-        assertEquals("›14:15", combined.findViewById<TextView>(R.id.widget_strip_2).text.toString())
+        assertEquals("✓ Fajr", combined.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
+        assertEquals("06:08", combined.findViewById<TextView>(R.id.widget_strip_begin_0).text.toString())
+        assertEquals("07:00", combined.findViewById<TextView>(R.id.widget_strip_0).text.toString())
+        assertEquals("› 14:00", combined.findViewById<TextView>(R.id.widget_strip_begin_2).text.toString())
+        assertEquals("› 14:15", combined.findViewById<TextView>(R.id.widget_strip_2).text.toString())
+        assertTrue(combined.findViewById<TextView>(R.id.widget_strip_begin_2).background != null)
+        assertTrue(combined.findViewById<TextView>(R.id.widget_strip_2).background != null)
+        assertTrue(combined.findViewById<TextView>(R.id.widget_strip_begin_0).background == null)
+        val mid = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Test", zone,
+            Instant.parse("2026-12-24T14:05:00Z"), true)
+        WidgetUpdater.stripViews(context, mid, 286, both).reapply(context, combined)
+        assertEquals("Asr", combined.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
+        assertEquals("14:00", combined.findViewById<TextView>(R.id.widget_strip_begin_2).text.toString())
+        assertTrue(combined.findViewById<TextView>(R.id.widget_strip_begin_2).background == null)
+        assertTrue(combined.findViewById<TextView>(R.id.widget_strip_2).background != null)
         assertEquals("—", combined.findViewById<TextView>(R.id.widget_strip_begin_1).text.toString())
         WidgetUpdater.stripViews(context, snap, 200, both).reapply(context, combined)
         assertEquals(View.GONE, combined.findViewById<View>(R.id.widget_events).visibility)
