@@ -163,14 +163,16 @@ object WidgetUpdater {
     /** Measure real font metrics, including spans and user font scaling. Explicit sizes
      * avoid launcher-dependent TextView autosize results and keep peer columns uniform. */
     private fun fitSp(context: Context, text: CharSequence, width: Float, height: Float,
-        max: Int, bold: Boolean = false, lines: Int = 1): Float {
+        max: Int, bold: Boolean = false, lines: Int = 1,
+        typography: WidgetAppearance.Typography = WidgetAppearance.Typography.BALANCED): Float {
         val metrics = context.resources.displayMetrics
         val w = ((width - 1) * metrics.density).toInt().coerceAtLeast(1)
         val h = ((height - 1.5f) * metrics.density).toInt().coerceAtLeast(1)
         val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
-        for (sp in max downTo 7) {
+        val preferredMax = (max * typography.factor).toInt().coerceAtLeast(7)
+        for (sp in preferredMax downTo 7) {
             paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics)
             val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
                 .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
@@ -178,7 +180,11 @@ object WidgetUpdater {
             if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true)
             val layout = builder.build()
             if (layout.lineCount <= lines && layout.height <= h &&
-                (0 until layout.lineCount).all { layout.getLineWidth(it) <= w }) return sp.toFloat()
+                (0 until layout.lineCount).all { layout.getLineWidth(it) <= w }) {
+                // Compact also steps down when dimensions, rather than a role cap, are limiting.
+                return if (typography == WidgetAppearance.Typography.COMPACT)
+                    (sp * 0.92f).toInt().coerceAtLeast(7).toFloat() else sp.toFloat()
+            }
         }
         return 7f
     }
@@ -273,10 +279,10 @@ object WidgetUpdater {
             setViewVisibility(R.id.widget_header_spacer, if (showMosque) View.INVISIBLE else View.GONE)
             font(R.id.widget_date, if (showMosque) 12f else fitSp(context, snapshot.dailyDate,
                 ((widthDp.takeIf { it > 0 } ?: 286) - 80).toFloat(), 20f, 16))
-            val size = WidgetSizing.dailyTextSp(widthDp, heightDp, snapshot.rows.count { it.context != null }, showMosque)
+            val size = WidgetSizing.dailyTextSp(widthDp, heightDp, snapshot.rows.count { it.context != null }, showMosque, appearance.typography.factor)
             setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, minOf(size, 16f))
             for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat)) {
-                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, minOf(14f, size - 3f)))
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, minOf(17f, size - 2f)))
                 setTextColor(id, colors.muted)
             }
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
@@ -295,7 +301,10 @@ object WidgetUpdater {
                 setViewVisibility(backgrounds[index], if (highlight) View.VISIBLE else View.GONE)
                 for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
                     val value = if (id == beginnings[index]) row?.beginning else row?.jamaat
-                    val cellSize = if (id == names[index]) size else WidgetSizing.dailyTimeSp(widthDp, size, (value?.length ?: 0) > 5)
+                    val timeWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 32) / 3.85f
+                    val cellSize = if (id == names[index]) size else minOf(
+                        WidgetSizing.dailyTimeSp(widthDp, size, (value?.length ?: 0) > 5),
+                        fitSp(context, value ?: "—", timeWidth, size * 1.5f, size.toInt(), true))
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, cellSize)
                     setTextColor(id, if (id == beginnings[index] && row?.state != WidgetSnapshot.RowState.PAST && !highlight)
                         colors.muted else ink)
@@ -367,14 +376,14 @@ object WidgetUpdater {
             // not an extra row. Keep the time allocation stable and refit each label.
             val labelH = h * if (compact) 0.4f else 0.325f
             val valueH = h - labelH
-            val timeCap = if (compact) 30 else 46
-            val labelCap = if (compact) 14 else 17
-            val size = minOf(fitSp(context, jamaat?.time ?: "—", w, valueH, timeCap, true),
-                fitSp(context, salah?.time ?: "—", w, valueH, timeCap, true))
+            val timeCap = if (compact) 36 else 52
+            val labelCap = if (compact) 15 else 18
+            val size = minOf(fitSp(context, jamaat?.time ?: "—", w, valueH, timeCap, true, typography = appearance.typography),
+                fitSp(context, salah?.time ?: "—", w, valueH, timeCap, true, typography = appearance.typography))
             font(R.id.widget_next_jamaat, size)
             font(R.id.widget_next_salah, size)
-            font(R.id.widget_next_jamaat_label, fitSp(context, primaryLabel, w, labelH, labelCap))
-            font(R.id.widget_next_salah_label, fitSp(context, secondaryLabel, w, labelH, labelCap))
+            font(R.id.widget_next_jamaat_label, fitSp(context, primaryLabel, w, labelH, labelCap, typography = appearance.typography))
+            font(R.id.widget_next_salah_label, fitSp(context, secondaryLabel, w, labelH, labelCap, typography = appearance.typography))
 
             setContentDescription(R.id.widget_next_jamaat, "$primaryLabel, ${jamaat?.time ?: "—"}, ${jamaat?.date ?: eventDate}." +
                 if (appearance.showCountdown && snapshot.jamaatCountdown != null) " Estimate as of ${snapshot.updated}" else "")
@@ -424,9 +433,9 @@ object WidgetUpdater {
                 content.setSpan(android.text.style.ForegroundColorSpan(colors.muted), timeEnd, content.length, flags)
             }
             setTextViewText(R.id.widget_square_time, content)
-            val timeCap = (widthDp / (if (countdown == null) 3.5f else 3.9f)).toInt().coerceIn(20, 56)
+            val timeCap = (widthDp / (if (countdown == null) 3.1f else 3.3f)).toInt().coerceIn(20, 56)
             font(R.id.widget_square_time, fitSp(context, content, (widthDp - 28).toFloat(),
-                (heightDp - (if (dateBesideRefresh) 38 else 56) - (if (snapshot.stale && snapshot.updated.isNotEmpty()) 18 else 0)).toFloat(), timeCap, false, if (countdown == null) 2 else 3))
+                (heightDp - (if (dateBesideRefresh) 38 else 56) - (if (snapshot.stale && snapshot.updated.isNotEmpty()) 18 else 0)).toFloat(), timeCap, false, if (countdown == null) 2 else 3, appearance.typography))
 
             setContentDescription(R.id.widget_events, "${event?.name ?: "Next"} Jamaat, ${event?.time ?: "unavailable"}, $date. ${countdown?.let { "Approximate countdown $it as of ${snapshot.updated}" } ?: ""}")
             attachActions(context, this, SquareJamaatWidget::class.java)
@@ -463,6 +472,7 @@ object WidgetUpdater {
             val colors = WidgetColors.resolve(context, appearance.theme)
             base(this, colors)
             setTextViewText(R.id.widget_mosque, styledHeading(colors, title, date))
+            font(R.id.widget_refresh, 15f)
             setContentDescription(R.id.widget_mosque, if (appearance.showMosque) "${snapshot.mosque}, $title, $date" else "$title, $date")
             val stamp = if (snapshot.stale && snapshot.updated.isNotEmpty()) "\nAs of ${snapshot.updated}" else ""
             fun nextLine(label: String, display: WidgetSnapshot.EventDisplay?): String =
@@ -495,15 +505,14 @@ object WidgetUpdater {
             // Tight, aligned rows with a common font size chosen for the longest cell.
             // Use compact AM/PM on one line when possible; split consistently on taller hosts.
             // Keep an ink-free gutter between adjacent columns even if every time fits.
-            // The 4dp layout gutter plus 4dp measurement reserve prevents a continuous
+            // The 4dp layout gutter plus 2dp measurement reserve prevents a continuous
             // string of bold digits on dense launchers.
-            val twelveHour = snapshot.rows.any { it.beginning.contains(' ') || it.jamaat.contains(' ') }
-            val cellWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 24) / 5f - (if (twelveHour) 6f else 8f)
+            val cellWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 24) / 5f - 6f
             val bodyHeight = (heightDp - 32).coerceAtLeast(20)
-            val labelCap = if (heightDp < 112) 13 else 16
+            val labelCap = if (heightDp < 112) 15 else 18
             val timeCap = if (both) {
-                if (heightDp < 112) 15 else 19
-            } else if (heightDp < 112) 16 else 21
+                if (heightDp < 112) 17 else 21
+            } else if (heightDp < 112) 19 else 24
             val allTimes = snapshot.rows.flatMap { row ->
                 if (both) listOf(marker(row.beginningState) + (row.beginning ?: "—"), marker(row.state) + (row.jamaat ?: "—"))
                 else listOf((if (beginningOnly) row.beginning else row.jamaat) ?: "—")
@@ -514,10 +523,10 @@ object WidgetUpdater {
             val timeHeight = bodyHeight * if (both) (1f / 2.8f) else 0.625f
             val labelSize = snapshot.rows.minOfOrNull { row ->
                 val state = if (beginningOnly) row.beginningState else row.state
-                fitSp(context, (if (both) "" else marker(state)) + row.name, cellWidth, labelHeight, labelCap)
+                fitSp(context, (if (both) "" else marker(state)) + row.name, cellWidth, labelHeight, labelCap, typography = appearance.typography)
             } ?: 12f
             val valueSize = allTimes.minOfOrNull { time ->
-                fitSp(context, formatted(time), cellWidth, timeHeight, timeCap, true, if (split) 2 else 1)
+                fitSp(context, formatted(time), cellWidth, timeHeight, timeCap, true, if (split) 2 else 1, appearance.typography)
             } ?: 12f
             for (i in ids.indices) {
                 val row = snapshot.rows.getOrNull(i)
@@ -605,8 +614,8 @@ object WidgetUpdater {
                     (snapshot.jamaatCountdown?.takeIf { appearance.showCountdown && !timer }?.let { " · in ~$it" } ?: ""))
                 val values = listOf(sala?.time ?: "—", jam?.time ?: "—")
                 val h = section(2.5f)
-                val ls = labels.minOf { fitSp(context, it, width / 2, h * 0.4f, 17) }
-                val ts = values.minOf { fitSp(context, it, width / 2, h * 0.6f, 46, true) }
+                val ls = labels.minOf { fitSp(context, it, width / 2, h * 0.4f, 18, typography = appearance.typography) }
+                val ts = values.minOf { fitSp(context, it, width / 2, h * 0.6f, 52, true, typography = appearance.typography) }
                 cell(R.id.hub_salah_label, labels[0], ls, colors.muted)
                 cell(R.id.hub_jamaat_label, labels[1], ls, colors.accent)
                 cell(R.id.hub_salah_time, values[0], ts)
@@ -621,8 +630,8 @@ object WidgetUpdater {
                     (event?.time?.takeIf { countdown != null }?.let { " · $it" } ?: "")
                 val value = countdown?.let { "in ~$it" } ?: event?.time ?: "—"
                 val h = section(2.5f)
-                cell(R.id.hub_countdown_label, title, fitSp(context, title, width, h * 0.4f, 17), colors.accent)
-                cell(R.id.hub_countdown_time, value, fitSp(context, value, width, h * 0.6f, 46, true))
+                cell(R.id.hub_countdown_label, title, fitSp(context, title, width, h * 0.4f, 18, typography = appearance.typography), colors.accent)
+                cell(R.id.hub_countdown_time, value, fitSp(context, value, width, h * 0.6f, 52, true, typography = appearance.typography))
                 setContentDescription(R.id.hub_countdown_time, "$title, $value" +
                     if (countdown != null) ", approximate countdown as of ${snapshot.updated}" else "")
             }
@@ -639,13 +648,13 @@ object WidgetUpdater {
                 val rowH = h / lines
                 val title = if (both) "Begins / Jamaat" else if (beginningOnly) "Begins" else "Jamaat"
                 val titleId = if (both) R.id.hub_strip_both_title else R.id.hub_strip_one_title
-                cell(titleId, title, fitSp(context, title, width, rowH * 0.75f, 18), colors.muted)
+                cell(titleId, title, fitSp(context, title, width, rowH * 0.75f, 18, typography = appearance.typography), colors.muted)
                 val labelIds = if (both) intArrayOf(R.id.hub_strip_both_label_0, R.id.hub_strip_both_label_1, R.id.hub_strip_both_label_2, R.id.hub_strip_both_label_3, R.id.hub_strip_both_label_4) else intArrayOf(R.id.hub_strip_one_label_0, R.id.hub_strip_one_label_1, R.id.hub_strip_one_label_2, R.id.hub_strip_one_label_3, R.id.hub_strip_one_label_4)
                 val timeIds = if (both) intArrayOf(R.id.hub_strip_both_time_0, R.id.hub_strip_both_time_1, R.id.hub_strip_both_time_2, R.id.hub_strip_both_time_3, R.id.hub_strip_both_time_4) else intArrayOf(R.id.hub_strip_one_time_0, R.id.hub_strip_one_time_1, R.id.hub_strip_one_time_2, R.id.hub_strip_one_time_3, R.id.hub_strip_one_time_4)
                 val beginIds = intArrayOf(R.id.hub_strip_both_begin_0, R.id.hub_strip_both_begin_1, R.id.hub_strip_both_begin_2, R.id.hub_strip_both_begin_3, R.id.hub_strip_both_begin_4)
-                val peerLabels = (labels.ifEmpty { listOf("—") }).minOf { fitSp(context, it, width / 5 - 8f, rowH, 16) }
+                val peerLabels = (labels.ifEmpty { listOf("—") }).minOf { fitSp(context, it, width / 5 - 8f, rowH, 18, typography = appearance.typography) }
                 val peerTimes = ((if (both) times + begins else times).ifEmpty { listOf("—") })
-                    .minOf { fitSp(context, stripTime(it), width / 5 - 8f, rowH, 21, true) }
+                    .minOf { fitSp(context, stripTime(it), width / 5 - 8f, rowH, 24, true, typography = appearance.typography) }
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
                     val state = if (beginningOnly) row?.beginningState else row?.state
@@ -661,20 +670,21 @@ object WidgetUpdater {
             if (active && daily) {
                 val h = section(7.5f)
                 val rowH = h * 1.2f / 6.8f
-                val labelW = width * 1.8f / 3.8f
-                val timeW = width / 3.8f
+                val tableWidth = (width - 12f).coerceAtLeast(36f)
+                val labelW = tableWidth * 1.8f / 3.8f
+                val timeW = tableWidth / 3.8f
                 val names = intArrayOf(R.id.hub_table_name_0, R.id.hub_table_name_1, R.id.hub_table_name_2, R.id.hub_table_name_3, R.id.hub_table_name_4)
                 val starts = intArrayOf(R.id.hub_table_begin_0, R.id.hub_table_begin_1, R.id.hub_table_begin_2, R.id.hub_table_begin_3, R.id.hub_table_begin_4)
                 val jamaats = intArrayOf(R.id.hub_table_jamaat_0, R.id.hub_table_jamaat_1, R.id.hub_table_jamaat_2, R.id.hub_table_jamaat_3, R.id.hub_table_jamaat_4)
                 val rows = intArrayOf(R.id.hub_table_row_0, R.id.hub_table_row_1, R.id.hub_table_row_2, R.id.hub_table_row_3, R.id.hub_table_row_4)
                 val headerIds = intArrayOf(R.id.hub_table_header_name, R.id.hub_table_header_begin, R.id.hub_table_header_jamaat)
                 listOf("Prayer", "Begins", "Jamaat").forEachIndexed { i, title ->
-                    cell(headerIds[i], title, fitSp(context, title, if (i == 0) labelW else timeW, h * 0.8f / 6.8f, 14), colors.muted)
+                    cell(headerIds[i], title, fitSp(context, title, if (i == 0) labelW else timeW, h * 0.8f / 6.8f, 16, typography = appearance.typography), colors.muted)
                 }
                 val timeSize = snapshot.rows.flatMap { listOf(it.beginning, it.jamaat) }.ifEmpty { listOf("—") }
-                    .minOf { fitSp(context, it, timeW, rowH, 22, true) }
+                    .minOf { fitSp(context, it, timeW, rowH, 22, true, typography = appearance.typography) }
                 val nameSize = snapshot.rows.map { it.name }.ifEmpty { listOf("—") }
-                    .minOf { fitSp(context, it, labelW, rowH, 22, true) }.coerceAtMost(timeSize)
+                    .minOf { fitSp(context, it, labelW, rowH, 22, true, typography = appearance.typography) }.coerceAtMost(timeSize)
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
                     val highlight = row?.state == WidgetSnapshot.RowState.NEXT_JAMAAT
@@ -687,7 +697,7 @@ object WidgetUpdater {
                         name.setSpan(android.text.style.RelativeSizeSpan(0.65f), start, name.length,
                             android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
-                    cell(names[i], name, minOf(nameSize, fitSp(context, name, labelW, rowH, 22, true, 2)), ink)
+                    cell(names[i], name, minOf(nameSize, fitSp(context, name, labelW, rowH, 22, true, 2, appearance.typography)), ink)
                     cell(starts[i], row?.beginning ?: "—", timeSize, if (highlight || row?.state == WidgetSnapshot.RowState.PAST) ink else colors.muted)
                     cell(jamaats[i], row?.jamaat ?: "—", timeSize, ink)
                     setContentDescription(names[i], "${row?.name ?: "Prayer"}" +

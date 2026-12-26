@@ -76,7 +76,9 @@ class WidgetConfigActivity : AppCompatActivity() {
                 savedInstanceState.getBoolean("dim", true),
                 runCatching { WidgetAppearance.StripContent.valueOf(savedInstanceState.getString("strip") ?: "JAMAAT") }
                     .getOrDefault(WidgetAppearance.StripContent.JAMAAT),
-                savedInstanceState.getInt("hub", 15) and 15)
+                savedInstanceState.getInt("hub", 15) and 15,
+                runCatching { WidgetAppearance.Typography.valueOf(savedInstanceState.getString("typography") ?: "BALANCED") }
+                    .getOrDefault(WidgetAppearance.Typography.BALANCED))
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this@WidgetConfigActivity)); isFillViewport = true }
         val body = LinearLayout(this).apply {
@@ -106,8 +108,19 @@ class WidgetConfigActivity : AppCompatActivity() {
         // are isolated and a broken preview cannot prevent editing the widget.
         val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull() ?: Bundle()
         val maxWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 32
-        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: kind.width
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        @Suppress("DEPRECATION")
+        val sizes = if (Build.VERSION.SDK_INT >= 31)
+            options.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }
+        else emptyList()
+        val selectedSize = sizes.maxByOrNull { if (landscape) it.width else it.height }
+        val width = selectedSize?.width?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+            else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 }
+            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: kind.width
+        val height = selectedSize?.height?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+            else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }
+            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
         val previewWidth = minOf(width, maxWidth.coerceAtLeast(100), 420)
         val previewHeight = height.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
         val preview = ImageView(this).apply {
@@ -143,6 +156,24 @@ class WidgetConfigActivity : AppCompatActivity() {
             render()
         }
         body.addView(themes)
+        body.addView(text("Text size", 18f))
+        val typography = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        val typeIds = WidgetAppearance.Typography.entries.associateWith { View.generateViewId() }
+        for ((preset, viewId) in typeIds) {
+            typography.addView(MaterialRadioButton(this).apply {
+                this.id = viewId
+                text = preset.title
+                setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
+                minHeight = dp(48)
+            })
+        }
+        typography.check(typeIds.getValue(appearance.typography))
+        typography.setOnCheckedChangeListener { _, checked ->
+            appearance = appearance.copy(typography = typeIds.entries.firstOrNull { it.value == checked }?.key ?: appearance.typography)
+            render()
+        }
+        body.addView(typography)
+        body.addView(text("Text still fits automatically when the widget is resized.", 12f))
         body.addView(text("Content", 18f))
         fun toggle(label: String, selected: Boolean, update: (Boolean) -> Unit) {
             body.addView(MaterialSwitch(this).apply {
@@ -212,6 +243,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         outState.putBoolean("dim", appearance.dimPast)
         outState.putString("strip", appearance.stripContent.name)
         outState.putInt("hub", appearance.hubModules)
+        outState.putString("typography", appearance.typography.name)
     }
 
     companion object {

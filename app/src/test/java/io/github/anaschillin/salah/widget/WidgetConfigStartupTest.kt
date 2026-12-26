@@ -98,6 +98,11 @@ class WidgetConfigStartupTest {
                 val black = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "AMOLED black" }
                 black.performClick()
                 assertTrue(black.isChecked)
+                val balanced = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Balanced" }
+                assertTrue(balanced.isChecked)
+                val large = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Extra large" }
+                large.performClick()
+                assertTrue(large.isChecked)
                 val expected = when (kind) {
                     WidgetKind.DAILY, WidgetKind.STRIP -> "Dim passed prayers"
                     else -> "Show approximate countdown"

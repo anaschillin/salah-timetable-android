@@ -168,16 +168,18 @@ class WidgetTest {
 
     @Test fun widgetSettingsAreIndependentAndRemovedWithInstance() {
         WidgetAppearance.clear(context)
-        val custom = WidgetAppearance(WidgetAppearance.Theme.AMOLED, false, false, false, WidgetAppearance.StripContent.BOTH, 0)
+        val custom = WidgetAppearance(WidgetAppearance.Theme.AMOLED, false, false, false, WidgetAppearance.StripContent.BOTH, 0, WidgetAppearance.Typography.EXTRA_LARGE)
         WidgetAppearance.save(context, 101, custom)
         assertEquals(custom, WidgetAppearance.read(context, 101))
         assertEquals(WidgetAppearance(), WidgetAppearance.read(context, 102))
-        WidgetAppearance.save(context, 102, WidgetAppearance(WidgetAppearance.Theme.LIGHT))
+        WidgetAppearance.save(context, 102, WidgetAppearance(WidgetAppearance.Theme.LIGHT, typography = WidgetAppearance.Typography.COMPACT))
         WidgetAppearance.remove(context, intArrayOf(101))
         assertEquals(WidgetAppearance(), WidgetAppearance.read(context, 101))
         assertEquals(WidgetAppearance.Theme.LIGHT, WidgetAppearance.read(context, 102).theme)
-        context.getSharedPreferences("widget_appearance", 0).edit().putString("102_theme", "invalid").commit()
+        assertEquals(WidgetAppearance.Typography.COMPACT, WidgetAppearance.read(context, 102).typography)
+        context.getSharedPreferences("widget_appearance", 0).edit().putString("102_theme", "invalid").putString("102_typography", "invalid").commit()
         assertEquals(WidgetAppearance.Theme.SYSTEM, WidgetAppearance.read(context, 102).theme)
+        assertEquals(WidgetAppearance.Typography.BALANCED, WidgetAppearance.read(context, 102).typography)
         WidgetAppearance.clear(context)
     }
 

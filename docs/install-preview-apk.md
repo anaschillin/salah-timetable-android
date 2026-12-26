@@ -45,3 +45,5 @@ The production app has no network access. Preview uses network and package-insta
 
 
 For the Salah dashboard widget, add a 4×4 placement; test each module independently, all enabled, all disabled, resizing and restoring sections, both-time filmstrip, and two instances with different configurations. Verify text growth and no clipped labels on the actual launcher.
+
+For widget typography acceptance, choose Compact, Balanced, Large and Extra large on each placed widget, compare the live preview with the Samsung launcher, then save distinct sizes for two instances. Resize and hide content to verify refitting rather than clipping; larger settings may be constrained by small host bounds.
