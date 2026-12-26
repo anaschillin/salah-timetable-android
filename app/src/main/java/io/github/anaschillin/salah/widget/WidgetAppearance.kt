@@ -1,12 +1,12 @@
 package io.github.anaschillin.salah.widget
 
 import android.content.Context
-import android.graphics.Color
+import io.github.anaschillin.salah.ui.SalahPalette
 import io.github.anaschillin.salah.R
 
 /** Preferences are independent for each allocated launcher widget. */
 internal data class WidgetAppearance(
-    val theme: Theme = Theme.SYSTEM,
+    val theme: Theme = Theme.INHERIT,
     val showMosque: Boolean = true,
     val showCountdown: Boolean = true,
     val dimPast: Boolean = true,
@@ -32,7 +32,9 @@ internal data class WidgetAppearance(
     }
 
     enum class Theme(val title: String) {
-        SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED black")
+        INHERIT("Inherit app theme"),
+        SYSTEM("Follow system"), LIGHT("Ivory — light"), DARK("Emerald — dark"),
+        MIDNIGHT("Midnight — navy and gold"), AMOLED("AMOLED black"), DYNAMIC("Dynamic wallpaper colours")
     }
 
     enum class StripContent(val title: String) {
@@ -47,7 +49,7 @@ internal data class WidgetAppearance(
             val p = prefs(context)
             return runCatching {
                 WidgetAppearance(
-                    runCatching { Theme.valueOf(p.getString("${id}_theme", "SYSTEM") ?: "SYSTEM") }.getOrDefault(Theme.SYSTEM),
+                    runCatching { Theme.valueOf(p.getString("${id}_theme", "INHERIT") ?: "INHERIT") }.getOrDefault(Theme.SYSTEM),
                     p.getBoolean("${id}_mosque", true),
                     p.getBoolean("${id}_countdown", true),
                     p.getBoolean("${id}_dim", true),
@@ -77,21 +79,50 @@ internal data class WidgetAppearance(
     }
 }
 
+/** Drawable and text roles are resolved from the same resource palette as app themes. */
 internal data class WidgetColors(val background: Int, val highlightBackground: Int,
-    val ink: Int, val muted: Int, val accent: Int, val past: Int, val highlightInk: Int) {
+    val ink: Int, val muted: Int, val accent: Int, val past: Int, val highlightInk: Int,
+    val backgroundColor: Int, val highlightColor: Int) {
     companion object {
         fun resolve(context: Context, theme: WidgetAppearance.Theme): WidgetColors {
-            fun c(value: String) = Color.parseColor(value)
-            return when (theme) {
-                WidgetAppearance.Theme.SYSTEM -> WidgetColors(R.drawable.widget_background, R.drawable.widget_row_highlight,
-                    context.getColor(R.color.widget_ink), context.getColor(R.color.widget_muted),
-                    context.getColor(R.color.widget_accent), context.getColor(R.color.widget_past),
-                    context.getColor(R.color.widget_highlight_ink))
-                WidgetAppearance.Theme.LIGHT -> WidgetColors(R.drawable.widget_background_light, R.drawable.widget_highlight_light,
-                    c("#14251F"), c("#456257"), c("#146747"), c("#526C65"), Color.WHITE)
-                WidgetAppearance.Theme.DARK, WidgetAppearance.Theme.AMOLED -> WidgetColors(
-                    if (theme == WidgetAppearance.Theme.AMOLED) R.drawable.widget_background_black else R.drawable.widget_background_dark,
-                    R.drawable.widget_highlight_dark, c("#F2F7F6"), c("#BACDC7"), c("#73D0AD"), c("#9DB2B5"), c("#06231A"))
+            val chosen = when (theme) {
+                WidgetAppearance.Theme.INHERIT -> SalahPalette.selectedTheme(context)
+                WidgetAppearance.Theme.SYSTEM -> SalahPalette.Theme.SYSTEM
+                WidgetAppearance.Theme.LIGHT -> SalahPalette.Theme.IVORY
+                WidgetAppearance.Theme.DARK -> SalahPalette.Theme.EMERALD
+                WidgetAppearance.Theme.MIDNIGHT -> SalahPalette.Theme.MIDNIGHT
+                WidgetAppearance.Theme.AMOLED -> SalahPalette.Theme.AMOLED
+                WidgetAppearance.Theme.DYNAMIC -> SalahPalette.Theme.DYNAMIC
+            }
+            fun palette(background: Int, highlight: Int, ink: Int, muted: Int, accent: Int,
+                past: Int, highlightInk: Int, surface: Int, selected: Int) = WidgetColors(
+                background, highlight, context.getColor(ink), context.getColor(muted),
+                context.getColor(accent), context.getColor(past), context.getColor(highlightInk),
+                context.getColor(surface), context.getColor(selected))
+            return when (chosen) {
+                SalahPalette.Theme.SYSTEM -> palette(R.drawable.widget_background, R.drawable.widget_row_highlight,
+                    R.color.widget_ink, R.color.widget_muted, R.color.widget_accent, R.color.widget_past,
+                    R.color.widget_highlight_ink, R.color.widget_background_color, R.color.widget_highlight)
+                SalahPalette.Theme.IVORY -> palette(R.drawable.widget_background_light, R.drawable.widget_highlight_light,
+                    R.color.palette_ivory_ink, R.color.palette_ivory_muted, R.color.palette_ivory_accent,
+                    R.color.palette_ivory_past, R.color.palette_ivory_selected_ink, R.color.palette_ivory_background,
+                    R.color.palette_ivory_selected)
+                SalahPalette.Theme.EMERALD -> palette(R.drawable.widget_background_dark, R.drawable.widget_highlight_dark,
+                    R.color.palette_emerald_ink, R.color.palette_emerald_muted, R.color.palette_emerald_accent,
+                    R.color.palette_emerald_past, R.color.palette_emerald_selected_ink, R.color.palette_emerald_background,
+                    R.color.palette_emerald_selected)
+                SalahPalette.Theme.MIDNIGHT -> palette(R.drawable.widget_background_midnight, R.drawable.widget_highlight_midnight,
+                    R.color.palette_midnight_ink, R.color.palette_midnight_muted, R.color.palette_midnight_accent,
+                    R.color.palette_midnight_past, R.color.palette_midnight_selected_ink, R.color.palette_midnight_background,
+                    R.color.palette_midnight_selected)
+                SalahPalette.Theme.AMOLED -> palette(R.drawable.widget_background_black, R.drawable.widget_highlight_black,
+                    R.color.palette_amoled_ink, R.color.palette_amoled_muted, R.color.palette_amoled_accent,
+                    R.color.palette_amoled_past, R.color.palette_amoled_selected_ink, R.color.palette_amoled_background,
+                    R.color.palette_amoled_selected)
+                SalahPalette.Theme.DYNAMIC -> palette(R.drawable.widget_background_dynamic, R.drawable.widget_highlight_dynamic,
+                    R.color.palette_dynamic_ink, R.color.palette_dynamic_muted, R.color.palette_dynamic_accent,
+                    R.color.palette_dynamic_past, R.color.palette_dynamic_selected_ink, R.color.palette_dynamic_background,
+                    R.color.palette_dynamic_selected)
             }
         }
     }

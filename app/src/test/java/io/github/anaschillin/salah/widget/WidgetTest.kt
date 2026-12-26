@@ -184,6 +184,36 @@ class WidgetTest {
         WidgetAppearance.clear(context)
     }
 
+    @Test fun themeOverridesRemainIndependentAndInheritApplicationChanges() {
+        val prefs = context.getSharedPreferences(OfflineDashboard.PREFS, 0)
+        prefs.edit().putString("appearance", "midnight").commit()
+        WidgetAppearance.save(context, 201, WidgetAppearance(theme = WidgetAppearance.Theme.INHERIT))
+        WidgetAppearance.save(context, 202, WidgetAppearance(theme = WidgetAppearance.Theme.LIGHT))
+        val inherited = WidgetColors.resolve(context, WidgetAppearance.read(context, 201).theme)
+        val overridden = WidgetColors.resolve(context, WidgetAppearance.read(context, 202).theme)
+        assertEquals(context.getColor(R.color.palette_midnight_background), inherited.backgroundColor)
+        assertEquals(context.getColor(R.color.palette_ivory_background), overridden.backgroundColor)
+        prefs.edit().putString("appearance", "amoled").commit()
+        assertEquals(android.graphics.Color.BLACK, WidgetColors.resolve(context,
+            WidgetAppearance.read(context, 201).theme).backgroundColor)
+        assertEquals(overridden, WidgetColors.resolve(context, WidgetAppearance.read(context, 202).theme))
+        WidgetAppearance.remove(context, intArrayOf(201, 202))
+    }
+
+    @Test fun fixedWidgetThemesMaintainReadableTextContrast() {
+        for (theme in WidgetAppearance.Theme.entries.filter { it != WidgetAppearance.Theme.DYNAMIC }) {
+            val colors = WidgetColors.resolve(context, theme)
+            for (ink in listOf(colors.ink, colors.muted, colors.accent, colors.past)) {
+                assertTrue("$theme on background", androidx.core.graphics.ColorUtils.calculateContrast(
+                    ink, colors.backgroundColor) >= 4.5)
+            }
+            assertTrue("$theme selected", androidx.core.graphics.ColorUtils.calculateContrast(
+                colors.highlightInk, colors.highlightColor) >= 4.5)
+        }
+        assertEquals(WidgetColors.resolve(context, WidgetAppearance.Theme.SYSTEM).backgroundColor,
+            WidgetColors.resolve(context, WidgetAppearance.Theme.DYNAMIC).backgroundColor)
+    }
+
     @Test fun appearanceOptionsApplyAndResetWithoutChangingPublishedTimes() {
         val today = LocalDate.of(2026, 12, 24)
         val table = Timetable(listOf(DayRow(today, mapOf(
@@ -195,14 +225,14 @@ class WidgetTest {
         assertEquals(View.GONE, square.findViewById<View>(R.id.widget_mosque).visibility)
         assertEquals("Thu 24 Dec", square.findViewById<TextView>(R.id.widget_date).text.toString())
         assertEquals("Asr Jamaat\n14:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
-        assertEquals(android.graphics.Color.parseColor("#14251F"), square.findViewById<TextView>(R.id.widget_square_time).currentTextColor)
+        assertEquals(context.getColor(R.color.palette_ivory_ink), square.findViewById<TextView>(R.id.widget_square_time).currentTextColor)
         WidgetUpdater.squareViews(context, snap).reapply(context, square)
         assertEquals(View.VISIBLE, square.findViewById<View>(R.id.widget_mosque).visibility)
         assertTrue(square.findViewById<TextView>(R.id.widget_square_time).text.toString().contains("in ~"))
         val daily = WidgetUpdater.dailyViews(context, snap, 286, 256, custom).apply(context, FrameLayout(context))
         assertEquals(View.GONE, daily.findViewById<View>(R.id.widget_mosque).visibility)
         assertEquals("Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_date).text.toString())
-        assertEquals(android.graphics.Color.parseColor("#14251F"), daily.findViewById<TextView>(R.id.widget_jamaat_0).currentTextColor)
+        assertEquals(context.getColor(R.color.palette_ivory_ink), daily.findViewById<TextView>(R.id.widget_jamaat_0).currentTextColor)
         val strip = WidgetUpdater.stripViews(context, snap, 286, custom).apply(context, FrameLayout(context))
         assertEquals("✓Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
         assertEquals("07:00", strip.findViewById<TextView>(R.id.widget_strip_0).text.toString())

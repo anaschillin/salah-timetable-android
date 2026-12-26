@@ -4,7 +4,7 @@ Research baseline: 26 December 2026; main commit `c272d69ea2605c161fb1881bc4b99c
 
 ## Product direction
 
-A calm, privacy-first Islamic daily companion centred on real, approved mosque-published Beginning and Jamaat times, not a calculated prayer app or an indiscriminate collection of Islamic tools. Preserve the existing app name, primary dashboard, source review, offline mode, Classic emerald theme and Material You option. Do not copy proprietary interfaces, images, source code or content from reference apps.
+A calm, privacy-first Islamic daily companion centred on real, approved mosque-published Beginning and Jamaat times, not a calculated prayer app or an indiscriminate collection of Islamic tools. Preserve the existing app name, primary dashboard, source review, offline mode, the shared semantic palette defined in the design baseline. Do not copy proprietary interfaces, images, source code or content from reference apps.
 
 ### Information architecture
 
@@ -19,7 +19,7 @@ Use four primary destinations once available (do not expose placeholders before 
 
 Timetable browser remains one tap from Today, not a duplicated permanent destination. Settings accessed from header. A Quran audio mini-player appears above navigation only during an active session. Full-screen Mushaf reading hides navigation while retaining an accessible back/controls path. Ramadan is a contextual mode, not a fifth permanent destination. On phones use a bottom navigation bar; on roomy tablet/foldable windows use a rail and list-detail/supporting-pane pattern. Adapt to current window dimensions and posture, not device names. Preserve tabs, scroll positions, active mosque, bookmarks and player state across recreation.
 
-Dashboard layout: keep mosque/date and Today status condensed; one primary next-event area with clearly differentiated equal-weight Beginning and Jamaat values; thin optional progress with source-correct interval; five rows with aligned Begin/Jamaat numeric columns and subdued past rows; Friday Jumu'ah, published Sunrise and Khutbah where present; hide optional blocks without blank placeholders. Keep clock, prior prayer, detailed source and additional data optional. Never label mosque Iftar/Jamaat as sunset. Large-screen Today may have paired schedule and Quran/adhkar panels but not stretched unreadable columns. Use bright/friendly light option and Classic deep green/navy dark; no obligatory photography, gradients or ornament behind numeric data.
+Dashboard layout: keep mosque/date and Today status condensed; one primary next-event area with clearly differentiated equal-weight Beginning and Jamaat values; thin optional progress with source-correct interval; five rows with aligned Begin/Jamaat numeric columns and subdued past rows; Friday Jumu'ah, published Sunrise and Khutbah where present; hide optional blocks without blank placeholders. Keep clock, prior prayer, detailed source and additional data optional. Never label mosque Iftar/Jamaat as sunset. Large-screen Today may have paired schedule and Quran/adhkar panels but not stretched unreadable columns. Use the baseline's Ivory light and Emerald charcoal/green dark; no obligatory photography, gradients or ornament behind numeric data.
 
 ### Design tokens (proposed, subject to rendered review)
 

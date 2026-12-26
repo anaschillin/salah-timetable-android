@@ -69,7 +69,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         appearance = WidgetAppearance.read(this, id)
         if (savedInstanceState != null) {
             appearance = WidgetAppearance(
-                runCatching { WidgetAppearance.Theme.valueOf(savedInstanceState.getString("theme") ?: "SYSTEM") }
+                runCatching { WidgetAppearance.Theme.valueOf(savedInstanceState.getString("theme") ?: "INHERIT") }
                     .getOrDefault(WidgetAppearance.Theme.SYSTEM),
                 savedInstanceState.getBoolean("mosque", true),
                 savedInstanceState.getBoolean("countdown", true),
