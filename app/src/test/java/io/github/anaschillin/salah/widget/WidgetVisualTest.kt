@@ -353,6 +353,14 @@ class WidgetVisualTest {
                     assertTrue("Complete ${cell.text} at ${height}dp", layout.lineCount > 0 &&
                         layout.height <= cell.height && layout.getLineEnd(layout.lineCount - 1) == cell.text.length &&
                         (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 && layout.getLineWidth(it) <= cell.width + 1 })
+                    if (data === twelveHour && id != R.id.widget_strip_label_0) {
+                        val displayed = cell.text
+                        assertTrue("Meridiem remains present", displayed.endsWith("AM", ignoreCase = true) || displayed.endsWith("PM", ignoreCase = true))
+                        assertTrue("Meridiem uses secondary type without shrinking numeric time",
+                            displayed is android.text.Spanned &&
+                                displayed.getSpans(0, displayed.length, android.text.style.RelativeSizeSpan::class.java)
+                                    .any { displayed.getSpanEnd(it) == displayed.length && it.sizeChange < 1f })
+                    }
                     cell.textSize / context.resources.displayMetrics.scaledDensity
                 }
             }

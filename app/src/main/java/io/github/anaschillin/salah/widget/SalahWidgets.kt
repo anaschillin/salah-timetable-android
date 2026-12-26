@@ -432,6 +432,23 @@ object WidgetUpdater {
             attachActions(context, this, SquareJamaatWidget::class.java)
         }
 
+    /** Keep secondary status/meridiem glyphs from setting the numeric time size.
+     * Preserve the complete text and use identical spans for measurement and display. */
+    private fun stripTime(value: String, split: Boolean = false): CharSequence {
+        val display = if (split) value.replace(' ', '\n') else value
+        val result = android.text.SpannableStringBuilder(display)
+        val flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        if (display.startsWith("›") || display.startsWith("✓")) {
+            result.setSpan(android.text.style.RelativeSizeSpan(0.65f), 0, 1, flags)
+        }
+        val meridiem = display.lastIndexOfAny(charArrayOf(' ', '\n'))
+        if (meridiem >= 0 && display.substring(meridiem + 1).uppercase(java.util.Locale.ROOT) in listOf("AM", "PM")) {
+            val start = if (split) meridiem + 1 else meridiem
+            result.setSpan(android.text.style.RelativeSizeSpan(0.65f), start, display.length, flags)
+        }
+        return result
+    }
+
     internal fun stripViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance(), heightDp: Int = 76): RemoteViews =
         RemoteViews(context.packageName, if (appearance.stripContent == WidgetAppearance.StripContent.BOTH)
             R.layout.widget_jamaat_strip_both else R.layout.widget_jamaat_strip).apply {
@@ -480,7 +497,8 @@ object WidgetUpdater {
             // Keep an ink-free gutter between adjacent columns even if every time fits.
             // The 4dp layout gutter plus 4dp measurement reserve prevents a continuous
             // string of bold digits on dense launchers.
-            val cellWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 24) / 5f - 8f
+            val twelveHour = snapshot.rows.any { it.beginning.contains(' ') || it.jamaat.contains(' ') }
+            val cellWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 24) / 5f - (if (twelveHour) 6f else 8f)
             val bodyHeight = (heightDp - 32).coerceAtLeast(20)
             val labelCap = if (heightDp < 112) 13 else 16
             val timeCap = if (both) {
@@ -491,7 +509,7 @@ object WidgetUpdater {
                 else listOf((if (beginningOnly) row.beginning else row.jamaat) ?: "—")
             }
             val split = allTimes.any { it.contains(' ') } && heightDp >= 112
-            fun formatted(value: String) = if (split) value.replace(' ', '\n') else value
+            fun formatted(value: String) = stripTime(value, split)
             val labelHeight = bodyHeight * if (both) (0.8f / 2.8f) else 0.375f
             val timeHeight = bodyHeight * if (both) (1f / 2.8f) else 0.625f
             val labelSize = snapshot.rows.minOfOrNull { row ->
@@ -627,15 +645,15 @@ object WidgetUpdater {
                 val beginIds = intArrayOf(R.id.hub_strip_both_begin_0, R.id.hub_strip_both_begin_1, R.id.hub_strip_both_begin_2, R.id.hub_strip_both_begin_3, R.id.hub_strip_both_begin_4)
                 val peerLabels = (labels.ifEmpty { listOf("—") }).minOf { fitSp(context, it, width / 5 - 8f, rowH, 16) }
                 val peerTimes = ((if (both) times + begins else times).ifEmpty { listOf("—") })
-                    .minOf { fitSp(context, it, width / 5 - 8f, rowH, 21, true) }
+                    .minOf { fitSp(context, stripTime(it), width / 5 - 8f, rowH, 21, true) }
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
                     val state = if (beginningOnly) row?.beginningState else row?.state
                     cell(labelIds[i], labels.getOrNull(i) ?: "—", peerLabels, if (both) colors.ink else rowInk(state))
-                    cell(timeIds[i], times.getOrNull(i) ?: "—", peerTimes, rowInk(state))
+                    cell(timeIds[i], stripTime(times.getOrNull(i) ?: "—"), peerTimes, rowInk(state))
                     setContentDescription(timeIds[i], "${row?.name ?: "Prayer"} ${if (beginningOnly) "beginning" else "Jamaat"}, ${times.getOrNull(i) ?: "—"}")
                     if (both) {
-                        cell(beginIds[i], begins.getOrNull(i) ?: "—", peerTimes, rowInk(row?.beginningState))
+                        cell(beginIds[i], stripTime(begins.getOrNull(i) ?: "—"), peerTimes, rowInk(row?.beginningState))
                         setContentDescription(beginIds[i], "${row?.name ?: "Prayer"} beginning, ${begins.getOrNull(i) ?: "—"}")
                     }
                 }
