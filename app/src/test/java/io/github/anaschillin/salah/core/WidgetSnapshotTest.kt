@@ -80,7 +80,13 @@ class WidgetSnapshotTest {
                 PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 35)))
         ), "test")
         val pre = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T06:59:00Z"), true)
-        assertEquals("0:01", pre.jamaatCountdown)
+        assertEquals("1 min", pre.jamaatCountdown)
+        assertEquals("18 min", WidgetSnapshot.create(full, "Test", zone,
+            Instant.parse("2026-12-24T06:42:01Z"), true).jamaatCountdown)
+        assertEquals("1 h", WidgetSnapshot.create(full, "Test", zone,
+            Instant.parse("2026-12-24T06:00:00Z"), true).jamaatCountdown)
+        assertEquals("1 h 25 min", WidgetSnapshot.create(full, "Test", zone,
+            Instant.parse("2026-12-24T05:35:00Z"), true).jamaatCountdown)
         val passed = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T07:00:00Z"), true)
         assertEquals(WidgetSnapshot.RowState.PAST, passed.rows.first().state)
         assertEquals(WidgetSnapshot.RowState.NEXT_JAMAAT, passed.rows.last().state)
@@ -91,7 +97,7 @@ class WidgetSnapshotTest {
         assertEquals("Sunrise 08:20", evening.rows.first().context)
         assertEquals("Khutbah 12:25", evening.rows[1].context)
         assertEquals("12:35", evening.rows[1].jamaat)
-        assertEquals("12:45", evening.jamaatCountdown)
+        assertEquals("12 h 45 min", evening.jamaatCountdown)
         assertEquals(Instant.parse("2026-12-25T00:00:00Z"), evening.nextBoundary)
         assertEquals(Instant.parse("2026-12-24T18:16:00Z"), evening.nextRefresh(Instant.parse("2026-12-24T18:15:00Z"), true, true))
         assertEquals(evening.nextBoundary, evening.nextRefresh(Instant.parse("2026-12-24T18:15:00Z"), false, true))

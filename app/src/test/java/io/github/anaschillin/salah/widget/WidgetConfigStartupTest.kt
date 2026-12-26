@@ -117,10 +117,13 @@ class WidgetConfigStartupTest {
                     val dailyOnly = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Daily: Jamaat only" }
                     dailyOnly.performClick()
                     assertTrue(dailyOnly.isChecked)
+                    val preset = views.filterIsInstance<TextView>().single { it.text.toString() == "Use next times and timetable" }
+                    preset.performClick()
                     for (module in WidgetAppearance.HubModule.entries) {
                         val section = views.filterIsInstance<MaterialSwitch>().single { it.text.toString() == module.title }
-                        assertTrue(section.isChecked)
-                        section.performClick()
+                        assertEquals(module == WidgetAppearance.HubModule.UPCOMING || module == WidgetAppearance.HubModule.DAILY,
+                            section.isChecked)
+                        if (section.isChecked) section.performClick()
                         assertFalse(section.isChecked)
                     }
                 }

@@ -75,6 +75,46 @@ internal data class WidgetAppearance(
                 for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip", "hub", "typography", "hub_daily")) remove("${id}_$key")
             }.apply()
         }
+        // Keep this ledger separate from appearance: clearing approved timetable
+        // data resets settings but must not turn an existing placement into a new one.
+        private const val HUB_LEDGER = "widget_dashboard_placements"
+        private const val KNOWN_DASHBOARDS = "known"
+        private const val NEW_DASHBOARD_MODULES = 9
+
+        /** Bootstrap from a complete provider enumeration before assigning any
+         * default. On first observation every current ID is conservatively legacy.
+         * Only a positive ID first seen after that baseline gets the new preset,
+         * and a previously saved setting always wins. */
+        @Synchronized
+        internal fun observeHubPlacements(context: Context, ids: IntArray) {
+            val ledger = context.getSharedPreferences(HUB_LEDGER, Context.MODE_PRIVATE)
+            val known = runCatching { ledger.getStringSet(KNOWN_DASHBOARDS, null)?.toSet() }.getOrNull()
+            val current = ids.filter { it > 0 }.map { it.toString() }.toSet()
+            if (known == null) {
+                ledger.edit().putStringSet(KNOWN_DASHBOARDS, current).commit()
+                return
+            }
+            val appearance = prefs(context)
+            val recorded = known.toMutableSet()
+            for (id in current - known) {
+                val alreadySaved = appearance.all.keys.any { it.startsWith("${id}_") }
+                // Persist the preset before classifying the ID as known; a process
+                // interruption cannot discard a saved choice or mark an unsaved
+                // new placement as successfully initialized.
+                if (alreadySaved || appearance.edit().putInt("${id}_hub", NEW_DASHBOARD_MODULES).commit()) {
+                    recorded.add(id)
+                }
+            }
+            if (recorded != known) ledger.edit().putStringSet(KNOWN_DASHBOARDS, recorded).commit()
+        }
+
+        @Synchronized
+        internal fun forgetHubPlacements(context: Context, ids: IntArray) {
+            val ledger = context.getSharedPreferences(HUB_LEDGER, Context.MODE_PRIVATE)
+            val known = runCatching { ledger.getStringSet(KNOWN_DASHBOARDS, null)?.toSet() }.getOrNull() ?: return
+            ledger.edit().putStringSet(KNOWN_DASHBOARDS, known - ids.map { it.toString() }.toSet()).commit()
+        }
+
         fun clear(context: Context) { prefs(context).edit().clear().apply() }
     }
 }

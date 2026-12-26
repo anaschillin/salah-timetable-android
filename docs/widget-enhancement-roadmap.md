@@ -13,13 +13,14 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W3 | Stale snapshot, missing coverage and renewal guidance | High | Widget timing and reliability |
 | W6 | Per-widget appearance and content options | High | Widget customization and physical acceptance |
 | W12 | Configurable all-in-one dashboard widget | High | Modular dashboard physical acceptance |
+| W13 | Prayer timeline widget | High | Phase 2C, after app timeline (A17) |
 | W11 | Circular countdown and optional prayer icons/progress | High | Separate widget variant after W6 |
 | W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
 | W8 | Responsive layout policy, readable typography and accessibility | High | First widget design PR, then every subsequent PR |
 | W9 | Local prayer reminders | Medium | Optional reminder scheduling |
 | W10 | Lock-screen widget feasibility | Later | Separate device/platform feasibility PR |
 
-**Phase 1A (in review):** shared pure geometry policy for upcoming and the five-prayer strip, compact refresh suppression, expanded strip inline refresh, compact next-column highlighting and expanded accent ink in single-time mode, expanded countdown footer and reclaimed height when disabled. Native screenshot tests and physical launcher verification remain required. The minimum size and existing narrow fallback are unchanged; further content-aware readability fallback and square/daily/hub work follow.
+**Current visual acceptance:** the owner approved the merged upcoming/filmstrip and shared theme preview, reporting correct per-widget and app theme behaviour. Detailed measured launcher resizing, large fonts, stale/rollover and alternate-launcher checks remain open. Dashboard compact/full restoration, preset and header hit areas are the next physical-device acceptance scope; square and further filmstrip role budgeting remain follow-ups.
 
 ### W1 — Event-driven refresh and automatic transitions
 
@@ -34,7 +35,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 ### W2 — Live countdowns
 
-- Validate the approximate hours:minutes Jamaat countdown and explore reliable live countdown alternatives. Show the published event date explicitly when not today; normal headers omit the timestamp, while the estimate remains labelled and read failures expose the last successful refresh if known.
+- Validate the approximate hours/minutes (e.g. `in ~18 min` or `in ~1 h 25 min`) Jamaat countdown and explore reliable live countdown alternatives. Show the published event date explicitly when not today; normal headers omit the timestamp, while the estimate remains labelled and read failures expose the last successful refresh if known.
 - Investigate native RemoteViews Chronometer countdown support (including launcher/API differences) and use a monotonic time base where appropriate. Do not run per-second app background jobs. Validate how counters behave when clock/timezone changes, the display sleeps or the launcher delays refreshing.
 - Integrate with W1: a countdown must stop or transition safely when a target is reached. Never display a negative countdown, continue counting an expired event as upcoming, or imply a new event if its published value is unavailable. If reliable rollover cannot be achieved, retain static times and an honest snapshot label.
 - Consider non-colour-only urgent emphasis in the final 10 minutes (e.g. amber and a label), with adequate contrast; make this optional.
@@ -52,7 +53,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 ### W6 — Per-widget appearance and content settings
 
 - Physically validate the native configuration screen, launcher reconfiguration (where supported), in-app picker and bounded RemoteViews image preview. The daily widget configuration previously closed on a physical Samsung device; confirm the configuration opens, including large launcher dimensions, and settings remain usable if preview rendering fails. Confirm independent theme settings (inherit app, system, Ivory, Emerald, Midnight, AMOLED, Dynamic), mosque heading for supported layouts, optional estimate and past dimming, and per-strip Jamaat-only, beginning-only and combined content. Check independent event markers and readable both-time 12-hour/24-hour modes at minimum and stretched sizes. Check cancel, save, add/remove, restart, upgrade and invalid/unbound widget IDs. Defaults preserve existing placements. Physically check the new Compact/Balanced/Large/Extra large typography options on each widget, including live preview, individual persistence, monotonic growth where space allows, minimum/expanded hosts and upgrade from placements without a saved typography setting.
-- Palette acceptance: verify fixed contrast, theme-consistent app and widget rendering, Dynamic Android 12+ system tones and older-device fallback, inheritance versus independent per-instance overrides, and legacy saved preferences. Follow-up proposals: rounded corner and background opacity controls after wallpaper contrast review, selectable Salah/Jamaat focus, optional content/prayer selection and date display (never hide a required future event date). Test narrow sizes and system/display font scaling before shipping.
+- Palette acceptance: owner confirmed app inheritance and independent widget schemes in Preview; CI covers fixed contrast and legacy preference mapping. Remaining physical checks include app/browser rendering, Dynamic wallpaper updates, older-device fallback, font scaling and preference persistence. Follow-up proposals: rounded corner and background opacity controls after wallpaper contrast review, selectable Salah/Jamaat focus, optional content/prayer selection and date display (never hide a required future event date). Test narrow sizes and system/display font scaling before shipping.
 - Keep all options local; no external image downloads or networking. Preserve the app-wide 12/24-hour setting by default. Mosque selection depends on multi-mosque storage.
 
 **Acceptance:** independent widget instances retain chosen settings after restart and APK upgrade; existing widgets render after upgrade; cancel leaves preferences unchanged, deleted instances are cleaned up, invalid settings fall back safely, contrast and fit remain acceptable across all themes. Physically verify the configurator on Samsung and another supported launcher where available.
@@ -60,9 +61,17 @@ Validate the permission-free inexact scheduling implementation on physical launc
 ### W12 — Configurable dashboard widget
 
 - Keep existing standalone widgets; provide one larger dashboard with optional next Salah/Jamaat, countdown, five-prayer filmstrip and timetable modules, using one shared header.
-- Fit text to measured bounds and redistribute layout weights when sections are disabled. Proposal: for NEW placements default to next-event plus daily table to avoid duplicated countdown/strip content; retain existing selections on upgrade. On a constrained all-on placement show a clearly explained compact alternative without deleting saved choices; restore when enough space is available. Retain per-instance settings and handle all-off explicitly. Put the section switches first, add direct configuration from the header, and support independent daily table and strip time-column selection. Hidden columns redistribute horizontal space.
+- Fit text to measured bounds and redistribute layout weights when sections are disabled. Validate the opt-in next-times + timetable preset, separate estimate line, and compact representation that preserves the configured choices and restores them on growth. Confirmed new placements default to the simpler preset only after establishing reliable new-vs-existing placement identification; existing placements and unsaved legacy defaults must remain unchanged. Retain per-instance settings and handle all-off explicitly. Put the section switches first, add direct configuration from the header, and support independent daily table and strip time-column selection. Hidden columns redistribute horizontal space.
 
-**Acceptance:** verify each toggle, all combinations, resize, 12/24-hour, long mosque names, theme and independent instances on Samsung and another launcher; review native visual artifacts before recommending an APK.
+**Acceptance:** verify existing configured and unsaved placements retain their module masks across upgrade, confirmed new placements use next times + daily timetable, uncertain IDs keep the legacy fallback, and deletion/recreation does not alter other instances; verify each toggle, all combinations, staged preset Save/Cancel, auto compact-to-full resizing without altering saved settings, estimate space reclaimed, non-overlapping action targets, 12/24-hour, future dates, long mosque names, theme and independent instances on Samsung and another launcher; review native visual artifacts before recommending an APK.
+
+### W13 — Prayer timeline widget
+
+- Reuse the shared domain model developed for the app Today timeline ([A17](implementation-roadmap.md)). Original 4×1 and 4×2 layouts, adapting to actual host dp, with a concise next-event hero and chronological prayer markers. Distinguish published Beginning from Jamaat (configurable per placement, both when legible), optional published Sunrise, and past/next markers with text and shape as well as colour. Use the shared theme system.
+- Preserve required future dates and distinguish missing/expired coverage; do not infer solar positions, prayer completion, or a calculated prayer timetable. The widget displays snapshot progress/countdown with honest refresh semantics under W1–W3; no new permission, background loop or networking. Use an accessible text equivalent if a custom drawable/bitmap is chosen.
+- Use a short next-event fallback for cramped hosts or marker collisions, not illegible times or dropped enabled event types. Keep new provider/instance preferences separate from the existing five widgets; test 12/24-hour, display/font scaling and light/dark/AMOLED/Dynamic colour schemes. Optional hub timeline module only after standalone acceptance.
+
+**Acceptance:** pure chronological-position and event-state tests, independent modes, Friday, DST, after Isha/next-day, missing/read-failure/expiry, simultaneous or closely spaced events, minimum/expanded native renders, launch/configure/resize/reapply on Samsung and another launcher where available. Confirm the rail does not imply prayer performance or real-time widget updates. Preserve all existing placements and local data.
 
 ### W11 — Circular countdown, icons and progress
 
@@ -113,9 +122,10 @@ Investigate platform and launcher support, particularly Samsung One UI and relev
 1. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
 2. W2: add countdowns against that foundation, with safe expiry behaviour.
 3. W8 + W6 + W12: prioritise a coherent responsive-layout policy and visual proof for all five existing widget variants, starting with strip/upcoming then square/daily/hub. W7 context follows where it fits; include W8 checks in every PR. W1–W3 timing/freshness correctness remains required for countdown changes.
-4. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
-5. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
-6. W10: feasibility first, then a separate implementation if supported.
+4. After the current dashboard preview acceptance, prioritise the app Today layout and shared timeline (A3/A17), then the standalone W13 timeline widget in Phase 2C. Square and filmstrip polish can proceed separately without blocking the app visual redesign.
+5. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
+6. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
+7. W10: feasibility first, then a separate implementation if supported.
 
 For each code PR, increment version code/name for the installable preview, retain the existing preview app ID and pinned signing certificate, and publish the test APK through the existing GitHub Actions pipeline. Run pure Kotlin event/model tests, Robolectric RemoteViews/lifecycle tests, Android build and privacy checks; verify XML resources, upgrade/data retention, no-timetable and coverage gaps, Friday and next-day rollovers, ambiguous/nonexistent local times, multiple widget sizes and light/dark display.
 
