@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**Development Preview — not a public release.** The current build configuration is version `0.2.51-poc-preview` (version code 55). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
+**Development Preview — not a public release.** The current build configuration is version `0.2.52-poc-preview` (version code 56). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
 
 ## What works in the preview
 
@@ -23,7 +23,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 - Compact/Standard/Detailed display modes, optional independent countdown cards, responsive single/two-card layout, 24h/12h preference, and optional **calculated** Hijri date.
 - Optional Islamic night card: derives midnight and the start of the last third from the selected day's approved Maghrib beginning and the next day's approved Fajr beginning, using the masjid timezone. Missing or ambiguous endpoints remain unavailable. Compact mode shows the card only with the expanded/selected daily view.
 - Material 3 UI and widgets share semantic palettes: **System** (Ivory light / Emerald dark), **Emerald** (charcoal and sage), **Ivory** (warm white and sage), **Midnight** (navy and muted gold), **AMOLED** (pure black), and **Dynamic** (Android 12+ wallpaper tones, System fallback on older Android). Choose Appearance before import or under Dashboard → Display options. New widgets inherit the app theme by default and each placement can override it; existing explicit widget selections keep their meaning. App Classic maps to Emerald; previous Material You maps to Dynamic. Subdued selected surfaces replace vivid filled prayer rows, with independent next/past text and markers retained. App theme changes refresh inheriting widgets without altering timetable data. Wallpaper or system theme changes are reflected on normal widget refresh/host updates. Material controls, outlined import fields and responsive cards remain. Display preferences stay private.
-- **App updates:** Preview can opt into automatic daily GitHub release checks and APK downloads with a locally encrypted fine-grained read-only repository token. SHA-256, package ID, signer and newer build are checked; Android requires user-confirmed installation. Off by default. The production build keeps manual browser guidance.
+- **App updates:** Preview can opt into automatic daily GitHub release checks and APK downloads with a locally encrypted fine-grained read-only repository token. Manual checks and already-running checks show a theme-aware indeterminate progress dialog until the operation completes; Close leaves the opted-in work running and disabling updates remains available. SHA-256, package ID, signer and newer build are checked; Android requires user-confirmed installation. Off by default. The production build keeps manual browser guidance.
 
 [Dashboard design and behaviour](docs/android-dashboard.md) explains published source distinctions including sunset versus the mosque's `Maghrib (Iftaar)` column, and the scope of the calculated Hijri date.
 

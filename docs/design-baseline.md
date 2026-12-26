@@ -21,6 +21,8 @@
 | Numerical alignment | Equal font sizes and weights for peer Beginning/Jamaat values; consistent columns and vertical baseline. Where status markers/AM-PM consume room, use secondary typography or separate row, never drop a required date or suffix. |
 | Accessibility | Target 4.5:1 contrast for normal text and 3:1 for large text, meaningful reading order and descriptions, state signalled by text/shape as well as colour. Use 48dp targets for distinct controls; no overlapping hitboxes. Respect font and display scaling, RTL, and screen resizing. |
 
+Foreground asynchronous app actions should provide honest, accessible in-progress and terminal states. Use themed indeterminate feedback when completion duration is unknown; do not imply progress percentages without measurement. Dismissing UI must not silently change an independently opted-in background operation.
+
 Shared token names and formatters should be reused across native Views and RemoteViews. The renderers need not share a UI framework. Retain the current Android Views/RemoteViews stack for Phase 1; any Compose or Glance migration requires separate measurable benefit and scope review.
 
 ### Colour baseline
