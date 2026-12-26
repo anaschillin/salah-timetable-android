@@ -1,0 +1,70 @@
+# Salah Timetable design baseline
+
+**Status:** Governing design baseline for new visual work. This describes the intended design and acceptance criteria, not a claim that every existing screen/widget already complies. See [current behaviour](android-dashboard.md), [research and rationale](adaptive-design-proposal.md), [app roadmap](implementation-roadmap.md) and [widget roadmap](widget-enhancement-roadmap.md). If a change knowingly deviates, document the reason and follow-up in its PR.
+
+## Product principles
+
+1. Prayer times first: show approved masjid-published Salah Beginning and Jamaat as independent events. Never silently calculate, substitute, infer congregations or hide missing coverage. Required future event dates, mosque/timezone, source and relevant status must remain clear.
+2. Calm, useful and recognisable: use consistent Material 3-inspired hierarchy; preserve Classic emerald/dark and optional Material You. Use restrained surfaces, one primary emphasis and generous, intentional breathing room. Avoid unnecessary borders, duplicated information and decorative controls.
+3. Offline and private by default: no unnecessary permissions, accounts, telemetry or cloud dependency. The only currently approved network use is explicitly opted-in Preview updates. Separate scope and privacy review before any new permission/source/integration. Preserve existing data, widget IDs and per-instance settings during upgrades.
+4. Adapt the information architecture to space, rather than shrinking an entire UI. Prioritise legibility and accessibility before decoration. Do not copy proprietary layouts, imagery, fonts, content or source code from reference packages.
+
+## Shared visual system
+
+| Token family | Baseline |
+| --- | --- |
+| Colours | Semantic surface/onSurface, secondary surface, muted, accent/onAccent, next-event, past-event, unavailable, outline/divider and error. Theme-resolved; do not scatter new hex codes through renderers. |
+| Spacing | 4/8/12/16/24dp rhythm. App 16dp typical outer margin; widget 8–12dp normal inset, increase only where room permits. Equal outer edges, deliberate internal gaps, avoid unoccupied placeholder space. |
+| Shape | Rounded app cards typically 16–24dp, widget surfaces compatible with launcher rounding. No nested cards unless grouping genuinely improves understanding. |
+| App text | System sans for app chrome; 14–16sp body, 12–14sp supporting, 18–22sp titles, 28–40sp key numeric values when space permits. Arabic reading uses independently licensed/proofread fonts. |
+| Widget text | Distinct semantic time, label, estimate and metadata roles. Aim for 14–16sp or greater for essential times, 12sp labels, 11–12sp metadata; hero 24–38sp only when it preserves supporting text. Compact dual-time/12h layouts may need measured exceptions; avoid sub-10sp essential values, prefer a truthful reduced layout. |
+| Numerical alignment | Equal font sizes and weights for peer Beginning/Jamaat values; consistent columns and vertical baseline. Where status markers/AM-PM consume room, use secondary typography or separate row, never drop a required date or suffix. |
+| Accessibility | Target 4.5:1 contrast for normal text and 3:1 for large text, meaningful reading order and descriptions, state signalled by text/shape as well as colour. Use 48dp targets for distinct controls; no overlapping hitboxes. Respect font and display scaling, RTL, and screen resizing. |
+
+Shared token names and formatters should be reused across native Views and RemoteViews. The renderers need not share a UI framework. Retain the current Android Views/RemoteViews stack for Phase 1; any Compose or Glance migration requires separate measurable benefit and scope review.
+
+## App information architecture
+
+Introduce only working destinations, progressively:
+
+- **Today:** active mosque, date, next Beginning/Jamaat, approximate or live countdown labelled correctly, five daily rows, yesterday/today/tomorrow, existing compact/standard/detailed settings. Timetable browser one tap away. Ramadan and Islamic night context optional. Keep previous events and provenance accessible without dominating the screen.
+- **Quran:** continue reading, fixed 13-line IndoPak Mushaf, Surah/Juz/page index, exact edition/page/line bookmarks and verse/word anchors, optional audio screen and mini-player. Exact edition, font and text licensing and proofreading precede distribution.
+- **Worship:** local sourced Duas, morning/evening/post-Salah adhkar, favourites, Salawat/Durood and optional authorised FCPM integration. No invented references or forced accounts.
+- **Masajid:** saved primary/secondary mosques, approved timetable imports, temporary holiday selection with explicit return/expiry, optional location search. A directory listing is not a verified timetable.
+- Settings via top bar; Ramadan as a contextual mode, not a separate permanent tab. Active audio mini-player only when playback exists; a fullscreen reader may hide navigation.
+
+Use bottom navigation in compact phone windows and a rail with list-detail/supporting panes where larger windows permit. Preserve navigation, source selection and reading state after rotate, resize and process recreation. Do not expose empty destinations prematurely.
+
+## Widget family
+
+Cell spans are suggestions, not real dp: select layout from host-reported width AND height, current content, font and measured text. Respect host padding once. Do not rely on launcher autosize or assume a fixed grid. Use distinct compact/standard/expanded representations. Hide optional views rather than reserving invisible rows.
+
+| Widget | Compact priority | Expanded priority |
+| --- | --- | --- |
+| Next Beginning/Jamaat | Two equally prominent times, clear short labels, essential date. Countdown only if legible; whole surface opens app. | Same two times, optional separate countdown, mosque/date and refresh with non-overlapping target. |
+| Five-prayer filmstrip | One configured time row or two only if legible; five aligned columns, no crowding. Selected prayer and past status clear. | Intentional growth and additional configured row; split AM/PM where measured fit improves; selected-prayer emphasis; optional refresh when actual room allows. |
+| Next Jamaat square | One event, readable label, time, explicit future date; optional estimate. | Independent typography budgets for time, name and estimate; optional native progress only when source/expiry are correct. |
+| Daily timetable | Five prayer rows and selected known columns; no unreadably small full table. | Aligned Begin/Jamaat columns, clear next and past states, published Sunrise/Khutbah if available. |
+| Modular dashboard | Preserve chosen modules but show honest compact alternative if all cannot fit. | Default new placements should favour hero + timetable rather than repeated time rows; other modules freely configurable and restored on growth. Existing placements keep their saved selection. |
+
+A compact widget may omit a dedicated refresh control if its 48dp hit area would overlap content; tapping the whole widget opens the app and triggers normal refresh. Larger hosts should retain an accessible inline refresh without overlaps. Manual update/scheduling semantics and approved data remain unchanged. Always preserve independently selected Beginning/Jamaat modes, dates, stale/missing states and per-instance configuration. Do not silently drop an enabled time column; if needed, show a clearly labelled relevant next-event fallback retaining both types and dates.
+
+### Responsive layout policy
+
+Keep a pure layout-policy model independent of Android rendering and snapshot calculation; gradually move shared size/role budgets there. Choose the representation before fitting; measure text at current font metrics in its actual slot, prefer shared peer sizes and a practical floor. If essential information cannot be rendered safely, change representation or show an explicit fallback, not tiny clipped text. Reduce optional content first. Test both the reported and actual host size, including mismatches. Removing a control or module should reclaim its layout area. Keep configuration previews based on the native renderer.
+
+Initial Phase 1 thresholds are tunable hypotheses, not device guarantees: nominal strip 4×1/4×2, next-event 4×1/4×2, square 2×2, timetable 4×2/4×3, hub 4×4+. Prefer the smallest defensible mode, then grow space/text; confirm on a real launcher before changing defaults further. Do not conflate snapshot estimates and live countdowns. Recheck timing and refresh under W1–W3 before any new countdown mechanism.
+
+## Delivery and review gates
+
+- Phase 1: responsive widget policy and native strip/upcoming first, then square/daily/hub (W8/W6/W12). Keep native render tests.
+- Phase 2: app design tokens, app shell and Today-first layout (A3).
+- Phase 3: lossless multi-mosque migration, primary/secondary/holiday and Ramadan (A7/A8/A2); current source and security audits remain release blockers.
+- Phase 4: licensed 13-line reader and local bookmarks (A12), Duas/adhkar and FCPM (A13/A14).
+- Phase 5: local Quran audio, optional authorised catalogue/download/background playback and mosque finder (A16/A15), Wear OS separately (A11).
+
+Every UI PR links this baseline and the applicable roadmap ID. Show native visual evidence for compact and expanded modes, with short/long names, Friday, upcoming tomorrow, both time formats, missing/stale states, light/dark/AMOLED, font scaling, relevant configuration toggles and exact in-place upgrade behaviour. Track actual sizes and font roles; assert legibility, full time text, date and readable status as well as bounds. Use deterministic existing Robolectric screenshot artifacts and review images, then physical device tests (Samsung S24 Ultra / One UI plus Pixel/stock/tablet when available). No claiming visual acceptance or merging before actual verification/approval. Preserve version/signature, privacy CI and existing release policy. Future functionality requires separate approved source, licensing, permission and migration decisions.
+
+## References
+
+[Android widget design](https://developer.android.com/design/ui/mobile/guides/widgets) · [Widget sizing](https://developer.android.com/design/ui/mobile/guides/widgets/sizing) · [Flexible layouts](https://developer.android.com/develop/ui/views/appwidgets/layouts) · [Widget quality](https://developer.android.com/docs/quality-guidelines/widget-quality) · [Adaptive navigation](https://developer.android.com/develop/adaptive-apps/guides/build-adaptive-navigation) · [Accessibility](https://developer.android.com/design/ui/mobile/guides/foundations/accessibility). The [research proposal](adaptive-design-proposal.md) records competitor analysis and source/rights considerations, but this document is the design source of truth.

@@ -50,9 +50,17 @@ class WidgetVisualTest {
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, h)
         val refresh = root.findViewById<TextView>(R.id.widget_refresh)
-        assertTrue("$name: refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
-        val glyphSp = if (name.startsWith("strip")) 15 else 20
-        assertTrue("$name: consistently fitted refresh glyph", kotlin.math.abs(refresh.textSize - glyphSp * context.resources.displayMetrics.scaledDensity) < 1f)
+        val expectsRefresh = when {
+            name.startsWith("strip") -> widthDp >= 270 && heightDp >= 200
+            name.startsWith("upcoming") -> heightDp > 115
+            else -> true
+        }
+        assertTrue("$name: appropriate refresh visibility", refresh.visibility == if (expectsRefresh) View.VISIBLE else View.GONE)
+        if (expectsRefresh) {
+            assertTrue("$name: refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
+            val glyphSp = if (name.startsWith("strip")) 15 else 20
+            assertTrue("$name: consistently fitted refresh glyph", kotlin.math.abs(refresh.textSize - glyphSp * context.resources.displayMetrics.scaledDensity) < 1f)
+        }
         val mosque = root.findViewById<TextView>(R.id.widget_mosque)
         val mosqueBounds = android.graphics.Rect(0, 0, mosque.width, mosque.height)
         root.offsetDescendantRectToMyCoords(mosque, mosqueBounds)
@@ -60,7 +68,8 @@ class WidgetVisualTest {
         root.offsetDescendantRectToMyCoords(refresh, refreshBounds)
         if (mosque.visibility == View.VISIBLE) {
             assertTrue("$name: safe title inset", mosqueBounds.left >= 12 * density && mosqueBounds.top >= 8 * density)
-            assertTrue("$name: title does not overlap refresh", mosqueBounds.right <= refreshBounds.left)
+            if (expectsRefresh) assertTrue("$name: title does not overlap refresh", mosqueBounds.right <= refreshBounds.left)
+            else assertTrue("$name: title inside padded bounds", mosqueBounds.right <= root.width - root.paddingRight)
             assertTrue("$name: title fits its line height", mosque.layout.height <= mosque.height)
             if (name.startsWith("strip-both")) assertTrue("$name: header date and row order visible", mosque.layout.getEllipsisCount(0) == 0 && mosque.layout.getLineEnd(0) == mosque.text.length)
         }
@@ -71,7 +80,8 @@ class WidgetVisualTest {
             if (!name.startsWith("square")) {
                 val dateBounds = android.graphics.Rect(0, 0, date.width, date.height)
                 root.offsetDescendantRectToMyCoords(date, dateBounds)
-                assertTrue("$name: date stays before refresh", dateBounds.right <= refreshBounds.left)
+                if (expectsRefresh) assertTrue("$name: date stays before refresh", dateBounds.right <= refreshBounds.left)
+                else assertTrue("$name: date inside padded bounds", dateBounds.right <= root.width - root.paddingRight)
             }
             assertTrue("$name: date is never truncated", dateLayout.lineCount >= 1 &&
                 dateLayout.getLineEnd(dateLayout.lineCount - 1) == date.text.length &&
@@ -91,6 +101,8 @@ class WidgetVisualTest {
             assertTrue("$name: equal bold time fonts", beginning.typeface.style == jamaat.typeface.style &&
                 beginning.typeface.isBold)
             assertTrue("$name: times aligned", bounds(beginning).top == bounds(jamaat).top)
+            if (expectsRefresh) assertTrue("$name: refresh does not cover prayer content",
+                refreshBounds.bottom <= bounds(beginningLabel).top && refreshBounds.bottom <= bounds(jamaatLabel).top)
             assertTrue("$name: symmetric side insets", root.paddingLeft == root.paddingRight)
             assertTrue("$name: bottom padding", root.paddingBottom >= 12 * density)
             for ((label, time) in listOf(beginningLabel to beginning, jamaatLabel to jamaat)) {
@@ -134,6 +146,11 @@ class WidgetVisualTest {
         if (name.startsWith("strip")) {
             val row = root.findViewById<View>(R.id.widget_events)
             assertTrue("$name: five columns use the full padded width", row.width == root.width - root.paddingLeft - root.paddingRight)
+            if (expectsRefresh) {
+                val rowBounds = android.graphics.Rect(0, 0, row.width, row.height)
+                root.offsetDescendantRectToMyCoords(row, rowBounds)
+                assertTrue("$name: refresh above all five columns", refreshBounds.bottom <= rowBounds.top)
+            }
             val labelIds = intArrayOf(R.id.widget_strip_label_0, R.id.widget_strip_label_1, R.id.widget_strip_label_2, R.id.widget_strip_label_3, R.id.widget_strip_label_4)
             val valueIds = intArrayOf(R.id.widget_strip_0, R.id.widget_strip_1, R.id.widget_strip_2, R.id.widget_strip_3, R.id.widget_strip_4)
             fun inkBounds(id: Int): Pair<Float, Float> {
@@ -357,6 +374,37 @@ class WidgetVisualTest {
         render("strip-both-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280, both, 72))
         render("strip-both-stretched", 300, 100, WidgetUpdater.stripViews(context, active, 300, both, 100))
         render("strip-beginning", 286, 76, WidgetUpdater.stripViews(context, active, 286, begin, 76))
+    }
+
+    @Test fun compactActionsAndExpandedCountdownDoNotStealPrayerSpace() {
+        val active = snapshot("2026-12-24T14:12:00Z")
+        val slim = render("upcoming-narrow-priority", 180, 64,
+            WidgetUpdater.upcomingViews(context, active, 180, 64))
+        assertTrue(!slim.findViewById<TextView>(R.id.widget_next_jamaat_label).text.contains("in ~"))
+        assertTrue(slim.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription.contains("in ~"))
+        val tall = render("upcoming-countdown-footer", 320, 212,
+            WidgetUpdater.upcomingViews(context, active, 320, 212))
+        val footer = tall.findViewById<TextView>(R.id.widget_next_countdown)
+        assertTrue(footer.visibility == View.VISIBLE && footer.text.contains("in ~"))
+        assertTrue(footer.layout.height <= footer.height && footer.layout.getEllipsisCount(0) == 0)
+        val disabled = render("upcoming-countdown-footer-disabled", 320, 212,
+            WidgetUpdater.upcomingViews(context, active, 320, 212, WidgetAppearance(showCountdown = false)))
+        assertTrue(disabled.findViewById<View>(R.id.widget_next_countdown).visibility == View.GONE)
+        assertTrue(disabled.findViewById<View>(R.id.widget_events).height >
+            tall.findViewById<View>(R.id.widget_events).height)
+        val strip = render("strip-inline-action", 320, 212,
+            WidgetUpdater.stripViews(context, active, 320, WidgetAppearance(), 212))
+        val columnIds = listOf(R.id.widget_strip_column_0, R.id.widget_strip_column_1,
+            R.id.widget_strip_column_2, R.id.widget_strip_column_3, R.id.widget_strip_column_4)
+        assertTrue("Exactly one next-prayer column has a highlight",
+            columnIds.count { strip.findViewById<View>(it).background != null } == 1)
+        val evening = snapshot("2026-12-24T19:00:00Z")
+        WidgetUpdater.stripViews(context, evening, 320, WidgetAppearance(), 76)
+            .reapply(context, strip)
+        assertTrue("Reapply hides the action when shrinking", strip.findViewById<View>(R.id.widget_refresh).visibility == View.GONE)
+        assertTrue("The highlight moves to tomorrow's Fajr and clears the old column",
+            strip.findViewById<View>(columnIds.first()).background != null &&
+                columnIds.drop(1).all { strip.findViewById<View>(it).background == null })
     }
 
     @Test fun filmstripTextActuallyScalesWithLauncherBounds() {
