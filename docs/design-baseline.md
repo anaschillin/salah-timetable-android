@@ -84,8 +84,8 @@ Initial Phase 1 thresholds are tunable hypotheses, not device guarantees: nomina
 
 ## Delivery and review gates
 
-- Phase 1: responsive widget policy, strip/upcoming and dashboard refinements (W8/W6/W12); finish the current preview acceptance. Keep native render tests. Remaining square and filmstrip refinements are non-blocking W8 follow-ups.
-- Phase 2A (next): Today-first layout and app prayer-day timeline (A3/A17), using shared semantic tokens and existing approved timetable model.
+- Phase 1: responsive widget policy, strip/upcoming and dashboard refinements (W8/W6/W12); owner-approved merge complete; remaining device coverage is tracked in the roadmaps. Keep native render tests. Remaining square and filmstrip refinements are non-blocking W8 follow-ups.
+- Phase 2A (implementation preview; device acceptance required): Today-first layout and app prayer-day timeline (A3/A17), using shared semantic tokens and existing approved timetable model.
 - Phase 2B: adaptive app shell, working navigation and settings layout (A3); avoid empty future destinations.
 - Phase 2C: original standalone prayer timeline widget (W13), reusing the shared timeline model and approved snapshot semantics; optional dashboard module only after device acceptance.
 - Phase 3: lossless multi-mosque migration, primary/secondary/holiday and Ramadan (A7/A8/A2); current source and security audits remain release blockers.
