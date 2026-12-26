@@ -14,7 +14,7 @@
                 android:textSize="12sp" android:maxLines="3" android:breakStrategy="simple"/>
         </LinearLayout>
 
-    <TextView android:id="@+id/widget_updated" android:layout_width="match_parent" android:layout_height="18dp"  android:gravity="center" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="11sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="1sp" android:visibility="gone" android:maxLines="2"/>
+    <TextView android:id="@+id/widget_updated" android:layout_width="match_parent" android:layout_height="18dp"  android:gravity="center" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="11sp"  android:visibility="gone" android:maxLines="2"/>
     <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="14sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp" android:text="Loading timetable…" android:maxLines="3"/>
     <LinearLayout android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="vertical" android:gravity="center" android:visibility="gone">
