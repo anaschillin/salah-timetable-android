@@ -1,5 +1,7 @@
 package io.github.anaschillin.salah.widget
 
+import android.content.Context
+
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.view.View
@@ -34,6 +36,47 @@ class WidgetTest {
         context.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().clear().commit()
     }
     @After fun cleanup() { context.deleteDatabase("salah_offline.db") }
+
+    @Test fun dashboardNewPlacementPresetDoesNotChangeLegacyOrSavedSettings() {
+        val ledger = context.getSharedPreferences("widget_dashboard_placements", Context.MODE_PRIVATE)
+        ledger.edit().clear().commit()
+        WidgetAppearance.clear(context)
+        WidgetAppearance.save(context, 102, WidgetAppearance(hubModules = 4))
+        // The complete first enumeration may run immediately after an upgrade.
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102))
+        assertEquals(15, WidgetAppearance.read(context, 101).hubModules)
+        assertEquals(4, WidgetAppearance.read(context, 102).hubModules)
+        // A subsequent new placement gets the two-section preset; unknown IDs
+        // never change the legacy read fallback.
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
+        assertEquals(9, WidgetAppearance.read(context, 103).hubModules)
+        assertEquals(15, WidgetAppearance.read(context, 104).hubModules)
+        WidgetAppearance.save(context, 103, WidgetAppearance(hubModules = 15))
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
+        assertEquals(15, WidgetAppearance.read(context, 103).hubModules)
+        // User data deletion still must not reclassify a known existing ID.
+        WidgetAppearance.clear(context)
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
+        assertEquals(15, WidgetAppearance.read(context, 103).hubModules)
+        WidgetAppearance.forgetHubPlacements(context, intArrayOf(103))
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
+        assertEquals(9, WidgetAppearance.read(context, 103).hubModules)
+        ledger.edit().clear().commit()
+        WidgetAppearance.clear(context)
+    }
+
+    @Test fun freshBootstrappedInstallGetsSimplerDashboardAndSavedChoiceWins() {
+        val ledger = context.getSharedPreferences("widget_dashboard_placements", Context.MODE_PRIVATE)
+        ledger.edit().clear().commit()
+        WidgetAppearance.clear(context)
+        WidgetAppearance.observeHubPlacements(context, intArrayOf())
+        WidgetAppearance.save(context, 202, WidgetAppearance(hubModules = 0))
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(201, 202))
+        assertEquals(9, WidgetAppearance.read(context, 201).hubModules)
+        assertEquals(0, WidgetAppearance.read(context, 202).hubModules)
+        ledger.edit().clear().commit()
+        WidgetAppearance.clear(context)
+    }
 
     private fun assertCompactBounds(snapshot: io.github.anaschillin.salah.core.WidgetSnapshot) {
         val density = context.resources.displayMetrics.density

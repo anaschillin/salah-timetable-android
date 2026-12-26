@@ -66,6 +66,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         val manager = AppWidgetManager.getInstance(this)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         val kind = WidgetKind.forId(this, manager, id) ?: run { finish(); return }
+        if (kind == WidgetKind.HUB) {
+            runCatching {
+                WidgetAppearance.observeHubPlacements(this,
+                    manager.getAppWidgetIds(ComponentName(this, DashboardHubWidget::class.java)))
+            }
+        }
         appearance = WidgetAppearance.read(this, id)
         if (savedInstanceState != null) {
             appearance = WidgetAppearance(
