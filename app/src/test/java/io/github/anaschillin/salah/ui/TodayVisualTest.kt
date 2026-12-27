@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.LinearLayout
+import com.google.android.material.shape.MaterialShapeDrawable
 import io.github.anaschillin.salah.core.DayRow
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
@@ -44,6 +46,7 @@ class TodayVisualTest {
     private fun scenario(name: String, widthDp: Int, theme: String, use24: Boolean,
                          mode: String = "STANDARD", focus: String = "BOTH", timeline: Boolean = true,
                          now: Instant = Instant.parse("2026-12-25T14:55:00Z"),
+                         fixture: Timetable = timetable, offset: Int = 0,
                          verify: (View) -> Unit = {}) {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences(OfflineDashboard.PREFS, 0)
         prefs.edit().clear().putString(SalahPalette.APPEARANCE_KEY, theme).putString("mode", mode)
@@ -52,15 +55,15 @@ class TodayVisualTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
-            val root = OfflineDashboard(activity, timetable, "My Mosque", zone, nowProvider = { now }).view()
+            val root = OfflineDashboard(activity, fixture, "My Mosque", zone, initialOffset = offset, nowProvider = { now }).view()
             val w = (widthDp * activity.resources.displayMetrics.density).toInt()
             root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             root.layout(0, 0, w, root.measuredHeight)
             val all = descendants(root)
             val labels = all.filterIsInstance<TextView>()
-            assertTrue(labels.any { it.text.toString() == "NEXT SALAH" })
-            assertTrue(labels.any { it.text.toString() == "NEXT JAMAAT" })
+            assertEquals(offset == 0, labels.any { it.text.toString() == "NEXT SALAH" })
+            assertEquals(offset == 0, labels.any { it.text.toString() == "NEXT JAMAAT" })
             val railCount = if (!timeline) 0 else if (focus == "BOTH") 2 else 1
             assertEquals(railCount, all.filterIsInstance<PrayerDayRail>().size)
             for (label in labels.filter { it.text.toString().matches(Regex("(?is).*\\d{1,2}:\\d{2}.*")) }) {
@@ -86,6 +89,39 @@ class TodayVisualTest {
         }
     }
 
+    private fun prayerCells(root: View) = descendants(root).filterIsInstance<TextView>()
+        .filter { it.contentDescription?.toString()?.matches(Regex(".* (Beginning|Jamaat), .*")) == true }
+    private fun prayerGroup(cell: TextView) = (cell.parent.parent as LinearLayout)
+
+    private fun assertPrimaryRow(root: View, prayer: String?, expectedNext: Set<String>) {
+        val cells = prayerCells(root)
+        assertEquals("five exact Beginning/Jamaat pairs", 10, cells.size)
+        val groups = cells.map(::prayerGroup).distinct()
+        assertEquals(5, groups.size)
+        val selected = groups.filter { it.isSelected }
+        assertEquals(if (prayer == null) 0 else 1, selected.size)
+        assertEquals(expectedNext, cells.filter { it.text.endsWith("\nNext") }
+            .map { it.contentDescription.toString().substringBefore(",") }.toSet())
+        assertTrue("no separate time pills", cells.all { it.background == null })
+        for (group in groups) {
+            val table = group.parent as LinearLayout
+            val main = group.getChildAt(0) as LinearLayout
+            assertEquals(table.width - table.paddingLeft - table.paddingRight, group.width)
+            assertEquals(group.width - group.paddingLeft - group.paddingRight, main.width)
+            assertEquals(3, main.childCount)
+            assertTrue("row padding contains all three columns", (0 until main.childCount).all {
+                val child = main.getChildAt(it)
+                child.left >= 0 && child.right <= main.width
+            })
+            if (group.isSelected) {
+                val bg = group.background as MaterialShapeDrawable
+                assertEquals(SalahPalette.selectedSurface(group.context), bg.fillColor?.defaultColor)
+                assertEquals(prayer, (main.getChildAt(0) as TextView).text.toString())
+                assertEquals(SalahPalette.selectedInk(group.context), (main.getChildAt(0) as TextView).currentTextColor)
+            } else assertNull(group.background)
+        }
+    }
+
     @Test fun phoneMidnightTodayShowsIndependentNextEventsAndFriday() =
         scenario("today-midnight-phone", 328, "midnight", true) { root ->
             val views = descendants(root)
@@ -97,6 +133,50 @@ class TodayVisualTest {
             assertTrue(texts.indexOf("Fajr") < texts.indexOf("Sunrise · 08:16"))
             assertTrue(texts.indexOf("Sunrise · 08:16") < texts.indexOf("Jumu'ah"))
             assertTrue(views.filterIsInstance<PrayerDayRail>().any { it.contentDescription.contains("Asr 15:00, next published event") })
+            assertPrimaryRow(root, "Asr", setOf("Maghrib Beginning", "Asr Jamaat"))
+            val maghribBeginning = prayerCells(root).first { it.contentDescription.startsWith("Maghrib Beginning,") }
+            assertEquals(SalahPalette.primary(root.context), maghribBeginning.currentTextColor)
+            val asrBeginning = prayerCells(root).first { it.contentDescription.startsWith("Asr Beginning,") }
+            assertEquals(SalahPalette.muted(root.context), asrBeginning.currentTextColor)
+        }
+
+    @Test fun matchingNextEventsHighlightFullAsrRow() =
+        scenario("today-midnight-whole-asr", 328, "midnight", true,
+            now = Instant.parse("2026-12-25T13:00:00Z")) { root ->
+            assertPrimaryRow(root, "Asr", setOf("Asr Beginning", "Asr Jamaat"))
+        }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-notnight-xhdpi")
+    fun selectedFajrIncludesSunriseInSameSurface() =
+        scenario("today-ivory-whole-fajr", 328, "ivory", false,
+            now = Instant.parse("2026-12-25T05:00:00Z")) { root ->
+            assertPrimaryRow(root, "Fajr", setOf("Fajr Beginning", "Fajr Jamaat"))
+            val group = prayerGroup(prayerCells(root).first { it.contentDescription.startsWith("Fajr Beginning,") })
+            val sunrise = descendants(group).filterIsInstance<TextView>().single { it.text.startsWith("Sunrise ·") }
+            assertTrue(sunrise.text.toString().equals("Sunrise · 8:16 am", ignoreCase = true))
+            assertTrue(sunrise.bottom <= group.height)
+        }
+
+    @Test fun nextBeginningFallbackWhenNoJamaatPublished() {
+        val noJamaat = Timetable(timetable.rows.map { row ->
+            row.copy(times = row.times.filterKeys { !it.congregation })
+        }, "fixture-no-jamaat")
+        scenario("today-emerald-whole-beginning-only", 328, "emerald", true,
+            now = Instant.parse("2026-12-25T13:00:00Z"), fixture = noJamaat) { root ->
+            assertPrimaryRow(root, "Asr", setOf("Asr Beginning"))
+        }
+    }
+
+    @Test fun noLiveRowHighlightOnTomorrowSchedule() =
+        scenario("today-midnight-tomorrow-no-highlight", 328, "midnight", true, offset = 1) { root ->
+            assertPrimaryRow(root, null, emptySet())
+        }
+
+    @Test fun afterIshaDoesNotHighlightTodaysFajrForTomorrowsEvent() =
+        scenario("today-midnight-after-isha-no-highlight", 328, "midnight", true,
+            now = Instant.parse("2026-12-25T20:00:00Z")) { root ->
+            assertPrimaryRow(root, null, emptySet())
         }
 
     @Test
@@ -117,5 +197,6 @@ class TodayVisualTest {
             val labels = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue(labels.contains("DAILY PRAYER TIMES"))
             assertTrue(labels.contains("Sunrise · 08:16"))
+            assertPrimaryRow(root, "Asr", setOf("Maghrib Beginning", "Asr Jamaat"))
         }
 }

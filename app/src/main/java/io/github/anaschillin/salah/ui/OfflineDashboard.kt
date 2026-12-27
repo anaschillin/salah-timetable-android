@@ -414,52 +414,96 @@ class OfflineDashboard(
     private fun dailyTimetable(day: io.github.anaschillin.salah.core.DayRow, timeline: PrayerTimeline.Day): View {
         val box = card(16)
         add(box, section("DAILY PRAYER TIMES"))
+        val rowInset = dp(8)
         val columns = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(12), 0, dp(8))
+            setPadding(rowInset, dp(12), rowInset, dp(8))
             addView(text("Prayer", 12f, pale, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
             addView(text("Begins", 12f, pale, true).apply { gravity = Gravity.END; setPadding(0, 0, dp(4), 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(text("Jamaat", 12f, pale, true).apply { gravity = Gravity.END; setPadding(0, 0, dp(4), 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         box.addView(columns)
         val use24 = prefs.getBoolean(USE_24H, true)
-        fun timeCell(value: LocalTime?, point: PrayerTimeline.Point): TextView {
+        val selectedInk = SalahPalette.selectedInk(activity)
+        // One primary selection, matching the daily widget's Jamaat-first
+        // emphasis. A different upcoming Beginning keeps its own Next marker.
+        // Only select an event on the displayed live day.
+        val selectedIndex = if (timeline.live) {
+            timeline.jamaat.points.indexOfFirst { it.state == PrayerTimeline.State.NEXT }.takeIf { it >= 0 }
+                ?: timeline.beginning.points.indexOfFirst { it.state == PrayerTimeline.State.NEXT }
+        } else -1
+        fun timeCell(value: LocalTime?, point: PrayerTimeline.Point, kind: String, selected: Boolean): TextView {
             val next = point.state == PrayerTimeline.State.NEXT
             val past = point.state == PrayerTimeline.State.ELAPSED
-            return text(DashboardLogic.displayTime(value, use24) + if (next) "\nNext" else "",
-                16f, if (next) SalahPalette.selectedInk(activity) else if (past) pale else ink, true).apply {
+            val shown = DashboardLogic.displayTime(value, use24)
+            val color = when {
+                past -> pale
+                selected -> selectedInk
+                next -> green
+                else -> ink
+            }
+            return text(shown + if (next) "\nNext" else "", 16f, color, true).apply {
                 gravity = Gravity.END
-                if (next) {
-                    background = MaterialShapeDrawable(
-                        ShapeAppearanceModel.builder().setAllCornerSizes(dp(10).toFloat()).build()
-                    ).apply { fillColor = ColorStateList.valueOf(SalahPalette.selectedSurface(activity)) }
-                    setPadding(dp(4), dp(3), dp(4), dp(3))
-                } else setPadding(dp(4), dp(3), dp(4), dp(3))
+                setPadding(dp(4), dp(3), dp(4), dp(3))
+                val status = when (point.state) {
+                    PrayerTimeline.State.NEXT -> "next published event"
+                    PrayerTimeline.State.ELAPSED -> "published time elapsed"
+                    PrayerTimeline.State.MISSING -> "no published time"
+                    PrayerTimeline.State.UNRESOLVED -> "unresolved local time"
+                    PrayerTimeline.State.UPCOMING -> "upcoming"
+                    PrayerTimeline.State.SCHEDULED -> "published schedule"
+                }
+                contentDescription = "${point.name} $kind, $shown, $status"
             }
         }
-        for ((index, line) in DashboardLogic.lines(day).withIndex()) {
+        val lines = DashboardLogic.lines(day)
+        for ((index, line) in lines.withIndex()) {
+            val beginning = timeline.beginning.points[index]
+            val jamaat = timeline.jamaat.points[index]
+            val selected = index == selectedIndex
+            val bothPast = beginning.state == PrayerTimeline.State.ELAPSED && jamaat.state == PrayerTimeline.State.ELAPSED
+            val nameColor = if (selected) selectedInk else if (bothPast) pale else ink
+            val group = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(rowInset, dp(8), rowInset, dp(8))
+                isSelected = selected
+                if (selected) {
+                    background = MaterialShapeDrawable(
+                        ShapeAppearanceModel.builder().setAllCornerSizes(dp(12).toFloat()).build()
+                    ).apply {
+                        fillColor = ColorStateList.valueOf(SalahPalette.selectedSurface(activity))
+                        setStroke(dp(1).toFloat(), ColorStateList.valueOf(stroke))
+                    }
+                }
+            }
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(11), 0, dp(11))
+                addView(text(line.name, 16f, nameColor, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
+                addView(timeCell(line.beginning, beginning, "Beginning", selected), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(timeCell(line.jamaat, jamaat, "Jamaat", selected), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }
-            row.addView(text(line.name, 16f, ink, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
-            row.addView(timeCell(line.beginning, timeline.beginning.points[index]), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(timeCell(line.jamaat, timeline.jamaat.points[index]), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            box.addView(View(activity).apply { setBackgroundColor(stroke) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
-            box.addView(row)
+            group.addView(row, fill())
             if (line.name == "Fajr") {
-                // The approved Sunrise value is context for Fajr, not a
+                // Approved Sunrise is part of the Fajr group, never a
                 // separate beginning or congregation.
-                box.addView(text("Sunrise · ${DashboardLogic.displayTime(day.times[PrayerField.SUNRISE], use24)}",
-                    14f, pale).apply { setPadding(dp(4), 0, 0, dp(9)) })
+                add(group, text("Sunrise · ${DashboardLogic.displayTime(day.times[PrayerField.SUNRISE], use24)}",
+                    14f, if (selected) selectedInk else pale), 2)
             }
             if (line.jamaatLabel == "Jumu'ah") {
                 val sourceNote = if (day.times.containsKey(PrayerField.JUMUAH_JAMAAT))
                     "Friday • published Jumu'ah Jamaat"
                 else "Friday • no separate Jumu'ah time; showing published midday Jamaat if available"
-                add(box, text(sourceNote, 11f, pale))
+                add(group, text(sourceNote, 11f, if (selected) selectedInk else pale), 2)
             }
+            // Leave breathing room around the selected outline without
+            // doubling it up with an adjacent separator.
+            if (!selected && (index == 0 || index - 1 != selectedIndex))
+                box.addView(View(activity).apply { setBackgroundColor(stroke) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            box.addView(group, fill().apply {
+                if (selected) { topMargin = dp(3); bottomMargin = dp(3) }
+            })
         }
         return box
     }
