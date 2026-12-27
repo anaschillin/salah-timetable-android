@@ -426,7 +426,7 @@ class OfflineDashboard(
         val use24 = prefs.getBoolean(USE_24H, true)
         val selectedInk = SalahPalette.selectedInk(activity)
         // One primary selection, matching the daily widget's Jamaat-first
-        // emphasis. A different upcoming Beginning keeps its own Next marker.
+        // emphasis. A different upcoming Beginning keeps its accent colour.
         // Only select an event on the displayed live day.
         val selectedIndex = if (timeline.live) {
             timeline.jamaat.points.indexOfFirst { it.state == PrayerTimeline.State.NEXT }.takeIf { it >= 0 }
@@ -442,7 +442,7 @@ class OfflineDashboard(
                 next -> green
                 else -> ink
             }
-            return text(shown + if (next) "\nNext" else "", 16f, color, true).apply {
+            return text(shown, 16f, color, true).apply {
                 gravity = Gravity.END
                 setPadding(dp(4), dp(3), dp(4), dp(3))
                 val status = when (point.state) {

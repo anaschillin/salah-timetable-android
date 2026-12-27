@@ -100,9 +100,17 @@ class TodayVisualTest {
         assertEquals(5, groups.size)
         val selected = groups.filter { it.isSelected }
         assertEquals(if (prayer == null) 0 else 1, selected.size)
-        assertEquals(expectedNext, cells.filter { it.text.endsWith("\nNext") }
-            .map { it.contentDescription.toString().substringBefore(",") }.toSet())
+        assertEquals("independent next events remain accessible", expectedNext,
+            cells.filter { it.contentDescription.endsWith(", next published event") }
+                .map { it.contentDescription.toString().substringBefore(",") }.toSet())
+        for (cell in cells) {
+            assertEquals("show the published time only, without a redundant Next label",
+                cell.contentDescription.toString().substringAfter(", ").substringBefore(", "),
+                cell.text.toString())
+        }
         assertTrue("no separate time pills", cells.all { it.background == null })
+        assertEquals("highlight must not increase the main prayer line height",
+            1, groups.map { it.getChildAt(0).height }.distinct().size)
         for (group in groups) {
             val table = group.parent as LinearLayout
             val main = group.getChildAt(0) as LinearLayout
