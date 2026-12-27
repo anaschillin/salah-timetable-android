@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="app_shell" type="id"/>
+    <item name="app_toolbar" type="id"/>
+    <item name="app_toolbar_action" type="id"/>
+    <item name="app_content" type="id"/>
+    <item name="app_navigation" type="id"/>
+    <item name="nav_today" type="id"/>
+    <item name="nav_timetable" type="id"/>
+</resources>
