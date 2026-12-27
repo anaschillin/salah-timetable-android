@@ -20,8 +20,8 @@ class WidgetSizingTest {
         assertFalse(WidgetSizing.compactUpcoming(0))
     }
 
-    @Test fun hiddenHeaderAndAbsentFooterFreeSpace() {
-        assertTrue(WidgetSizing.dailyRowHeight(190, 1, false) > WidgetSizing.dailyRowHeight(190, 1, true))
+    @Test fun refreshHeaderProtectedAndAbsentContextFreesSpace() {
+        assertEquals(WidgetSizing.dailyRowHeight(190, 1, false), WidgetSizing.dailyRowHeight(190, 1, true), 0f)
         assertTrue(WidgetSizing.dailyRowHeight(190, 0, true) > WidgetSizing.dailyRowHeight(190, 2, true))
     }
 
@@ -41,5 +41,25 @@ class WidgetSizingTest {
         val extraLarge = WidgetSizing.dailyTextSp(350, 320, scale = 1.35f)
         assertTrue(compact >= 14f && compact < balanced && balanced < large && large <= extraLarge)
         assertTrue(WidgetSizing.dailyTextSp(210, 140, scale = 1.35f) < extraLarge)
+    }
+    @Test fun metadataPreferencesGrowOnlyWithRoom() {
+        for ((host, compact, roomy) in listOf(
+            Triple(WidgetSizing.MetadataHost.DAILY, 210 to 140, 330 to 400),
+            Triple(WidgetSizing.MetadataHost.UPCOMING, 180 to 64, 330 to 92),
+            Triple(WidgetSizing.MetadataHost.SQUARE, 96 to 96, 160 to 190),
+            Triple(WidgetSizing.MetadataHost.HUB, 250 to 280, 330 to 400)
+        )) {
+            assertEquals(0, WidgetSizing.metadataBonus(host, compact.first, compact.second))
+            assertTrue(WidgetSizing.metadataBonus(host, roomy.first, roomy.second) in 1..2)
+        }
+    }
+
+    @Test fun associatedContextHasExplicitHeightBudget() {
+        val plain = WidgetSizing.dailyRowHeight(330, 0, true, 0)
+        val one = WidgetSizing.dailyRowHeight(330, 1, true, 18)
+        val two = WidgetSizing.dailyRowHeight(330, 2, true, 36)
+        assertEquals(18f / 5, plain - one, 0.01f)
+        assertEquals(18f / 5, one - two, 0.01f)
+        assertTrue(WidgetSizing.dailyTextSp(330, 400, 2, true, 1f, 36) >= 21f)
     }
 }
