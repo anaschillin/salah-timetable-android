@@ -77,7 +77,7 @@ object WidgetLayoutPolicy {
         val body = (height - 2 * WidgetSizing.insetVertical(height) - header).coerceAtLeast(0f)
         val count = if (both) 2 else 1
         val label = (if (height >= 160) 22f else 18f) * scale
-        val stamp = 14f * scale
+        val stamp = 16f * scale
         val rail = 20f
         val needed = count * (label + rail) + stamp
         val rails = width >= 240 && body >= needed

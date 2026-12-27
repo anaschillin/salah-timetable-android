@@ -52,6 +52,11 @@ class TimelineWidgetVisualTest {
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, h)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val output = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
+        File(output, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
         fun descendants(v: View): List<View> =
             listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else emptyList()
         fun visible(v: View): Boolean =
@@ -77,11 +82,6 @@ class TimelineWidgetVisualTest {
         val refresh = root.findViewById<View>(R.id.widget_refresh)
         if (visible(refresh)) assertTrue("48dp refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
         verify(root)
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bitmap))
-        val output = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
-        File(output, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
     }
     private fun ViewGroup.label(id: Int) = findViewById<TextView>(id).text.toString()
     private fun ViewGroup.visible(id: Int) = findViewById<View>(id).visibility == View.VISIBLE

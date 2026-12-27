@@ -87,7 +87,7 @@ internal object TimelineWidgetRenderer {
         }
         val heroSize = headings.minOf { fitted(it, innerWidth, plan.labelHeight, cap, true) }
         val gaps = lanes.sumOf { lane -> lane.model?.points.orEmpty().count { it.fraction == null } }
-        val stamp = "▲ As of ${snapshot.updated}"
+        val stamp = "As of ${snapshot.updated}"
         val stampWithGaps = if (gaps > 0) "$stamp · $gaps unplotted" else stamp
         val stampText = if (fitted(stampWithGaps, innerWidth, plan.stampHeight, 11, minimum = 10) >= 10f)
             stampWithGaps else stamp
