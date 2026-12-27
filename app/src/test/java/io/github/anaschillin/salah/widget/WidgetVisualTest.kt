@@ -222,6 +222,27 @@ class WidgetVisualTest {
                 assertTrue("$name: consistent row height", kotlin.math.abs(rows[0].height - rows[2].height) <= 2 * density)
             }
         }
+        if (name.startsWith("daily") || name.startsWith("hub")) {
+            val isHub = name.startsWith("hub")
+            val contexts = if (isHub) listOf(
+                Triple(R.id.hub_fajr_context, R.id.hub_table_row_0, R.id.hub_table_row_1),
+                Triple(R.id.hub_friday_context, R.id.hub_table_row_1, R.id.hub_table_row_2))
+            else listOf(
+                Triple(R.id.widget_fajr_context, R.id.widget_row_0, R.id.widget_row_1),
+                Triple(R.id.widget_friday_context, R.id.widget_row_1, R.id.widget_row_2))
+            for ((id, preceding, following) in contexts) {
+                val cell = root.findViewById<TextView>(id)
+                if (cell.visibility != View.VISIBLE) continue
+                val l = cell.layout
+                assertTrue("$name: complete contextual time ${cell.text}", l.lineCount == 1 &&
+                    l.getLineEnd(0) == cell.text.length && l.getEllipsisCount(0) == 0 &&
+                    l.getLineWidth(0) <= cell.width - cell.paddingLeft - cell.paddingRight + 1 &&
+                    l.height <= cell.height)
+                assertTrue("$name: context directly follows its prayer",
+                    cell.top >= root.findViewById<View>(preceding).bottom &&
+                    cell.bottom <= root.findViewById<View>(following).top)
+            }
+        }
         // A constrained host may show a truthful next-event summary instead of
         // forcing undersized text into the full table/strip/hero.
         val dataId = if (name.startsWith("daily")) R.id.widget_table else R.id.widget_events
@@ -657,15 +678,24 @@ class WidgetVisualTest {
         val jamaat = complete(daily, R.id.widget_jamaat_0, 21)
         assertTrue(begins.textSize == jamaat.textSize)
         complete(daily, R.id.widget_name_0, 19)
+        complete(daily, R.id.widget_mosque, 15)
+        complete(daily, R.id.widget_date, 13)
+        assertTrue(complete(daily, R.id.widget_fajr_context, 13).text.contains("Sunrise"))
+        assertTrue(complete(daily, R.id.widget_friday_context, 13).text.contains("Khutbah"))
+        assertTrue(daily.findViewById<View>(R.id.widget_daily_context).visibility == View.GONE)
 
         val square = render("square-roomy-one-ui", 160, 190,
             WidgetUpdater.squareViews(context, data, style, 160, 190))
+        complete(square, R.id.widget_mosque, 15)
+        complete(square, R.id.widget_date, 13)
         complete(square, R.id.widget_square_time, 40)
         complete(square, R.id.widget_square_label, 14)
         complete(square, R.id.widget_square_countdown, 12)
 
         val hub = render("hub-roomy-one-ui", 330, 400,
             WidgetUpdater.hubViews(context, data, 330, 400, style))
+        complete(hub, R.id.widget_mosque, 15)
+        complete(hub, R.id.widget_date, 13)
         complete(hub, R.id.hub_countdown_time, 18)
         complete(hub, R.id.hub_table_jamaat_0, 17)
 
@@ -674,6 +704,23 @@ class WidgetVisualTest {
         val left = complete(upcoming, R.id.widget_next_salah, 23)
         val right = complete(upcoming, R.id.widget_next_jamaat, 23)
         assertTrue(left.textSize == right.textSize)
+        complete(upcoming, R.id.widget_mosque, 15)
+        complete(upcoming, R.id.widget_date, 13)
+
+        val tableOnly = style.copy(hubModules = WidgetAppearance.HubModule.DAILY.bit)
+        val hubTable = render("hub-context-roomy", 330, 400,
+            WidgetUpdater.hubViews(context, data, 330, 400, tableOnly))
+        assertTrue(complete(hubTable, R.id.hub_fajr_context, 12).text.contains("Sunrise"))
+        assertTrue(complete(hubTable, R.id.hub_friday_context, 12).text.contains("Khutbah"))
+        val fridayCompact = render("daily-context-compact-friday", 286, 256,
+            WidgetUpdater.dailyViews(context, data, 286, 256, style))
+        val compactFooter = complete(fridayCompact, R.id.widget_daily_context, 11)
+        assertTrue(compactFooter.text.contains("Sunrise") && compactFooter.text.contains("Khutbah"))
+        val longName = data.copy(mosque = "The Very Long Community Mosque and Education Centre")
+        render("daily-metadata-long-name", 330, 400,
+            WidgetUpdater.dailyViews(context, longName, 330, 400, style))
+        render("square-metadata-long-name", 160, 190,
+            WidgetUpdater.squareViews(context, longName, style, 160, 190))
         val dual = style.copy(stripContent = WidgetAppearance.StripContent.BOTH)
         val slim = render("strip-both-roomy-one-ui", 330, 84,
             WidgetUpdater.stripViews(context, data, 330, dual, 84))
@@ -728,11 +775,13 @@ class WidgetVisualTest {
         val evening = snapshot("2026-12-24T20:33:00Z")
         val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
         val daily = render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
-        assertTrue(daily.findViewById<TextView>(R.id.widget_daily_context).text.contains("Sunrise"))
-        assertTrue(daily.findViewById<View>(R.id.widget_daily_context).visibility == View.VISIBLE)
+        assertTrue(daily.findViewById<TextView>(R.id.widget_fajr_context).text.contains("Sunrise"))
+        assertTrue(daily.findViewById<View>(R.id.widget_fajr_context).visibility == View.VISIBLE)
+        assertTrue(daily.findViewById<View>(R.id.widget_daily_context).visibility == View.GONE)
         assertTrue(!daily.findViewById<TextView>(R.id.widget_name_0).text.contains("Sunrise"))
         val short = WidgetUpdater.dailyViews(context, active, 286, 179).apply(context, FrameLayout(context))
         assertTrue(short.findViewById<View>(R.id.widget_daily_context).visibility == View.GONE)
+        assertTrue(short.findViewById<View>(R.id.widget_fajr_context).visibility == View.GONE)
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
         render("daily-friday-minimum", 250, 156, WidgetUpdater.dailyViews(context, evening, 250, 156))
         val noKhutbah = Timetable(listOf(DayRow(today.plusDays(1), times - PrayerField.JUMUAH_KHUTBAH)), "synthetic Friday without Khutbah")

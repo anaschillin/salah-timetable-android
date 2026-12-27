@@ -42,4 +42,27 @@ class WidgetSizingTest {
         assertTrue(compact >= 14f && compact < balanced && balanced < large && large <= extraLarge)
         assertTrue(WidgetSizing.dailyTextSp(210, 140, scale = 1.35f) < extraLarge)
     }
+    @Test fun metadataPreferencesGrowOnlyWithRoom() {
+        for ((host, compact, roomy) in listOf(
+            Triple(WidgetSizing.MetadataHost.DAILY, 210 to 140, 330 to 400),
+            Triple(WidgetSizing.MetadataHost.UPCOMING, 180 to 64, 330 to 92),
+            Triple(WidgetSizing.MetadataHost.SQUARE, 96 to 96, 160 to 190),
+            Triple(WidgetSizing.MetadataHost.HUB, 250 to 280, 330 to 400)
+        )) {
+            assertEquals(0, WidgetSizing.metadataBonus(host, compact.first, compact.second))
+            assertTrue(WidgetSizing.metadataBonus(host, roomy.first, roomy.second) in 1..2)
+        }
+    }
+
+    @Test fun contextualLinesDoNotReduceMainFontPreference() {
+        assertEquals(20, WidgetSizing.dailyContextBudget(286, 256, 2, true, 1f))
+        assertEquals(36, WidgetSizing.dailyContextBudget(330, 400, 2, true, 1f))
+        assertEquals(20, WidgetSizing.dailyContextBudget(286, 256, 1, true, 1f))
+        assertEquals(0, WidgetSizing.dailyContextBudget(330, 400, 0, true, 1f))
+        for ((w, h) in listOf(250 to 180, 286 to 256, 330 to 400, 360 to 460)) {
+            val budget = WidgetSizing.dailyContextBudget(w, h, 2, true, 1f)
+            assertTrue(WidgetSizing.dailyTextSp(w, h, 2, true, 1f, budget) >=
+                WidgetSizing.dailyTextSp(w, h, 2, true, 1f))
+        }
+    }
 }

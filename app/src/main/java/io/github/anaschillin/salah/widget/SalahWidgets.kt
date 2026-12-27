@@ -298,20 +298,47 @@ object WidgetUpdater {
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
             val showMosque = appearance.showMosque && snapshot.mosque.isNotEmpty()
             setViewVisibility(R.id.widget_header_spacer, if (showMosque) View.INVISIBLE else View.GONE)
-            font(R.id.widget_date, if (showMosque) 12f else fitSp(context, snapshot.dailyDate,
-                ((widthDp.takeIf { it > 0 } ?: 286) - 80).toFloat(), 20f, 16))
-            val details = snapshot.rows.mapNotNull { it.context }
+            val width = (widthDp.takeIf { it > 0 } ?: 286).toFloat()
+            val bonus = WidgetSizing.metadataBonus(WidgetSizing.MetadataHost.DAILY, widthDp, heightDp)
+            val dateSp = when {
+                !showMosque -> fitSp(context, snapshot.dailyDate, width - 80f, 20f, 16)
+                bonus > 0 -> fitSp(context, snapshot.dailyDate, width - 84f - 56f, 20f, 12 + bonus)
+                else -> 12f
+            }
+            font(R.id.widget_date, dateSp)
+            val sunrise = snapshot.rows.getOrNull(0)?.context
+            val khutbah = snapshot.rows.getOrNull(1)?.context
+            val details = listOfNotNull(sunrise, khutbah)
             val detailText = details.joinToString(" · ")
             val showDetails = heightDp >= 180 && details.isNotEmpty()
-            val detailSp = fitSp(context, detailText, ((widthDp.takeIf { it > 0 } ?: 286) - 24).toFloat(),
-                28f, 12, lines = 2, typography = appearance.typography)
-            val footer = showDetails && detailSp >= 11f
-            setTextViewText(R.id.widget_daily_context, detailText)
-            setTextColor(R.id.widget_daily_context, colors.muted)
-            font(R.id.widget_daily_context, detailSp.coerceAtLeast(11f))
-            setViewVisibility(R.id.widget_daily_context, if (footer) View.VISIBLE else View.GONE)
-            val size = WidgetSizing.dailyTextSp(widthDp, heightDp, if (footer) details.size else 0, showMosque, appearance.typography.factor)
-            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, minOf(size, (14 * appearance.typography.factor).coerceIn(12f, 15f)))
+            val legacySp = fitSp(context, detailText, width - 24f, 28f, 12, lines = 2,
+                typography = appearance.typography)
+            val contextBudget = WidgetSizing.dailyContextBudget(widthDp, heightDp, details.size,
+                showMosque, appearance.typography.factor)
+            val inlineSp = details.minOfOrNull { fitSp(context, it, width - 36f, 18f,
+                12 + bonus, typography = appearance.typography) } ?: 0f
+            // Reuse the context reserve for lines adjacent to their own prayers.
+            // On tight Friday hosts retain the readable grouped footer instead of
+            // making the five primary prayer rows smaller.
+            val adjacent = showDetails && inlineSp >= 11f &&
+                (details.size == 1 || contextBudget >= 36)
+            val footer = showDetails && !adjacent && legacySp >= 11f
+            val budget = if (adjacent) contextBudget else if (footer) 20 else 0
+            fun contextLine(id: Int, value: String?, visible: Boolean, sp: Float) {
+                setTextViewText(id, value.orEmpty())
+                setTextColor(id, colors.muted)
+                font(id, sp.coerceAtLeast(11f))
+                setViewVisibility(id, if (visible && value != null) View.VISIBLE else View.GONE)
+            }
+            contextLine(R.id.widget_fajr_context, sunrise, adjacent, inlineSp)
+            contextLine(R.id.widget_friday_context, khutbah, adjacent, inlineSp)
+            contextLine(R.id.widget_daily_context, detailText, footer, legacySp)
+            val size = WidgetSizing.dailyTextSp(widthDp, heightDp, if (budget > 0) details.size else 0,
+                showMosque, appearance.typography.factor, budget)
+            val preferredName = (14 * appearance.typography.factor).coerceIn(12f, 15f)
+            val nameSp = if (bonus > 0) fitSp(context, "Ag", width - 84f, 20f,
+                (preferredName + bonus).toInt(), bold = true) else preferredName
+            font(R.id.widget_mosque, minOf(size, nameSp))
             for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat)) {
                 setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, minOf(19f, size - 2f)))
                 setTextColor(id, colors.muted)
@@ -321,7 +348,7 @@ object WidgetUpdater {
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
             val backgrounds = intArrayOf(R.id.widget_highlight_0, R.id.widget_highlight_1, R.id.widget_highlight_2, R.id.widget_highlight_3, R.id.widget_highlight_4)
             val timeWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 36) / 3.85f
-            val rowHeight = WidgetSizing.dailyRowHeight(heightDp, if (footer) details.size else 0, showMosque)
+            val rowHeight = WidgetSizing.dailyRowHeight(heightDp, if (budget > 0) details.size else 0, showMosque, budget)
             val timeSize = snapshot.rows.flatMap { listOf(it.beginning, it.jamaat) }
                 .ifEmpty { listOf("—") }.minOf { value ->
                     minOf(WidgetSizing.dailyTimeSp(widthDp, size, value.length > 5),
@@ -335,6 +362,8 @@ object WidgetUpdater {
             if (!dailyFits && snapshot.rows.isNotEmpty()) {
                 setViewVisibility(R.id.widget_table, View.GONE)
                 setViewVisibility(R.id.widget_daily_context, View.GONE)
+                setViewVisibility(R.id.widget_fajr_context, View.GONE)
+                setViewVisibility(R.id.widget_friday_context, View.GONE)
                 val summary = nextSummary(snapshot, snapshot.dailyDate)
                 setTextViewText(R.id.widget_status, summary)
                 setContentDescription(R.id.widget_status, "$summary. Resize for the daily timetable.")
@@ -385,13 +414,22 @@ object WidgetUpdater {
             common(this, snapshot, eventDate, appearance, colors)
             styleInsets(context, heightDp)
             setViewVisibility(R.id.widget_refresh, if (plan.showRefresh) View.VISIBLE else View.GONE)
-            font(R.id.widget_date, if (appearance.showMosque && snapshot.mosque.isNotEmpty()) 12f
-                else fitSp(context, eventDate, plan.dateWidth, if (compact) 18f else 24f, 16))
+            val hasMosque = appearance.showMosque && snapshot.mosque.isNotEmpty()
+            val bonus = if (snapshot.stale && compact) 0 else
+                WidgetSizing.metadataBonus(WidgetSizing.MetadataHost.UPCOMING, widthDp, heightDp)
+            val headerHeight = if (compact) 18f else 24f
+            font(R.id.widget_date, when {
+                !hasMosque -> fitSp(context, eventDate, plan.dateWidth, headerHeight, 16)
+                bonus > 0 -> fitSp(context, eventDate, plan.dateWidth - 62f, headerHeight, 12 + bonus)
+                else -> 12f
+            })
             setTextColor(R.id.widget_next_jamaat, colors.ink)
             setTextColor(R.id.widget_next_salah, colors.ink)
             setViewVisibility(R.id.widget_events, if (snapshot.status.isEmpty()) View.VISIBLE else View.GONE)
-            // Size the labels and matching time fields against the reported host bounds.
-            setTextViewTextSize(R.id.widget_mosque, TypedValue.COMPLEX_UNIT_SP, (14f * appearance.typography.factor).coerceIn(12f, 15f))
+            val preferredName = (14f * appearance.typography.factor).coerceIn(12f, 15f)
+            font(R.id.widget_mosque, if (bonus > 0) fitSp(context, "Ag",
+                plan.dateWidth, headerHeight + if (compact) 1.5f else 0f, (preferredName + bonus).toInt(), bold = true) else preferredName)
+            // Size both main time fields independently of the header.
             fun label(event: WidgetSnapshot.EventDisplay?, suffix: String, fallback: String): String {
                 if (event == null) return fallback
                 return "${event.name} $suffix" + (event.date?.takeIf { it != eventDate }?.let { " · $it" } ?: "")
@@ -472,10 +510,17 @@ object WidgetUpdater {
                     fitSp(context, date, headerWidth, 30f, 12, lines = 2) >= 11f)
             setTextViewText(R.id.widget_mosque, if (showMosque) snapshot.mosque else "")
             setViewVisibility(R.id.widget_mosque, if (showMosque) View.VISIBLE else View.GONE)
-            font(R.id.widget_mosque, (14 * appearance.typography.factor).coerceIn(12f, 15f))
+            val bonus = WidgetSizing.metadataBonus(WidgetSizing.MetadataHost.SQUARE, widthDp, heightDp)
+            val preferredName = (14 * appearance.typography.factor).coerceIn(12f, 15f)
+            val titleSp = if (bonus > 0) fitSp(context, "Ag", headerWidth, 20f,
+                (preferredName + bonus).toInt(), bold = true) else preferredName
+            font(R.id.widget_mosque, titleSp)
             setTextViewText(R.id.widget_date, date)
-            font(R.id.widget_date, fitSp(context, date, headerWidth, if (showMosque) 30f else 48f,
-                12, lines = 3).coerceAtLeast(11f))
+            val oldDateSp = fitSp(context, date, headerWidth, if (showMosque) 30f else 48f,
+                12, lines = 3).coerceAtLeast(11f)
+            val largerDate = if (bonus > 0) fitSp(context, date, headerWidth,
+                if (showMosque) 28f else 48f, 12 + bonus, lines = if (showMosque) 2 else 3) else oldDateSp
+            font(R.id.widget_date, if (largerDate >= oldDateSp) largerDate else oldDateSp)
             setTextViewText(R.id.widget_updated, if (stale) "As of ${snapshot.updated}" else "")
             setViewVisibility(R.id.widget_updated, if (stale) View.VISIBLE else View.GONE)
             val label = event?.let { "${it.name} Jamaat" } ?: "Next Jamaat"
@@ -707,8 +752,9 @@ object WidgetUpdater {
             visible(R.id.hub_compact_notice, plan.compact)
             val width = (widthDp - 24).coerceAtLeast(48).toFloat()
             val headerWidth = (width - 96).coerceAtLeast(20f)
-            font(R.id.widget_mosque, fitSp(context, "My Mosque", headerWidth, 21f, 14, true))
-            font(R.id.widget_date, fitSp(context, date, headerWidth, 18f, 12))
+            val bonus = WidgetSizing.metadataBonus(WidgetSizing.MetadataHost.HUB, widthDp, heightDp)
+            font(R.id.widget_mosque, fitSp(context, "My Mosque", headerWidth, 21f, 14 + bonus, true))
+            font(R.id.widget_date, fitSp(context, date, headerWidth, 18f, 12 + bonus))
             val compactNotice = "Compact view · resize for all sections"
             setTextViewText(R.id.hub_compact_notice, compactNotice)
             setTextColor(R.id.hub_compact_notice, colors.muted)
@@ -806,12 +852,31 @@ object WidgetUpdater {
             }
             if (active && daily) {
                 val h = section(7.5f)
-                val contexts = snapshot.rows.mapNotNull { it.context }.joinToString(" · ")
-                val detailSp = fitSp(context, contexts, width, 16f, 12, typography = appearance.typography)
-                val detailVisible = h >= 180f && contexts.isNotEmpty() && detailSp >= 11f
+                val sunrise = snapshot.rows.getOrNull(0)?.context
+                val khutbah = snapshot.rows.getOrNull(1)?.context
+                val details = listOfNotNull(sunrise, khutbah)
+                val contexts = details.joinToString(" · ")
+                val legacySp = fitSp(context, contexts, width, 16f, 12, typography = appearance.typography)
+                val preferredDetail = (12 + bonus)
+                val contextSp = details.minOfOrNull { fitSp(context, it, width - 12f,
+                    17.5f, preferredDetail, typography = appearance.typography) } ?: 0f
+                fun rowHeight(reserve: Int) = (h - reserve) * 1.2f / 6.8f
+                val baselineRow = rowHeight(16)
+                val separateRow = rowHeight(details.size * 16)
+                val sameMainCaps = WidgetSizing.grow(16, 28, separateRow, 20f, 2.6f) >=
+                    WidgetSizing.grow(16, 28, baselineRow, 20f, 2.6f) &&
+                    WidgetSizing.grow(14, 26, separateRow, 20f, 2.6f) >=
+                    WidgetSizing.grow(14, 26, baselineRow, 20f, 2.6f)
+                val adjacent = h >= 180f && details.isNotEmpty() && contextSp >= 11f &&
+                    (details.size == 1 || sameMainCaps)
+                val detailVisible = !adjacent && h >= 180f && details.isNotEmpty() && legacySp >= 11f
+                visible(R.id.hub_fajr_context, adjacent && sunrise != null)
+                cell(R.id.hub_fajr_context, sunrise.orEmpty(), contextSp.coerceAtLeast(11f), colors.muted)
+                visible(R.id.hub_friday_context, adjacent && khutbah != null)
+                cell(R.id.hub_friday_context, khutbah.orEmpty(), contextSp.coerceAtLeast(11f), colors.muted)
                 visible(R.id.hub_daily_context, detailVisible)
-                cell(R.id.hub_daily_context, contexts, detailSp.coerceAtLeast(11f), colors.muted)
-                val rowH = (h - if (detailVisible) 16 else 0) * 1.2f / 6.8f
+                cell(R.id.hub_daily_context, contexts, legacySp.coerceAtLeast(11f), colors.muted)
+                val rowH = rowHeight(if (adjacent) details.size * 16 else if (detailVisible) 16 else 0)
                 val tableWidth = (width - 12f).coerceAtLeast(36f)
                 val showBeginning = appearance.hubDailyContent != WidgetAppearance.StripContent.JAMAAT
                 val showJamaat = appearance.hubDailyContent != WidgetAppearance.StripContent.BEGINNING
