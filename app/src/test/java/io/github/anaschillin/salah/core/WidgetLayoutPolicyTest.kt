@@ -78,4 +78,21 @@ class WidgetLayoutPolicyTest {
         val empty = WidgetLayoutPolicy.hub(250, 280, false, false, false, false, true, true, false)
         assertFalse(empty.compact || empty.upcoming || empty.countdown || empty.strip || empty.daily)
     }
+    @Test fun timelineAdaptivelyRetainsBothEventTypes() {
+        val compact = WidgetLayoutPolicy.timeline(286, 76, false, true)
+        assertTrue(compact.rails)
+        assertFalse(compact.refresh)
+        assertFalse(compact.showValues)
+        val both = WidgetLayoutPolicy.timeline(286, 76, true, true)
+        assertFalse(both.rails)
+        val taller = WidgetLayoutPolicy.timeline(330, 156, true, true)
+        assertTrue(taller.rails)
+        assertFalse(taller.refresh)
+        val expanded = WidgetLayoutPolicy.timeline(330, 256, true, true)
+        assertTrue(expanded.rails)
+        assertTrue(expanded.refresh)
+        assertTrue(expanded.showValues)
+        assertFalse(WidgetLayoutPolicy.timeline(200, 64, false, true).rails)
+        assertFalse(WidgetLayoutPolicy.timeline(286, 76, false, true, 1.5f).rails)
+    }
 }

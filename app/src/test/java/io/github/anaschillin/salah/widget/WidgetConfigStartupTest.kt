@@ -64,7 +64,7 @@ class WidgetConfigStartupTest {
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
     }
 
-    @Test fun allFiveBoundWidgetsOpenSettingsAndAllowThemeChanges() {
+    @Test fun allBoundWidgetsOpenSettingsAndAllowThemeChanges() {
         val manager = AppWidgetManager.getInstance(app)
         for ((index, kind) in WidgetKind.entries.withIndex()) {
             val id = 100 + index
@@ -76,6 +76,7 @@ class WidgetConfigStartupTest {
                     WidgetKind.SQUARE -> R.layout.widget_square
                     WidgetKind.STRIP -> R.layout.widget_jamaat_strip
                     WidgetKind.HUB -> R.layout.widget_hub
+                    WidgetKind.TIMELINE -> R.layout.widget_timeline
                 }
             }
             shadowOf(manager).addBoundWidget(id, info)
@@ -127,7 +128,7 @@ class WidgetConfigStartupTest {
                         assertFalse(section.isChecked)
                     }
                 }
-                if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB) {
+                if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE) {
                     val both = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Beginning and Jamaat" }
                     both.performClick()
                     assertTrue(both.isChecked)

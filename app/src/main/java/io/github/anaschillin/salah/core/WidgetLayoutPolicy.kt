@@ -60,6 +60,32 @@ object WidgetLayoutPolicy {
             heightDp >= 112)
     }
 
+    /** Timeline slots: a short host gets one rail, or both next-event labels
+     * when two rails cannot fit. Extra height first reveals exact named times. */
+    data class Timeline(val rails: Boolean, val refresh: Boolean, val mosque: Boolean,
+        val bodyHeight: Float, val labelHeight: Float, val stampHeight: Float,
+        val valuesHeight: Float, val showValues: Boolean)
+
+    fun timeline(widthDp: Int, heightDp: Int, both: Boolean, showMosque: Boolean,
+        fontScale: Float = 1f): Timeline {
+        val width = widthDp.takeIf { it > 0 } ?: 286
+        val height = heightDp.takeIf { it > 0 } ?: 76
+        val scale = fontScale.coerceAtLeast(1f)
+        val refresh = width >= 270 && height >= 200
+        val mosque = showMosque && width >= 240 && height >= 128
+        val header = if (refresh) 48f else if (mosque) 18f * scale else 0f
+        val body = (height - 2 * WidgetSizing.insetVertical(height) - header).coerceAtLeast(0f)
+        val count = if (both) 2 else 1
+        val label = (if (height >= 160) 22f else 18f) * scale
+        val stamp = 16f * scale
+        val rail = 20f
+        val needed = count * (label + rail) + stamp
+        val rails = width >= 240 && body >= needed
+        val values = (body - needed).coerceAtLeast(0f)
+        return Timeline(rails, refresh, mosque, body, label, stamp, values,
+            rails && width >= 270 && values >= (if (both) 54 else 38) * scale)
+    }
+
     /**
      * Dashboard module geometry. The compact representation is derived, never saved.
      * The shared 48dp action row and 12dp outer insets are reserved exactly once.

@@ -65,6 +65,7 @@ class UpcomingPrayerWidget : SalahWidgetProvider()
 class SquareJamaatWidget : SalahWidgetProvider()
 class JamaatStripWidget : SalahWidgetProvider()
 class DashboardHubWidget : SalahWidgetProvider()
+class PrayerTimelineWidget : SalahWidgetProvider()
 
 object WidgetUpdater {
     const val REFRESH_ACTION = "io.github.anaschillin.salah.widget.REFRESH"
@@ -83,15 +84,16 @@ object WidgetUpdater {
                 val square = manager.getAppWidgetIds(ComponentName(app, SquareJamaatWidget::class.java))
                 val strip = manager.getAppWidgetIds(ComponentName(app, JamaatStripWidget::class.java))
                 val hub = manager.getAppWidgetIds(ComponentName(app, DashboardHubWidget::class.java))
+                val timeline = manager.getAppWidgetIds(ComponentName(app, PrayerTimelineWidget::class.java))
                 WidgetAppearance.observeHubPlacements(app, hub)
-                if (daily.isEmpty() && upcoming.isEmpty() && square.isEmpty() && strip.isEmpty() && hub.isEmpty()) {
+                if (daily.isEmpty() && upcoming.isEmpty() && square.isEmpty() && strip.isEmpty() && hub.isEmpty() && timeline.isEmpty()) {
                     schedule(app, null)
                     return@execute
                 }
                 val now = Instant.now()
                 val snapshot = loadSnapshot(app, now)
                 for ((kind, ids) in listOf(WidgetKind.DAILY to daily, WidgetKind.UPCOMING to upcoming,
-                    WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub)) {
+                    WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub, WidgetKind.TIMELINE to timeline)) {
                     for (id in ids) manager.updateAppWidget(id,
                         sizedViews(app, kind, snapshot, manager.getAppWidgetOptions(id), WidgetAppearance.read(app, id), id))
                 }
@@ -99,7 +101,14 @@ object WidgetUpdater {
                 val hasCountdown = (upcoming.asSequence() + square.asSequence()).any { WidgetAppearance.read(app, it).showCountdown } ||
                     hub.any { id -> WidgetAppearance.read(app, id).let { it.showCountdown && (it.shows(WidgetAppearance.HubModule.COUNTDOWN) ||
                         it.shows(WidgetAppearance.HubModule.UPCOMING)) } }
-                schedule(app, snapshot.nextRefresh(now, interactive, hasCountdown))
+                val timelineCountdown = timeline.any { id ->
+                    WidgetAppearance.read(app, id).let { settings ->
+                        settings.showCountdown && snapshot.timeline != null &&
+                            ((settings.stripContent != WidgetAppearance.StripContent.JAMAAT && snapshot.salahCountdown != null) ||
+                             (settings.stripContent != WidgetAppearance.StripContent.BEGINNING && snapshot.jamaatCountdown != null))
+                    }
+                }
+                schedule(app, snapshot.nextRefresh(now, interactive, hasCountdown, timelineCountdown))
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {
@@ -165,7 +174,7 @@ object WidgetUpdater {
 
     /** Measure real font metrics, including spans and user font scaling. Explicit sizes
      * avoid launcher-dependent TextView autosize results and keep peer columns uniform. */
-    private fun fitSp(context: Context, text: CharSequence, width: Float, height: Float,
+    internal fun fitSp(context: Context, text: CharSequence, width: Float, height: Float,
         max: Int, bold: Boolean = false, lines: Int = 1,
         typography: WidgetAppearance.Typography = WidgetAppearance.Typography.BALANCED,
         minimumPreferred: Int = 7): Float {
@@ -228,7 +237,7 @@ object WidgetUpdater {
         }
     }
 
-    private fun attachActions(context: Context, view: RemoteViews, receiver: Class<out SalahWidgetProvider>) {
+    internal fun attachActions(context: Context, view: RemoteViews, receiver: Class<out SalahWidgetProvider>) {
         val open = PendingIntent.getActivity(context, 0,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
