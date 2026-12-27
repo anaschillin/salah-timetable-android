@@ -6,19 +6,16 @@
         <TextView android:layout_width="48dp" android:layout_height="48dp" android:text="↻" android:textSize="20sp" android:textColor="@color/widget_accent" android:includeFontPadding="false" android:maxLines="1" android:gravity="center" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:orientation="vertical" android:layout_weight="1" android:layout_marginTop="8dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="Prayer" android:textSize="12sp" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:maxLines="1" android:gravity="start" android:layout_weight="1.8" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="Begins" android:textSize="12sp" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:maxLines="1" android:gravity="end" android:layout_weight="1" android:fontFeatureSettings="tnum" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="Jamaat" android:textSize="12sp" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:maxLines="1" android:gravity="end" android:layout_weight="1" android:fontFeatureSettings="tnum" />
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_vertical" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="Fajr" android:textSize="14sp" android:textColor="@color/widget_past" android:includeFontPadding="false" android:maxLines="1" android:gravity="start" android:textStyle="bold" android:layout_weight="1.8" />
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="06:08" android:textSize="16sp" android:textColor="@color/widget_past" android:includeFontPadding="false" android:maxLines="1" android:gravity="end" android:layout_weight="1" android:fontFeatureSettings="tnum" />
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="07:00" android:textSize="16sp" android:textColor="@color/widget_past" android:includeFontPadding="false" android:maxLines="1" android:gravity="end" android:textStyle="bold" android:layout_weight="1" android:fontFeatureSettings="tnum" />
-        </LinearLayout>
-        <TextView android:layout_width="match_parent" android:layout_height="18dp" android:paddingStart="6dp"
+            </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="18dp"
             android:text="Sunrise 08:20" android:textSize="13sp" android:textColor="@color/widget_muted"
             android:includeFontPadding="false" android:maxLines="1" android:gravity="start|center_vertical" />
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="Dhuhr" android:textSize="14sp" android:textColor="@color/widget_past" android:includeFontPadding="false" android:maxLines="1" android:gravity="start" android:textStyle="bold" android:layout_weight="1.8" />
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="12:10" android:textSize="16sp" android:textColor="@color/widget_past" android:includeFontPadding="false" android:maxLines="1" android:gravity="end" android:layout_weight="1" android:fontFeatureSettings="tnum" />

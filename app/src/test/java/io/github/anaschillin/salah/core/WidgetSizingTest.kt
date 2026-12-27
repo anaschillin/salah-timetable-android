@@ -20,8 +20,8 @@ class WidgetSizingTest {
         assertFalse(WidgetSizing.compactUpcoming(0))
     }
 
-    @Test fun hiddenHeaderAndAbsentFooterFreeSpace() {
-        assertTrue(WidgetSizing.dailyRowHeight(190, 1, false) > WidgetSizing.dailyRowHeight(190, 1, true))
+    @Test fun refreshHeaderProtectedAndAbsentContextFreesSpace() {
+        assertEquals(WidgetSizing.dailyRowHeight(190, 1, false), WidgetSizing.dailyRowHeight(190, 1, true), 0f)
         assertTrue(WidgetSizing.dailyRowHeight(190, 0, true) > WidgetSizing.dailyRowHeight(190, 2, true))
     }
 
@@ -54,15 +54,12 @@ class WidgetSizingTest {
         }
     }
 
-    @Test fun contextualLinesDoNotReduceMainFontPreference() {
-        assertEquals(20, WidgetSizing.dailyContextBudget(286, 256, 2, true, 1f))
-        assertEquals(36, WidgetSizing.dailyContextBudget(330, 400, 2, true, 1f))
-        assertEquals(20, WidgetSizing.dailyContextBudget(286, 256, 1, true, 1f))
-        assertEquals(0, WidgetSizing.dailyContextBudget(330, 400, 0, true, 1f))
-        for ((w, h) in listOf(250 to 180, 286 to 256, 330 to 400, 360 to 460)) {
-            val budget = WidgetSizing.dailyContextBudget(w, h, 2, true, 1f)
-            assertTrue(WidgetSizing.dailyTextSp(w, h, 2, true, 1f, budget) >=
-                WidgetSizing.dailyTextSp(w, h, 2, true, 1f))
-        }
+    @Test fun associatedContextHasExplicitHeightBudget() {
+        val plain = WidgetSizing.dailyRowHeight(330, 0, true, 0)
+        val one = WidgetSizing.dailyRowHeight(330, 1, true, 18)
+        val two = WidgetSizing.dailyRowHeight(330, 2, true, 36)
+        assertEquals(18f / 5, plain - one, 0.01f)
+        assertEquals(18f / 5, one - two, 0.01f)
+        assertTrue(WidgetSizing.dailyTextSp(330, 400, 2, true, 1f, 36) >= 21f)
     }
 }

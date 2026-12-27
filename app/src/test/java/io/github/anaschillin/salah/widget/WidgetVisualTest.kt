@@ -219,7 +219,7 @@ class WidgetVisualTest {
             }
             if (name.contains("no-khutbah")) {
                 assertTrue("$name: Jumu'ah has no extra reserved space", kotlin.math.abs(rows[1].height - rows[2].height) <= 2 * density)
-                assertTrue("$name: consistent row height", kotlin.math.abs(rows[0].height - rows[2].height) <= 2 * density)
+                assertTrue("$name: Sunrise belongs to Fajr without reserving Khutbah space", rows[0].height >= rows[2].height)
             }
         }
         if (name.startsWith("daily") || name.startsWith("hub")) {
@@ -238,9 +238,20 @@ class WidgetVisualTest {
                     l.getLineEnd(0) == cell.text.length && l.getEllipsisCount(0) == 0 &&
                     l.getLineWidth(0) <= cell.width - cell.paddingLeft - cell.paddingRight + 1 &&
                     l.height <= cell.height)
-                assertTrue("$name: context directly follows its prayer",
-                    cell.top >= root.findViewById<View>(preceding).bottom &&
-                    cell.bottom <= root.findViewById<View>(following).top)
+                fun bounds(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { root.offsetDescendantRectToMyCoords(v, it) }
+                val prayer = root.findViewById<View>(preceding)
+                val nameId = when (id) {
+                    R.id.hub_fajr_context -> R.id.hub_table_name_0
+                    R.id.hub_friday_context -> R.id.hub_table_name_1
+                    R.id.widget_fajr_context -> R.id.widget_name_0
+                    else -> R.id.widget_name_1
+                }
+                val inner = bounds(cell)
+                val outer = bounds(prayer)
+                val label = bounds(root.findViewById<View>(nameId))
+                assertTrue("$name: context lies inside its prayer row", inner.top >= outer.top && inner.bottom <= outer.bottom &&
+                    inner.left == label.left && inner.bottom <= bounds(root.findViewById<View>(following)).top)
+                assertTrue("$name: context immediately follows name", inner.top - label.bottom in 0..(4 * density).toInt())
             }
         }
         // A constrained host may show a truthful next-event summary instead of
@@ -292,7 +303,8 @@ class WidgetVisualTest {
                     else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
                     else emptyList()
                 val visible = texts(root).filter { it.visibility == View.VISIBLE }
-                assertTrue("$name contains sample date", visible.any { it.text.contains("Thu 24 Dec") })
+                if (name != "strip") assertTrue("$name contains sample date", visible.any { it.text.contains("Thu 24 Dec") })
+                else assertTrue("Strip has no routine date header", visible.none { it.text.contains("Thu 24 Dec") })
                 assertTrue("$name contains sample time", visible.any { it.text.contains("15:00") })
                 assertTrue("$name contains no live loading status", visible.none { it.text.contains("Loading") })
                 val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -449,7 +461,7 @@ class WidgetVisualTest {
             WidgetUpdater.dailyViews(context, active, 320, 190))
         val dailyCompact = render("daily-no-mosque", 320, 190,
             WidgetUpdater.dailyViews(context, active, 320, 190, noMosque))
-        assertTrue("Daily table gains height", height(dailyCompact, R.id.widget_table) >
+        assertTrue("Daily table retains safe refresh action budget", height(dailyCompact, R.id.widget_table) >=
             height(daily, R.id.widget_table))
         assertTrue("Daily times gain available size", font(dailyCompact, R.id.widget_jamaat_2) >=
             font(daily, R.id.widget_jamaat_2))
@@ -527,8 +539,9 @@ class WidgetVisualTest {
             WidgetUpdater.stripViews(context, active, 320, WidgetAppearance(), 212))
         val columnIds = listOf(R.id.widget_strip_column_0, R.id.widget_strip_column_1,
             R.id.widget_strip_column_2, R.id.widget_strip_column_3, R.id.widget_strip_column_4)
-        assertTrue("Tall filmstrip does not stretch a decorative fill",
-            columnIds.all { strip.findViewById<View>(it).background == null })
+        assertTrue("Tall filmstrip highlights only the next prayer", columnIds.count { strip.findViewById<View>(it).background != null } == 1)
+        assertTrue("Tall highlight wraps its content rather than the entire host",
+            strip.findViewById<View>(columnIds[2]).height < strip.findViewById<View>(R.id.widget_events).height)
         assertTrue("Tall next prayer retains a visible non-colour marker",
             strip.findViewById<TextView>(R.id.widget_strip_label_2).text.startsWith("›"))
         val compactStrip = render("strip-compact-highlight", 320, 76,
@@ -537,8 +550,8 @@ class WidgetVisualTest {
             columnIds.count { compactStrip.findViewById<View>(it).background != null } == 1)
         WidgetUpdater.stripViews(context, active, 320, WidgetAppearance(), 212)
             .reapply(context, compactStrip)
-        assertTrue("Resize to tall clears compact fill",
-            columnIds.all { compactStrip.findViewById<View>(it).background == null })
+        assertTrue("Resize to tall retains one grouped highlight",
+            columnIds.count { compactStrip.findViewById<View>(it).background != null } == 1)
         val evening = snapshot("2026-12-24T19:00:00Z")
         WidgetUpdater.stripViews(context, evening, 320, WidgetAppearance(), 76)
             .reapply(context, strip)
@@ -683,6 +696,7 @@ class WidgetVisualTest {
         assertTrue(complete(daily, R.id.widget_fajr_context, 13).text.contains("Sunrise"))
         assertTrue(complete(daily, R.id.widget_friday_context, 13).text.contains("Khutbah"))
         assertTrue(daily.findViewById<View>(R.id.widget_daily_context).visibility == View.GONE)
+        assertTrue(daily.findViewById<View>(R.id.widget_table_headings).visibility == View.GONE)
 
         val square = render("square-roomy-one-ui", 160, 190,
             WidgetUpdater.squareViews(context, data, style, 160, 190))
@@ -714,8 +728,9 @@ class WidgetVisualTest {
         assertTrue(complete(hubTable, R.id.hub_friday_context, 12).text.contains("Khutbah"))
         val fridayCompact = render("daily-context-compact-friday", 286, 256,
             WidgetUpdater.dailyViews(context, data, 286, 256, style))
-        val compactFooter = complete(fridayCompact, R.id.widget_daily_context, 11)
-        assertTrue(compactFooter.text.contains("Sunrise") && compactFooter.text.contains("Khutbah"))
+        assertTrue(complete(fridayCompact, R.id.widget_fajr_context, 11).text.contains("Sunrise"))
+        assertTrue(complete(fridayCompact, R.id.widget_friday_context, 11).text.contains("Khutbah"))
+        assertTrue(fridayCompact.findViewById<View>(R.id.widget_daily_context).visibility == View.GONE)
         val longName = data.copy(mosque = "The Very Long Community Mosque and Education Centre")
         render("daily-metadata-long-name", 330, 400,
             WidgetUpdater.dailyViews(context, longName, 330, 400, style))
@@ -728,6 +743,24 @@ class WidgetVisualTest {
             WidgetUpdater.stripViews(context, data, 330, dual, 164))
         assertTrue(tall.findViewById<TextView>(R.id.widget_strip_0).textSize >
             slim.findViewById<TextView>(R.id.widget_strip_0).textSize)
+    }
+
+    @Test fun cleanStripAndDailyMatchReportedLayout() {
+        val data = snapshot("2026-12-24T12:00:00Z")
+        val style = WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT,
+            stripContent = WidgetAppearance.StripContent.BOTH)
+        val daily = render("daily-sunrise-in-fajr-after-fajr", 330, 400,
+            WidgetUpdater.dailyViews(context, data, 330, 400, style))
+        assertTrue(daily.findViewById<View>(R.id.widget_table_headings).visibility == View.GONE)
+        val strip = render("strip-both-clean-one-ui", 330, 84, WidgetUpdater.stripViews(context, data, 330, style, 84))
+        assertTrue(strip.findViewById<View>(R.id.widget_strip_header).visibility == View.GONE)
+        assertTrue(strip.findViewById<View>(R.id.widget_strip_column_1).background != null)
+        assertTrue(strip.findViewById<View>(R.id.widget_strip_begin_1).background == null)
+        assertTrue(strip.findViewById<View>(R.id.widget_strip_1).background == null)
+        val tomorrow = snapshot("2026-12-24T19:00:00Z")
+        val rolled = render("strip-both-clean-tomorrow", 330, 92, WidgetUpdater.stripViews(context, tomorrow, 330, style, 92))
+        assertTrue(rolled.findViewById<TextView>(R.id.widget_mosque).text.toString() == "Fri 25 Dec")
+        assertTrue(rolled.findViewById<View>(R.id.widget_strip_column_0).background != null)
     }
 
     @Test fun otherWidgetsResizeWithoutClipping() {

@@ -239,18 +239,6 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
-    private fun styledHeading(colors: WidgetColors, name: String, date: String): CharSequence {
-        val heading = android.text.SpannableStringBuilder(name)
-        if (heading.isNotEmpty()) heading.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (date.isNotEmpty()) {
-            val start = heading.length
-            if (heading.isNotEmpty()) heading.append(" · ")
-            heading.append(date)
-            heading.setSpan(android.text.style.ForegroundColorSpan(colors.muted), start, heading.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        return heading
-    }
-
     private fun base(view: RemoteViews, colors: WidgetColors) {
         view.setInt(R.id.widget_body, "setBackgroundResource", colors.background)
         view.setTextColor(R.id.widget_mosque, colors.ink)
@@ -268,7 +256,7 @@ object WidgetUpdater {
     private fun nextSummary(snapshot: WidgetSnapshot, date: String): String {
         fun line(kind: String, event: WidgetSnapshot.EventDisplay?) =
             event?.let { "$kind: ${it.name} ${it.time}" +
-                (it.date?.takeIf { d -> d != date }?.let { d -> " · $d" } ?: "") } ?: "$kind: —"
+                (it.date?.let { d -> " · $d" } ?: "") } ?: "$kind: —"
         return line("Begins", snapshot.salahDisplay) + "\n" + line("Jamaat", snapshot.jamaatDisplay)
     }
 
@@ -297,7 +285,7 @@ object WidgetUpdater {
             styleInsets(context, heightDp)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
             val showMosque = appearance.showMosque && snapshot.mosque.isNotEmpty()
-            setViewVisibility(R.id.widget_header_spacer, if (showMosque) View.INVISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_header_spacer, View.INVISIBLE)
             val width = (widthDp.takeIf { it > 0 } ?: 286).toFloat()
             val bonus = WidgetSizing.metadataBonus(WidgetSizing.MetadataHost.DAILY, widthDp, heightDp)
             val dateSp = when {
@@ -309,40 +297,38 @@ object WidgetUpdater {
             val sunrise = snapshot.rows.getOrNull(0)?.context
             val khutbah = snapshot.rows.getOrNull(1)?.context
             val details = listOfNotNull(sunrise, khutbah)
-            val detailText = details.joinToString(" · ")
-            val showDetails = heightDp >= 180 && details.isNotEmpty()
-            val legacySp = fitSp(context, detailText, width - 24f, 28f, 12, lines = 2,
-                typography = appearance.typography)
-            val contextBudget = WidgetSizing.dailyContextBudget(widthDp, heightDp, details.size,
-                showMosque, appearance.typography.factor)
             val inlineSp = details.minOfOrNull { fitSp(context, it, width - 36f, 18f,
                 12 + bonus, typography = appearance.typography) } ?: 0f
-            // Reuse the context reserve for lines adjacent to their own prayers.
-            // On tight Friday hosts retain the readable grouped footer instead of
-            // making the five primary prayer rows smaller.
-            val adjacent = showDetails && inlineSp >= 11f &&
-                (details.size == 1 || contextBudget >= 36)
-            val footer = showDetails && !adjacent && legacySp >= 11f
-            val budget = if (adjacent) contextBudget else if (footer) 20 else 0
-            fun contextLine(id: Int, value: String?, visible: Boolean, sp: Float) {
+            // Context is part of the prayer row, never a detached footer.
+            // At short heights prioritise Sunrise, then Khutbah, only if the
+            // remaining main-line height is sufficient for readable times.
+            val showSunrise = sunrise != null && heightDp >= 180 && inlineSp >= 11f &&
+                WidgetSizing.dailyRowHeight(heightDp, 1, showMosque, 18) >= 20f
+            val showKhutbah = khutbah != null && heightDp >= 180 && inlineSp >= 11f &&
+                WidgetSizing.dailyRowHeight(heightDp, if (showSunrise) 2 else 1, showMosque,
+                    if (showSunrise) 36 else 18) >= 20f
+            val budget = (if (showSunrise) 18 else 0) + (if (showKhutbah) 18 else 0)
+            fun contextLine(id: Int, value: String?, visible: Boolean, index: Int) {
                 setTextViewText(id, value.orEmpty())
-                setTextColor(id, colors.muted)
-                font(id, sp.coerceAtLeast(11f))
+                val state = snapshot.rows.getOrNull(index)?.state
+                setTextColor(id, when {
+                    state == WidgetSnapshot.RowState.NEXT_JAMAAT -> colors.highlightInk
+                    state == WidgetSnapshot.RowState.PAST && appearance.dimPast -> colors.past
+                    else -> colors.muted
+                })
+                font(id, inlineSp.coerceAtLeast(11f))
                 setViewVisibility(id, if (visible && value != null) View.VISIBLE else View.GONE)
             }
-            contextLine(R.id.widget_fajr_context, sunrise, adjacent, inlineSp)
-            contextLine(R.id.widget_friday_context, khutbah, adjacent, inlineSp)
-            contextLine(R.id.widget_daily_context, detailText, footer, legacySp)
+            contextLine(R.id.widget_fajr_context, sunrise, showSunrise, 0)
+            contextLine(R.id.widget_friday_context, khutbah, showKhutbah, 1)
+            setViewVisibility(R.id.widget_daily_context, View.GONE)
+            setViewVisibility(R.id.widget_table_headings, View.GONE)
             val size = WidgetSizing.dailyTextSp(widthDp, heightDp, if (budget > 0) details.size else 0,
                 showMosque, appearance.typography.factor, budget)
             val preferredName = (14 * appearance.typography.factor).coerceIn(12f, 15f)
             val nameSp = if (bonus > 0) fitSp(context, "Ag", width - 84f, 20f,
                 (preferredName + bonus).toInt(), bold = true) else preferredName
             font(R.id.widget_mosque, minOf(size, nameSp))
-            for (id in intArrayOf(R.id.widget_heading_prayer, R.id.widget_heading_begin, R.id.widget_heading_jamaat)) {
-                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, maxOf(11f, minOf(19f, size - 2f)))
-                setTextColor(id, colors.muted)
-            }
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
             val beginnings = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
@@ -397,6 +383,8 @@ object WidgetUpdater {
                 setContentDescription(names[index], if (detail == null) description else "$description, $detail")
                 setTextViewText(beginnings[index], row?.beginning ?: "—")
                 setTextViewText(jamaats[index], row?.jamaat ?: "—")
+                setContentDescription(beginnings[index], "$name beginning, ${row?.beginning ?: "—"}${stripStateDescription(row?.beginningState)}")
+                setContentDescription(jamaats[index], "$name Jamaat, ${row?.jamaat ?: "—"}${stripStateDescription(row?.state)}")
             }
             attachActions(context, this, DailyTimetableWidget::class.java)
         }
@@ -586,15 +574,15 @@ object WidgetUpdater {
     private fun isNext(state: WidgetSnapshot.RowState?) =
         state == WidgetSnapshot.RowState.NEXT_JAMAAT || state == WidgetSnapshot.RowState.NEXT_BEGINNING
 
-    private fun stripName(name: String, state: WidgetSnapshot.RowState?, both: Boolean): String =
+    private fun stripName(name: String, state: WidgetSnapshot.RowState?): String =
         when {
             state == WidgetSnapshot.RowState.PAST -> "✓ $name"
-            !both && isNext(state) -> "› $name"
+            isNext(state) -> "› $name"
             else -> name
         }
 
-    private fun stripValue(time: String, state: WidgetSnapshot.RowState?, both: Boolean): String =
-        if (both && isNext(state)) "› $time" else time
+    private fun stripBeginning(row: WidgetSnapshot.Row?): String =
+        (row?.beginning ?: "—").let { if (isNext(row?.beginningState) && !isNext(row?.state)) "› $it" else it }
 
     private fun stripStateDescription(state: WidgetSnapshot.RowState?) = when {
         isNext(state) -> ", next as of last refresh"
@@ -606,28 +594,31 @@ object WidgetUpdater {
         RemoteViews(context.packageName, if (appearance.stripContent == WidgetAppearance.StripContent.BOTH)
             R.layout.widget_jamaat_strip_both else R.layout.widget_jamaat_strip).apply {
             val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
-            val plan = WidgetLayoutPolicy.strip(widthDp, heightDp, both)
+            val dated = snapshot.dailyDate.isNotEmpty() && snapshot.dailyDate != snapshot.date
+            val plan = WidgetLayoutPolicy.strip(widthDp, heightDp, both, dated)
             val narrow = plan.fallback
             val beginningOnly = appearance.stripContent == WidgetAppearance.StripContent.BEGINNING
             val title = if (both) "Begins / Jamaat" else if (beginningOnly) "Begins" else "Jamaat"
             val hasRows = snapshot.status.isEmpty() && snapshot.rows.isNotEmpty()
             val status = snapshot.status.ifEmpty { if (!hasRows) "No approved times for this date" else "" }
             val event = if (beginningOnly) snapshot.salahDisplay else snapshot.jamaatDisplay
-            val date = if (narrow && !both) event?.date ?: snapshot.date else if (narrow) snapshot.date else snapshot.dailyDate
             val colors = WidgetColors.resolve(context, appearance.theme)
             base(this, colors)
             styleInsets(context, heightDp)
-            setTextViewText(R.id.widget_mosque, styledHeading(colors, title, date))
+            val showDate = hasRows && !narrow && dated
+            setTextViewText(R.id.widget_mosque, if (showDate) snapshot.dailyDate else "")
+            setViewVisibility(R.id.widget_mosque, if (showDate) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_strip_header, if (showDate || plan.showRefresh) View.VISIBLE else View.GONE)
             font(R.id.widget_refresh, 15f)
             setViewVisibility(R.id.widget_refresh, if (plan.showRefresh) View.VISIBLE else View.GONE)
-            setContentDescription(R.id.widget_mosque, if (appearance.showMosque) "${snapshot.mosque}, $title, $date" else "$title, $date")
+
             val stamp = if (snapshot.stale && snapshot.updated.isNotEmpty()) "\nAs of ${snapshot.updated}" else ""
             fun nextLine(label: String, display: WidgetSnapshot.EventDisplay?): String =
-                display?.let { "$label: ${it.name} · ${it.time}" + (it.date?.takeIf { d -> d != date }?.let { d -> " · $d" } ?: "") }
+                display?.let { "$label: ${it.name} · ${it.time}" + (it.date?.let { d -> " · $d" } ?: "") }
                     ?: "No next $label"
             val fallback = if (!hasRows) status + stamp else if (both)
                 nextLine("Begins", snapshot.salahDisplay) + "\n" + nextLine("Jamaat", snapshot.jamaatDisplay)
-            else event?.let { "Next: ${it.name} · ${it.time}" } ?: "No next $title"
+            else event?.let { "$title: ${it.name} · ${it.time}" + (it.date?.let { d -> " · $d" } ?: "") } ?: "No next $title"
             setTextViewText(R.id.widget_status, fallback)
             setViewVisibility(R.id.widget_status, if (!hasRows || narrow) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.widget_events, if (hasRows && !narrow) View.VISIBLE else View.GONE)
@@ -653,7 +644,7 @@ object WidgetUpdater {
             val labelCap = plan.labelCap
             val timeCap = plan.timeCap
             val allTimes = snapshot.rows.flatMap { row ->
-                if (both) listOf(stripValue(row.beginning, row.beginningState, true), stripValue(row.jamaat, row.state, true))
+                if (both) listOf(stripBeginning(row), row.jamaat)
                 else listOf((if (beginningOnly) row.beginning else row.jamaat) ?: "—")
             }
             val split = allTimes.any { it.contains(' ') } && plan.allowSplitMeridiem
@@ -662,7 +653,7 @@ object WidgetUpdater {
             val timeHeight = plan.timeHeight
             val labelSize = snapshot.rows.minOfOrNull { row ->
                 val state = if (beginningOnly) row.beginningState else row.state
-                fitSp(context, stripName(row.name, state, both), cellWidth, labelHeight, labelCap, true, typography = appearance.typography, minimumPreferred = 12)
+                fitSp(context, stripName(row.name, state), cellWidth, labelHeight, labelCap, true, typography = appearance.typography, minimumPreferred = 12)
             } ?: 12f
             val minimumTime = if (both || allTimes.any { it.contains(' ') }) 10f else 14f
             val valueSize = allTimes.minOfOrNull { time ->
@@ -672,6 +663,8 @@ object WidgetUpdater {
                 setViewVisibility(R.id.widget_events, View.GONE)
                 setViewVisibility(R.id.widget_status, View.VISIBLE)
                 setContentDescription(R.id.widget_status, "$fallback. Resize for all five prayers.")
+                setViewVisibility(R.id.widget_mosque, View.GONE)
+                setViewVisibility(R.id.widget_strip_header, if (plan.showRefresh) View.VISIBLE else View.GONE)
             }
             val columns = intArrayOf(R.id.widget_strip_column_0, R.id.widget_strip_column_1,
                 R.id.widget_strip_column_2, R.id.widget_strip_column_3, R.id.widget_strip_column_4)
@@ -680,31 +673,25 @@ object WidgetUpdater {
                 val name = row?.name ?: "—"
                 val state = if (beginningOnly) row?.beginningState else row?.state
                 val time = (if (beginningOnly) row?.beginning else row?.jamaat) ?: "—"
-                // The single-time strip has exactly one selected prayer column.
-                // Both-time mode can have different next events, so retain independent cues.
                 val selected = isNext(state)
-                // Fill only genuinely compact cells. Tall cells retain the next
-                // marker and accent ink instead of stretching a decorative pill.
-                val filled = selected && !both && plan.fillSelectedColumn
-                val timePill = selected && !filled
-                setInt(columns[i], "setBackgroundResource", if (filled) colors.highlightBackground else 0)
-                setTextColor(labels[i], if (filled) colors.highlightInk else if (both && state != WidgetSnapshot.RowState.PAST) colors.ink else ink(state))
-                setInt(ids[i], "setBackgroundResource", if (timePill) colors.highlightBackground else 0)
-                setTextColor(ids[i], if (filled || timePill) colors.highlightInk else ink(state))
-                setTextViewText(labels[i], stripName(name, state, both))
-                setTextViewText(ids[i], formatted(stripValue(time, state, both)))
+                setInt(columns[i], "setBackgroundResource", if (selected) colors.highlightBackground else 0)
+                setTextColor(labels[i], if (selected) colors.highlightInk else ink(state))
+                setInt(ids[i], "setBackgroundResource", 0)
+                setTextColor(ids[i], if (selected) colors.highlightInk else ink(state))
+                setTextViewText(labels[i], stripName(name, state))
+                setTextViewText(ids[i], formatted(time))
                 font(labels[i], labelSize.coerceAtLeast(12f))
                 font(ids[i], valueSize.coerceAtLeast(minimumTime))
-                setContentDescription(ids[i], "$name ${if (beginningOnly) "beginning" else "Jamaat"}, $time${description(state)}")
-                setContentDescription(labels[i], name + if (both && state != WidgetSnapshot.RowState.PAST) "" else description(state))
+                setContentDescription(ids[i], "$name ${if (beginningOnly) "beginning" else "Jamaat"}, $time${description(state)}, ${snapshot.dailyDate}")
+                setContentDescription(labels[i], name + description(state))
                 if (both) {
                     val begin = row?.beginning ?: "—"
                     val beginState = row?.beginningState
-                    setInt(begins[i], "setBackgroundResource", if (isNext(beginState)) colors.highlightBackground else 0)
-                    setTextColor(begins[i], if (isNext(beginState)) colors.highlightInk else ink(beginState))
-                    setTextViewText(begins[i], formatted(stripValue(begin, beginState, true)))
+                    setInt(begins[i], "setBackgroundResource", 0)
+                    setTextColor(begins[i], if (selected && beginState != WidgetSnapshot.RowState.PAST) colors.highlightInk else ink(beginState))
+                    setTextViewText(begins[i], formatted(stripBeginning(row)))
                     font(begins[i], valueSize.coerceAtLeast(minimumTime))
-                    setContentDescription(begins[i], "$name beginning, $begin${description(beginState)}")
+                    setContentDescription(begins[i], "$name beginning, $begin${description(beginState)}, ${snapshot.dailyDate}")
                 }
             }
             attachActions(context, this, JamaatStripWidget::class.java)
@@ -816,18 +803,19 @@ object WidgetUpdater {
             }
             if (active && strip) {
                 val labels = snapshot.rows.map { row ->
-                    stripName(row.name, if (beginningOnly) row.beginningState else row.state, both)
+                    stripName(row.name, if (beginningOnly) row.beginningState else row.state)
                 }
-                val begins = snapshot.rows.map { stripValue(it.beginning, it.beginningState, true) }
+                val begins = snapshot.rows.map { stripBeginning(it) }
                 val times = snapshot.rows.map { row ->
-                    stripValue(if (beginningOnly) row.beginning else row.jamaat, if (beginningOnly) row.beginningState else row.state, both)
+                    if (beginningOnly) row.beginning else row.jamaat
                 }
                 val h = section(stripWeight)
-                val lines = if (both) 3.75f else 2.75f
-                val rowH = h / lines
-                val title = if (both) "Begins / Jamaat" else if (beginningOnly) "Begins" else "Jamaat"
-                val titleId = if (both) R.id.hub_strip_both_title else R.id.hub_strip_one_title
-                cell(titleId, title, fitSp(context, title, width, rowH * 0.75f, 18, typography = appearance.typography), colors.muted)
+                val lines = if (both) 3f else 2f
+                val rowH = (h - 6f) / lines
+                setViewVisibility(R.id.hub_strip_one_title, View.GONE)
+                setViewVisibility(R.id.hub_strip_both_title, View.GONE)
+                val columnIds = if (both) intArrayOf(R.id.hub_strip_both_column_0, R.id.hub_strip_both_column_1, R.id.hub_strip_both_column_2, R.id.hub_strip_both_column_3, R.id.hub_strip_both_column_4)
+                    else intArrayOf(R.id.hub_strip_one_column_0, R.id.hub_strip_one_column_1, R.id.hub_strip_one_column_2, R.id.hub_strip_one_column_3, R.id.hub_strip_one_column_4)
                 val labelIds = if (both) intArrayOf(R.id.hub_strip_both_label_0, R.id.hub_strip_both_label_1, R.id.hub_strip_both_label_2, R.id.hub_strip_both_label_3, R.id.hub_strip_both_label_4) else intArrayOf(R.id.hub_strip_one_label_0, R.id.hub_strip_one_label_1, R.id.hub_strip_one_label_2, R.id.hub_strip_one_label_3, R.id.hub_strip_one_label_4)
                 val timeIds = if (both) intArrayOf(R.id.hub_strip_both_time_0, R.id.hub_strip_both_time_1, R.id.hub_strip_both_time_2, R.id.hub_strip_both_time_3, R.id.hub_strip_both_time_4) else intArrayOf(R.id.hub_strip_one_time_0, R.id.hub_strip_one_time_1, R.id.hub_strip_one_time_2, R.id.hub_strip_one_time_3, R.id.hub_strip_one_time_4)
                 val beginIds = intArrayOf(R.id.hub_strip_both_begin_0, R.id.hub_strip_both_begin_1, R.id.hub_strip_both_begin_2, R.id.hub_strip_both_begin_3, R.id.hub_strip_both_begin_4)
@@ -839,13 +827,15 @@ object WidgetUpdater {
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
                     val state = if (beginningOnly) row?.beginningState else row?.state
-                    cell(labelIds[i], labels.getOrNull(i) ?: "—", peerLabels, if (both && state != WidgetSnapshot.RowState.PAST) colors.ink else rowInk(state))
-                    setInt(timeIds[i], "setBackgroundResource", if (isNext(state)) colors.highlightBackground else 0)
+                    val selected = isNext(state)
+                    setInt(columnIds[i], "setBackgroundResource", if (selected) colors.highlightBackground else 0)
+                    cell(labelIds[i], labels.getOrNull(i) ?: "—", peerLabels, if (selected) colors.highlightInk else rowInk(state))
+                    setInt(timeIds[i], "setBackgroundResource", 0)
                     cell(timeIds[i], stripTime(times.getOrNull(i) ?: "—"), peerTimes, if (isNext(state)) colors.highlightInk else rowInk(state))
                     setContentDescription(timeIds[i], "${row?.name ?: "Prayer"} ${if (beginningOnly) "beginning" else "Jamaat"}, ${(if (beginningOnly) row?.beginning else row?.jamaat) ?: "—"}${stripStateDescription(state)}")
                     if (both) {
-                        setInt(beginIds[i], "setBackgroundResource", if (isNext(row?.beginningState)) colors.highlightBackground else 0)
-                        cell(beginIds[i], stripTime(begins.getOrNull(i) ?: "—"), peerTimes, if (isNext(row?.beginningState)) colors.highlightInk else rowInk(row?.beginningState))
+                        setInt(beginIds[i], "setBackgroundResource", 0)
+                        cell(beginIds[i], stripTime(begins.getOrNull(i) ?: "—"), peerTimes, if (selected && row?.beginningState != WidgetSnapshot.RowState.PAST) colors.highlightInk else rowInk(row?.beginningState))
                         setContentDescription(beginIds[i], "${row?.name ?: "Prayer"} beginning, ${row?.beginning ?: "—"}${stripStateDescription(row?.beginningState)}")
                     }
                 }
@@ -855,28 +845,17 @@ object WidgetUpdater {
                 val sunrise = snapshot.rows.getOrNull(0)?.context
                 val khutbah = snapshot.rows.getOrNull(1)?.context
                 val details = listOfNotNull(sunrise, khutbah)
-                val contexts = details.joinToString(" · ")
-                val legacySp = fitSp(context, contexts, width, 16f, 12, typography = appearance.typography)
-                val preferredDetail = (12 + bonus)
                 val contextSp = details.minOfOrNull { fitSp(context, it, width - 12f,
-                    17.5f, preferredDetail, typography = appearance.typography) } ?: 0f
-                fun rowHeight(reserve: Int) = (h - reserve) * 1.2f / 6.8f
-                val baselineRow = rowHeight(16)
-                val separateRow = rowHeight(details.size * 16)
-                val sameMainCaps = WidgetSizing.grow(16, 28, separateRow, 20f, 2.6f) >=
-                    WidgetSizing.grow(16, 28, baselineRow, 20f, 2.6f) &&
-                    WidgetSizing.grow(14, 26, separateRow, 20f, 2.6f) >=
-                    WidgetSizing.grow(14, 26, baselineRow, 20f, 2.6f)
-                val adjacent = h >= 180f && details.isNotEmpty() && contextSp >= 11f &&
-                    (details.size == 1 || sameMainCaps)
-                val detailVisible = !adjacent && h >= 180f && details.isNotEmpty() && legacySp >= 11f
-                visible(R.id.hub_fajr_context, adjacent && sunrise != null)
-                cell(R.id.hub_fajr_context, sunrise.orEmpty(), contextSp.coerceAtLeast(11f), colors.muted)
-                visible(R.id.hub_friday_context, adjacent && khutbah != null)
-                cell(R.id.hub_friday_context, khutbah.orEmpty(), contextSp.coerceAtLeast(11f), colors.muted)
-                visible(R.id.hub_daily_context, detailVisible)
-                cell(R.id.hub_daily_context, contexts, legacySp.coerceAtLeast(11f), colors.muted)
-                val rowH = rowHeight(if (adjacent) details.size * 16 else if (detailVisible) 16 else 0)
+                    16f, 12 + bonus, typography = appearance.typography) } ?: 0f
+                fun rowHeight(reserve: Int) = (h - reserve) / 5f
+                val showSunrise = sunrise != null && h >= 180f && contextSp >= 11f && rowHeight(16) >= 20f
+                val showKhutbah = khutbah != null && h >= 180f && contextSp >= 11f &&
+                    rowHeight(if (showSunrise) 32 else 16) >= 20f
+                val rowH = rowHeight((if (showSunrise) 16 else 0) + (if (showKhutbah) 16 else 0))
+                visible(R.id.hub_fajr_context, showSunrise)
+                visible(R.id.hub_friday_context, showKhutbah)
+                visible(R.id.hub_daily_context, false)
+                visible(R.id.hub_table_headings, false)
                 val tableWidth = (width - 12f).coerceAtLeast(36f)
                 val showBeginning = appearance.hubDailyContent != WidgetAppearance.StripContent.JAMAAT
                 val showJamaat = appearance.hubDailyContent != WidgetAppearance.StripContent.BEGINNING
@@ -887,12 +866,10 @@ object WidgetUpdater {
                 val starts = intArrayOf(R.id.hub_table_begin_0, R.id.hub_table_begin_1, R.id.hub_table_begin_2, R.id.hub_table_begin_3, R.id.hub_table_begin_4)
                 val jamaats = intArrayOf(R.id.hub_table_jamaat_0, R.id.hub_table_jamaat_1, R.id.hub_table_jamaat_2, R.id.hub_table_jamaat_3, R.id.hub_table_jamaat_4)
                 val rows = intArrayOf(R.id.hub_table_row_0, R.id.hub_table_row_1, R.id.hub_table_row_2, R.id.hub_table_row_3, R.id.hub_table_row_4)
-                val headerIds = intArrayOf(R.id.hub_table_header_name, R.id.hub_table_header_begin, R.id.hub_table_header_jamaat)
-                listOf("Prayer", "Begins", "Jamaat").forEachIndexed { i, title ->
-                    cell(headerIds[i], title, fitSp(context, title, if (i == 0) labelW else timeW, rowH * 0.8f / 1.2f, 17, typography = appearance.typography), colors.muted)
-                }
-                for (id in starts.toList() + headerIds[1]) visible(id, showBeginning)
-                for (id in jamaats.toList() + headerIds[2]) visible(id, showJamaat)
+                for (id in starts) visible(id, showBeginning)
+                for (id in jamaats) visible(id, showJamaat)
+                visible(R.id.hub_table_header_begin, false)
+                visible(R.id.hub_table_header_jamaat, false)
                 val tableTimeCap = WidgetSizing.grow(16, 28, rowH, 20f, 2.6f)
                 val tableNameCap = WidgetSizing.grow(14, 26, rowH, 20f, 2.6f)
                 val timeSize = snapshot.rows.flatMap {
@@ -909,10 +886,14 @@ object WidgetUpdater {
                     setInt(rows[i], "setBackgroundResource", if (highlight) colors.highlightBackground else 0)
                     val name = row?.name ?: "—"
                     cell(names[i], name, nameSize, ink)
+                    if (i < 2) cell(if (i == 0) R.id.hub_fajr_context else R.id.hub_friday_context,
+                        row?.context.orEmpty(), contextSp.coerceAtLeast(11f),
+                        if (highlight || state == WidgetSnapshot.RowState.PAST && appearance.dimPast) ink else colors.muted)
                     cell(starts[i], row?.beginning ?: "—", timeSize, if (!showJamaat || highlight || state == WidgetSnapshot.RowState.PAST) ink else colors.muted)
                     cell(jamaats[i], row?.jamaat ?: "—", timeSize, ink)
-                    setContentDescription(names[i], "${row?.name ?: "Prayer"}" +
-                        if (highlight) (if (showJamaat) ", next Jamaat" else ", next beginning") else if (state == WidgetSnapshot.RowState.PAST) ", passed" else "")
+                    setContentDescription(names[i], name + stripStateDescription(state) + (row?.context?.let { ", $it" } ?: ""))
+                    setContentDescription(starts[i], "$name beginning, ${row?.beginning ?: "—"}${stripStateDescription(row?.beginningState)}")
+                    setContentDescription(jamaats[i], "$name Jamaat, ${row?.jamaat ?: "—"}${stripStateDescription(row?.state)}")
                 }
             }
             attachActions(context, this, DashboardHubWidget::class.java)

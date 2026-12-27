@@ -6,9 +6,10 @@ object WidgetSizing {
 
     fun dailyRowHeight(heightDp: Int, contextRows: Int, showMosque: Boolean, contextBudgetDp: Int = if (contextRows > 0) 20 else 0): Float {
         val height = heightDp.takeIf { it > 0 } ?: 256
-        val header = if (showMosque) 32 else 20
+        // The date and 48dp refresh target remain even without a mosque name.
+        val header = 48
         val footer = contextBudgetDp
-        return ((height - 2 * insetVertical(height) - header - footer) / 5.7f).coerceAtLeast(1f)
+        return ((height - 2 * insetVertical(height) - header - footer) / 5f).coerceAtLeast(1f)
     }
 
     fun dailyTextSp(widthDp: Int, heightDp: Int, contextRows: Int = 0, showMosque: Boolean = true, scale: Float = 1f,
@@ -50,16 +51,6 @@ object WidgetSizing {
             else if (widthDp >= 300 && heightDp >= 92) 1 else 0
         MetadataHost.SQUARE -> if (widthDp >= 156 && heightDp >= 172) 2 else 0
         MetadataHost.HUB -> if (widthDp >= 280 && heightDp >= 320) 2 else 0
-    }
-
-    /** Two separate context lines can use more than the old single footer.
-     * Only split when the fitted main table font preference is not reduced. */
-    fun dailyContextBudget(widthDp: Int, heightDp: Int, count: Int, showMosque: Boolean, scale: Float): Int {
-        if (count == 0) return 0
-        val candidate = maxOf(20, count * 18)
-        val before = dailyTextSp(widthDp, heightDp, count, showMosque, scale)
-        val after = dailyTextSp(widthDp, heightDp, count, showMosque, scale, candidate)
-        return if (after >= before) candidate else 20
     }
 
     // Launcher option heights are in dp. Unknown size uses the expanded layout.
