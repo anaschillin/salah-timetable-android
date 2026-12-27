@@ -217,7 +217,7 @@ class OfflineDashboard(
                 }, 12)
             }
             if (mode != Mode.COMPACT || prefs.getBoolean("compact_expanded", false) || offset != 0) {
-                add(root, dailyTimetable(day, mode, timeline), if (prefs.getBoolean(SHOW_TIMELINE, true)) 12 else 0)
+                add(root, dailyTimetable(day, timeline), if (prefs.getBoolean(SHOW_TIMELINE, true)) 12 else 0)
                 if (prefs.getBoolean(SHOW_NIGHT, true)) {
                     add(root, nightCard(date), 12)
                 }
@@ -448,7 +448,7 @@ class OfflineDashboard(
             }) add(this, text("Close times can share a marker; see the daily timetable.", 12f, pale), 4)
     }
 
-    private fun dailyTimetable(day: io.github.anaschillin.salah.core.DayRow, mode: Mode, timeline: PrayerTimeline.Day): View {
+    private fun dailyTimetable(day: io.github.anaschillin.salah.core.DayRow, timeline: PrayerTimeline.Day): View {
         val box = card(16)
         add(box, section("DAILY PRAYER TIMES"))
         val columns = LinearLayout(activity).apply {
@@ -485,23 +485,11 @@ class OfflineDashboard(
             row.addView(timeCell(line.jamaat, timeline.jamaat.points[index]), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             box.addView(View(activity).apply { setBackgroundColor(stroke) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
             box.addView(row)
-            if (line.name == "Fajr" &&
-                DashboardLogic.sunrisePosition(mode) == DashboardLogic.SunrisePosition.FAJR_SUBROW) {
-                // Sunrise belongs beneath Fajr, aligned to the published
-                // Beginning column; it has no corresponding Jamaat value.
-                val sunrise = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, 0, 0, dp(9))
-                }
-                sunrise.addView(text("↳ Sunrise", 13f, pale),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
-                sunrise.addView(text(DashboardLogic.displayTime(day.times[PrayerField.SUNRISE], use24), 14f, pale).apply {
-                    gravity = Gravity.END
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                sunrise.addView(View(activity),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                box.addView(sunrise)
+            if (line.name == "Fajr") {
+                // The approved Sunrise value is context for Fajr, not a
+                // separate beginning or congregation.
+                box.addView(text("Sunrise · ${DashboardLogic.displayTime(day.times[PrayerField.SUNRISE], use24)}",
+                    14f, pale).apply { setPadding(dp(4), 0, 0, dp(9)) })
             }
             if (line.jamaatLabel == "Jumu'ah") {
                 val sourceNote = if (day.times.containsKey(PrayerField.JUMUAH_JAMAAT))
@@ -509,11 +497,6 @@ class OfflineDashboard(
                 else "Friday • no separate Jumu'ah time; showing published midday Jamaat if available"
                 add(box, text(sourceNote, 11f, pale))
             }
-        }
-        if (DashboardLogic.sunrisePosition(mode) == DashboardLogic.SunrisePosition.FOOTER) {
-            add(box, space(8))
-            val sunrise = day.times[PrayerField.SUNRISE]
-            add(box, text("Sunrise  ${DashboardLogic.displayTime(sunrise, use24)}", 14f, pale))
         }
         return box
     }

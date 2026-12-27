@@ -215,13 +215,7 @@ class DashboardLogicTest {
         assertEquals(DashboardLogic.SummaryArrangement.PAIRED, placement(700, 2f, true, false, true))
     }
 
-    @Test fun sunriseIsPlacedDirectlyBeneathFajrOnlyInDetailedMode() {
-        assertEquals(DashboardLogic.SunrisePosition.FAJR_SUBROW,
-            DashboardLogic.sunrisePosition(DashboardLogic.Mode.DETAILED))
-        assertEquals(DashboardLogic.SunrisePosition.FOOTER,
-            DashboardLogic.sunrisePosition(DashboardLogic.Mode.STANDARD))
-        assertEquals(DashboardLogic.SunrisePosition.FOOTER,
-            DashboardLogic.sunrisePosition(DashboardLogic.Mode.COMPACT))
+    @Test fun sunriseRemainsContextNotAnAdditionalPrayer() {
         val withSunrise = DayRow(LocalDate.of(2026, 11, 8), mapOf(
             PrayerField.FAJR_BEGIN to LocalTime.of(5, 17),
             PrayerField.FAJR_JAMAAT to LocalTime.of(6, 40),

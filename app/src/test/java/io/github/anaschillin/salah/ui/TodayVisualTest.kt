@@ -93,6 +93,9 @@ class TodayVisualTest {
             assertTrue(texts.contains("15:57"))
             assertTrue(texts.contains("15:00"))
             assertTrue(texts.contains("Jumu'ah"))
+            assertTrue(texts.contains("Sunrise · 08:16"))
+            assertTrue(texts.indexOf("Fajr") < texts.indexOf("Sunrise · 08:16"))
+            assertTrue(texts.indexOf("Sunrise · 08:16") < texts.indexOf("Jumu'ah"))
             assertTrue(views.filterIsInstance<PrayerDayRail>().any { it.contentDescription.contains("Asr 15:00, next published event") })
         }
 
@@ -113,6 +116,6 @@ class TodayVisualTest {
         scenario("today-amoled-tablet", 688, "amoled", true, "DETAILED", timeline = false) { root ->
             val labels = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue(labels.contains("DAILY PRAYER TIMES"))
-            assertTrue(labels.contains("↳ Sunrise"))
+            assertTrue(labels.contains("Sunrise · 08:16"))
         }
 }
