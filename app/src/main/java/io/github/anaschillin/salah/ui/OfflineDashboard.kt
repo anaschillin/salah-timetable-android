@@ -10,25 +10,19 @@ import android.view.ViewGroup
 import android.widget.Button
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import android.widget.LinearLayout
-import android.widget.RadioGroup
-import android.widget.ScrollView
 import android.widget.TextView
 import io.github.anaschillin.salah.core.DashboardLogic
 import io.github.anaschillin.salah.core.DashboardLogic.Highlight
 import io.github.anaschillin.salah.core.DashboardLogic.LiveSummary
 import io.github.anaschillin.salah.core.DashboardLogic.Mode
-import io.github.anaschillin.salah.core.DashboardLogic.SummaryPlacement
 import io.github.anaschillin.salah.core.DashboardLogic.SummaryArrangement
 import io.github.anaschillin.salah.core.IslamicNight
+import io.github.anaschillin.salah.core.PrayerTimeline
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
-import io.github.anaschillin.salah.widget.WidgetUpdater
-import io.github.anaschillin.salah.widget.WidgetConfigActivity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -46,24 +40,25 @@ class OfflineDashboard(
     private val table: Timetable,
     private val mosqueName: String,
     private val zone: ZoneId,
-    private val onImport: () -> Unit,
-    private val onErase: () -> Unit,
-    private val onBrowse: () -> Unit,
+    initialOffset: Int = 0,
+    private val nowProvider: () -> Instant = Instant::now,
 ) {
     private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val panel = SalahPalette.container(activity)
-    private val panelMuted = SalahPalette.containerHigh(activity)
     private val ink = SalahPalette.onSurface(activity)
     private val pale = SalahPalette.muted(activity)
     private val green = SalahPalette.primary(activity)
     private val stroke = SalahPalette.outline(activity)
-    private var offset = 0
-    private var lastToday: LocalDate = LocalDate.now(zone)
+    private var offset = initialOffset.coerceIn(-1, 1)
+    val selectedOffset: Int get() = offset
+    private var lastToday: LocalDate = nowProvider().atZone(zone).toLocalDate()
     private var clock: TextView? = null
     // Cached at draw time. Compare current events every tick so an event crossing,
     // a manual clock change or a resumed activity cannot leave stale highlights.
     private var visibleSummary: LiveSummary? = null
-    private var lastPlacement: SummaryPlacement? = null
+    private var lastPlacement: SummaryArrangement? = null
+    private val rails = mutableListOf<PrayerDayRail>()
+    private var timelineClock: TextView? = null
     private val counters = mutableListOf<Triple<TextView, Highlight, Boolean>>()
     private val root = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -79,6 +74,8 @@ class OfflineDashboard(
         private const val HIJRI = "show_calculated_hijri"
         private const val SHOW_NIGHT = "show_islamic_night"
         private const val USE_24H = "use_24h"
+        private const val SHOW_TIMELINE = "show_prayer_timeline"
+        private const val TIMELINE_FOCUS = "prayer_timeline_focus"
     }
 
     init {
@@ -87,15 +84,14 @@ class OfflineDashboard(
         root.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
             val actualWidthDp = ((right - left) / activity.resources.displayMetrics.density).toInt()
             if (actualWidthDp <= 0) return@addOnLayoutChangeListener
-            val mode = currentMode()
             val requested = DashboardLogic.summaryPlacement(
-                actualWidthDp, mode, prefs.getBoolean(SHOW_NEXT, true),
+                actualWidthDp, activity.resources.configuration.fontScale, prefs.getBoolean(SHOW_NEXT, true),
                 prefs.getBoolean(SHOW_PREVIOUS, true), prefs.getBoolean(SHOW_NEXT_JAMAAT, true)
             )
             if (lastPlacement != requested) root.post {
                 if (root.isAttachedToWindow &&
                     lastPlacement != DashboardLogic.summaryPlacement(
-                        measuredWidthDp(), currentMode(),
+                        measuredWidthDp(), activity.resources.configuration.fontScale,
                         prefs.getBoolean(SHOW_NEXT, true),
                         prefs.getBoolean(SHOW_PREVIOUS, true), prefs.getBoolean(SHOW_NEXT_JAMAAT, true)
                     )
@@ -116,18 +112,15 @@ class OfflineDashboard(
 
     fun view(): View = root.also { draw() }
 
-    private fun currentSummary(now: Instant): LiveSummary {
-        val summary = DashboardLogic.liveSummary(table, zone, now)
-        return LiveSummary(
-            summary.nextBeginning.takeIf { prefs.getBoolean(SHOW_NEXT, true) },
-            summary.nextJamaat.takeIf { prefs.getBoolean(SHOW_NEXT_JAMAAT, true) },
-            summary.previousJamaat.takeIf { prefs.getBoolean(SHOW_PREVIOUS, true) },
-        )
-    }
+    private fun currentSummary(now: Instant): LiveSummary = DashboardLogic.liveSummary(table, zone, now)
+
+    private fun timelineFocus(): PrayerTimeline.Focus = runCatching {
+        PrayerTimeline.Focus.valueOf(prefs.getString(TIMELINE_FOCUS, "BOTH") ?: "BOTH")
+    }.getOrDefault(PrayerTimeline.Focus.BOTH)
 
     /** Called by MainActivity's existing lifecycle-bound clock ticker. */
     fun tick() {
-        val now = Instant.now()
+        val now = nowProvider()
         if (now.atZone(zone).toLocalDate() != lastToday ||
             (offset == 0 && currentSummary(now) != visibleSummary)) {
             draw(now)
@@ -137,9 +130,14 @@ class OfflineDashboard(
     }
 
     private fun updateCounters(now: Instant) {
-        clock?.text = now.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.UK))
+        val local = now.atZone(zone).toLocalTime()
+        clock?.text = DashboardLogic.displayTime(local, prefs.getBoolean(USE_24H, true))
+        timelineClock?.text = "Now · ${DashboardLogic.displayTime(local, prefs.getBoolean(USE_24H, true))}"
+        rails.forEach { it.update(now) }
         for ((label, highlight, elapsed) in counters) {
-            label.text = DashboardLogic.duration(highlight.event.at.toInstant(), now, elapsed)
+            val duration = DashboardLogic.duration(highlight.event.at.toInstant(), now, elapsed)
+            label.text = if (elapsed) "$duration elapsed" else "in $duration"
+            label.contentDescription = if (elapsed) "$duration since published Jamaat" else "$duration remaining"
         }
     }
 
@@ -168,10 +166,12 @@ class OfflineDashboard(
     private fun action(label: String, primary: Boolean = false, onClick: () -> Unit): Button =
         SalahPalette.button(activity, label, primary, onClick)
 
-    private fun draw(now: Instant = Instant.now()) {
+    private fun draw(now: Instant = nowProvider()) {
         root.removeAllViews()
         counters.clear()
         clock = null
+        timelineClock = null
+        rails.clear()
         val summary = currentSummary(now)
         visibleSummary = summary
         val today = now.atZone(zone).toLocalDate()
@@ -179,17 +179,15 @@ class OfflineDashboard(
         val date = DashboardLogic.selectedDate(today, offset)
         val mode = currentMode()
         val placement = DashboardLogic.summaryPlacement(
-            measuredWidthDp(), mode, prefs.getBoolean(SHOW_NEXT, true),
+            measuredWidthDp(), activity.resources.configuration.fontScale, prefs.getBoolean(SHOW_NEXT, true),
             prefs.getBoolean(SHOW_PREVIOUS, true), prefs.getBoolean(SHOW_NEXT_JAMAAT, true))
         lastPlacement = placement
-        header(mode)
-        add(root, space(12))
-        browserTabs()
+        header()
         add(root, space(12))
         dateTabs()
         add(root, space(12))
         dateTitle(date)
-        if (offset == 0 && placement.arrangement != SummaryArrangement.HIDDEN) {
+        if (offset == 0 && placement != SummaryArrangement.HIDDEN) {
             add(root, space(12))
             highlights(placement, summary)
         }
@@ -201,14 +199,16 @@ class OfflineDashboard(
                 add(it, text("The imported PDF does not contain this day. No times have been calculated or estimated.", 14f, pale), 8)
             })
         } else {
+            val timeline = PrayerTimeline.forDay(day, zone, now, summary)
+            if (prefs.getBoolean(SHOW_TIMELINE, true)) add(root, timelineCard(timeline, now))
             if (mode == Mode.COMPACT) {
                 add(root, action(if (prefs.getBoolean("compact_expanded", false)) "Hide daily timetable" else "Show daily timetable") {
                     prefs.edit().putBoolean("compact_expanded", !prefs.getBoolean("compact_expanded", false)).apply()
                     draw()
-                })
+                }, 12)
             }
             if (mode != Mode.COMPACT || prefs.getBoolean("compact_expanded", false) || offset != 0) {
-                add(root, dailyTimetable(day, mode))
+                add(root, dailyTimetable(day, timeline), if (prefs.getBoolean(SHOW_TIMELINE, true)) 12 else 0)
                 if (prefs.getBoolean(SHOW_NIGHT, true)) {
                     add(root, nightCard(date), 12)
                 }
@@ -218,53 +218,27 @@ class OfflineDashboard(
                 add(root, details(day))
             }
         }
-        add(root, space(18))
-        add(root, action("Import / replace PDF", primary = true, onClick = onImport))
-        add(root, action("App updates  •  version & downloads") { AppUpdates.show(activity) }, 10)
-        add(root, action("Delete saved timetable", onClick = onErase), 10)
-        add(root, space(18))
-        add(root, text("Stored privately on this device • No internet permission", 12f, pale).apply {
-            gravity = Gravity.CENTER
-        })
-        add(root, space(14))
+        add(root, space(8))
         updateCounters(now)
     }
 
-    private fun header(mode: Mode) {
+    private fun header() {
         val horizontal = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val name = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        name.addView(text(mosqueName, 23f, green, true))
-        name.addView(text("SALAH TIMETABLE  •  ${mode.name.lowercase(Locale.UK)}", 10f, pale, true))
+        name.addView(text(mosqueName, 22f, ink, true))
+        name.addView(text(zone.id, 12f, pale))
         horizontal.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         clock = text("", 16f, ink, true).apply { gravity = Gravity.END }
         val tools = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
             addView(clock)
-            val options = text("Display options  ⚙", 12f, green, true).apply {
-                setPadding(dp(4), dp(12), 0, dp(4))
-                setOnClickListener { settingsDialog() }
-                isClickable = true
-                isFocusable = true
-                contentDescription = "Open display settings"
-            }
-            addView(options)
         }
-        horizontal.addView(tools)
+        horizontal.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(horizontal)
-    }
-
-    /** Main app tabs remain separate from the Yesterday/Today/Tomorrow day switcher. */
-    private fun browserTabs() {
-        val bar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        bar.addView(action("Dashboard", primary = true) { },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(7) })
-        bar.addView(action("Timetable") { onBrowse() },
-            LinearLayout.LayoutParams(0, dp(46), 1f))
-        root.addView(bar)
     }
 
     /** Keep the original soft segmented day selector, backed by Material buttons. */
@@ -285,8 +259,9 @@ class OfflineDashboard(
                 text = label
                 isAllCaps = false
                 textSize = 14f
+                setPadding(dp(2), 0, dp(2), 0)
                 cornerRadius = dp(11)
-                minHeight = dp(45)
+                minHeight = dp(48)
                 insetTop = 0
                 insetBottom = 0
                 elevation = 0f
@@ -297,7 +272,7 @@ class OfflineDashboard(
                 contentDescription = "Show $label prayer timetable"
                 setOnClickListener { offset = choice; draw() }
             }
-            bar.addView(tab, LinearLayout.LayoutParams(0, dp(45), 1f))
+            bar.addView(tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         root.addView(bar)
     }
@@ -324,193 +299,211 @@ class OfflineDashboard(
         }
     }
 
-    private data class SummaryPanel(val title: String, val highlight: Highlight?, val elapsed: Boolean)
-
-    /** One shared summary shell; up to two panels per row on wider screens. */
-    private fun highlights(placement: SummaryPlacement, summary: LiveSummary) {
-        val items = mutableListOf<SummaryPanel>()
-        if (prefs.getBoolean(SHOW_NEXT, true))
-            items += SummaryPanel("NEXT SALAH", summary.nextBeginning, false)
-        if (prefs.getBoolean(SHOW_NEXT_JAMAAT, true))
-            items += SummaryPanel("NEXT JAMAAT", summary.nextJamaat, false)
-        if (prefs.getBoolean(SHOW_PREVIOUS, true))
-            items += SummaryPanel("PREVIOUS JAMAAT", summary.previousJamaat, true)
-        if (items.isEmpty()) return
-
+    /** Places the actual upcoming time first, with a compact supporting countdown. */
+    private fun highlights(placement: SummaryArrangement, summary: LiveSummary) {
         val shell = card(16)
-        shell.addView(section("PRAYER SUMMARY"))
-        shell.addView(View(activity).apply { setBackgroundColor(stroke) },
-            fill().apply { topMargin = dp(10); bottomMargin = dp(13); height = dp(1) })
-
-        fun panel(item: SummaryPanel, side: Boolean, large: Boolean = false): View =
-            highlightContent(item.title, item.highlight, item.elapsed, sideTimes = side, enlarged = large)
-        fun separator() {
-            shell.addView(View(activity).apply { setBackgroundColor(stroke) },
-                fill().apply { topMargin = dp(14); bottomMargin = dp(14); height = dp(1) })
-        }
-
-        if (placement.arrangement == SummaryArrangement.PAIRED) {
-            val pair = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-            pair.addView(panel(items[0], false),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    rightMargin = dp(12)
+        val upcoming = mutableListOf<View>()
+        if (prefs.getBoolean(SHOW_NEXT, true))
+            upcoming += eventPanel("NEXT SALAH", summary.nextBeginning, false)
+        if (prefs.getBoolean(SHOW_NEXT_JAMAAT, true))
+            upcoming += eventPanel("NEXT JAMAAT", summary.nextJamaat, false)
+        if (placement == SummaryArrangement.PAIRED) {
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            upcoming.forEachIndexed { index, view ->
+                row.addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) leftMargin = dp(12)
                 })
-            // An explicit divider height prevents stretching inside ScrollView.
-            pair.addView(View(activity).apply { setBackgroundColor(stroke) },
-                LinearLayout.LayoutParams(dp(1), dp(154)))
-            pair.addView(panel(items[1], false),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    leftMargin = dp(12)
-                })
-            shell.addView(pair)
-            // With three panels, the previous Jamaat fills the next row.
-            if (items.size == 3) {
-                separator()
-                shell.addView(panel(items[2], true))
             }
+            shell.addView(row)
         } else {
-            items.forEachIndexed { index, item ->
-                if (index > 0) separator()
-                shell.addView(panel(item, placement.timesOnRight,
-                    placement.arrangement == SummaryArrangement.SINGLE))
-            }
+            upcoming.forEachIndexed { index, view -> add(shell, view, if (index == 0) 0 else 12) }
+        }
+        if (prefs.getBoolean(SHOW_PREVIOUS, true)) {
+            if (upcoming.isNotEmpty()) shell.addView(View(activity).apply { setBackgroundColor(stroke) },
+                fill().apply { topMargin = dp(12); bottomMargin = dp(12); height = dp(1) })
+            shell.addView(eventPanel("PREVIOUS JAMAAT", summary.previousJamaat, true))
         }
         root.addView(shell)
     }
 
-    /**
-     * In a roomy panel the two published times occupy an inline-end column.
-     * On a very narrow width they naturally move below the countdown.
-     * We never force a minimum width that could clip the timer on a phone.
-     */
-    private fun highlightContent(
-        title: String,
-        data: Highlight?,
-        elapsed: Boolean,
-        sideTimes: Boolean,
-        enlarged: Boolean,
-    ): View {
-        val wrap = LinearLayout(activity).apply {
+    private fun eventPanel(label: String, data: Highlight?, elapsed: Boolean): View =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            add(this, section(label))
+            if (data == null) {
+                add(this, text("No published event available", 14f, pale), 6)
+            } else {
+                val eventDate = data.event.at.toLocalDate()
+                val dateNote = when (eventDate) {
+                    lastToday -> ""
+                    lastToday.minusDays(1) -> " · Yesterday"
+                    lastToday.plusDays(1) -> " · Tomorrow"
+                    else -> " · $eventDate"
+                }
+                val shown = DashboardLogic.displayTime(data.event.at.toLocalTime(), prefs.getBoolean(USE_24H, true))
+                if (elapsed) {
+                    add(this, text("${data.name} · $shown$dateNote", 16f, ink, true), 4)
+                } else {
+                    add(this, text(data.name + dateNote, 16f, ink, true), 4)
+                    add(this, text(shown, 30f, ink, true), 2)
+                }
+                val count = text("", 14f, if (elapsed) pale else green, true)
+                add(this, count, 2)
+                counters += Triple(count, data, elapsed)
+                count.contentDescription = if (elapsed) "Time since last published Jamaat" else "Time remaining"
+            }
+        }
+
+    private fun timelineCard(day: PrayerTimeline.Day, now: Instant): View = card(16).apply {
+        val focus = timelineFocus()
+        val use24 = prefs.getBoolean(USE_24H, true)
+        val focusButton = action("${focus.label} ▾") {
+            val choices = PrayerTimeline.Focus.entries
+            MaterialAlertDialogBuilder(activity).setTitle("Timeline focus")
+                .setSingleChoiceItems(choices.map { it.label }.toTypedArray(), choices.indexOf(focus)) { dialog, which ->
+                    prefs.edit().putString(TIMELINE_FOCUS, choices[which].name).apply()
+                    dialog.dismiss()
+                    draw()
+                }.setNegativeButton("Cancel", null).show()
+        }
+        focusButton.contentDescription = "Timeline focus: ${focus.label}"
+        val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(if (enlarged) 154 else 132)
+            addView(text("Prayer day", 18f, ink, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(focusButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        val primary = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        add(primary, section(title))
-        if (data == null) {
-            add(primary, text("No published event available", 15f, pale), 9)
-            wrap.addView(primary, fill())
-            return wrap
-        }
-        add(primary, text(data.name, if (enlarged) 26f else 22f, ink, true), 5)
-        val count = text("", if (enlarged) 36f else 30f, if (elapsed) pale else green, true).apply {
-            letterSpacing = -0.025f
-            setTextIsSelectable(false)
-            setSingleLine(false)
-        }
-        add(primary, count, 3)
-        counters += Triple(count, data, elapsed)
-        val eventDate = data.event.at.toLocalDate()
-        val localToday = lastToday
-        val dateNote = when (eventDate) {
-            localToday -> "Today"
-            localToday.minusDays(1) -> "Yesterday"
-            localToday.plusDays(1) -> "Tomorrow"
-            else -> eventDate.toString()
-        }
-        add(primary, text("$dateNote • ${if (elapsed) "elapsed" else "remaining"}", 11f, pale), 3)
-
-        val use24Hour = prefs.getBoolean(USE_24H, true)
-        val jamaatLabel = when {
-            data.name != "Jumu'ah" -> "Jamaat"
-            DashboardLogic.rowForDate(table, eventDate)?.times?.containsKey(PrayerField.JUMUAH_JAMAAT) == true -> "Jumu'ah"
-            else -> "Midday Jamaat"
-        }
-        if (sideTimes) {
-            wrap.addView(primary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.45f))
-            val divider = View(activity).apply { setBackgroundColor(stroke) }
-            wrap.addView(divider, LinearLayout.LayoutParams(dp(1), dp(94)).apply {
-                leftMargin = dp(6)
-                rightMargin = dp(12)
+        add(this, header)
+        if (day.live) {
+            timelineClock = text("", 14f, green, true)
+            add(this, timelineClock!!, 4)
+        } else add(this, text("Published schedule · no live indicator", 13f, pale), 4)
+        for (lane in day.lanes(focus)) {
+            val next = lane.points.firstOrNull { it.state == PrayerTimeline.State.NEXT }
+            val label = when {
+                next != null -> "${lane.label} · Next ${next.name} ${DashboardLogic.displayTime(next.publishedTime, use24)}"
+                day.live -> "${lane.label} · No further resolved time today"
+                else -> lane.label
+            }
+            add(this, text(label, 14f, ink, true), 8)
+            val rail = PrayerDayRail(activity, day, lane, use24, now)
+            rails.add(rail)
+            add(this, rail.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38))
             })
-            val published = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            published.addView(timeDetail("Beginning", data.beginning, use24Hour))
-            published.addView(space(14))
-            published.addView(timeDetail(jamaatLabel, data.jamaat, use24Hour))
-            wrap.addView(published, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        } else {
-            val times = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            times.addView(timeDetail("Beginning", data.beginning, use24Hour),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            times.addView(timeDetail(jamaatLabel, data.jamaat, use24Hour),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            add(primary, times, 12)
-            wrap.addView(primary, fill())
+            // Published text is always available in the timetable or by accessibility.
+            val invalid = lane.points.count { it.fraction == null }
+            if (invalid > 0) add(this, text("$invalid unplotted · missing or unresolved source times", 12f, pale))
         }
-        return wrap
+        val endpoints = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(text("Start of day", 12f, pale), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(text("End of day", 12f, pale).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        add(this, endpoints, 2)
+        if (day.live) add(this, text("▲ Now  ·  ◯ Next published time", 12f, pale), 4)
+        // A proportional rail cannot guarantee separate dots for close events.
+        // Keep the named values available rather than shifting the dots.
+        if (day.lanes(focus).any { lane ->
+                lane.points.mapNotNull { it.fraction }.sorted().zipWithNext().any { (a, b) ->
+                    (b - a) * (measuredWidthDp() - 52).coerceAtLeast(1) < 14
+                }
+            }) add(this, text("Close times can share a marker; see the daily timetable.", 12f, pale), 4)
     }
 
-    private fun timeDetail(label: String, value: LocalTime?, use24Hour: Boolean) = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(text(label, 11f, pale))
-        addView(text(DashboardLogic.displayTime(value, use24Hour), 17f, ink, true))
-    }
-
-    private fun dailyTimetable(day: io.github.anaschillin.salah.core.DayRow, mode: Mode): View {
+    private fun dailyTimetable(day: io.github.anaschillin.salah.core.DayRow, timeline: PrayerTimeline.Day): View {
         val box = card(16)
         add(box, section("DAILY PRAYER TIMES"))
+        val rowInset = dp(8)
         val columns = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(12), 0, dp(8))
+            setPadding(rowInset, dp(12), rowInset, dp(8))
             addView(text("Prayer", 12f, pale, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
-            addView(text("Beginning", 12f, pale, true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(text("Jamaat", 12f, pale, true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(text("Begins", 12f, pale, true).apply { gravity = Gravity.END; setPadding(0, 0, dp(4), 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(text("Jamaat", 12f, pale, true).apply { gravity = Gravity.END; setPadding(0, 0, dp(4), 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         box.addView(columns)
         val use24 = prefs.getBoolean(USE_24H, true)
-        for (line in DashboardLogic.lines(day)) {
+        val selectedInk = SalahPalette.selectedInk(activity)
+        // One primary selection, matching the daily widget's Jamaat-first
+        // emphasis. A different upcoming Beginning keeps its accent colour.
+        // Only select an event on the displayed live day.
+        val selectedIndex = if (timeline.live) {
+            timeline.jamaat.points.indexOfFirst { it.state == PrayerTimeline.State.NEXT }.takeIf { it >= 0 }
+                ?: timeline.beginning.points.indexOfFirst { it.state == PrayerTimeline.State.NEXT }
+        } else -1
+        fun timeCell(value: LocalTime?, point: PrayerTimeline.Point, kind: String, selected: Boolean): TextView {
+            val next = point.state == PrayerTimeline.State.NEXT
+            val past = point.state == PrayerTimeline.State.ELAPSED
+            val shown = DashboardLogic.displayTime(value, use24)
+            val color = when {
+                past -> pale
+                selected -> selectedInk
+                next -> green
+                else -> ink
+            }
+            return text(shown, 16f, color, true).apply {
+                gravity = Gravity.END
+                setPadding(dp(4), dp(3), dp(4), dp(3))
+                val status = when (point.state) {
+                    PrayerTimeline.State.NEXT -> "next published event"
+                    PrayerTimeline.State.ELAPSED -> "published time elapsed"
+                    PrayerTimeline.State.MISSING -> "no published time"
+                    PrayerTimeline.State.UNRESOLVED -> "unresolved local time"
+                    PrayerTimeline.State.UPCOMING -> "upcoming"
+                    PrayerTimeline.State.SCHEDULED -> "published schedule"
+                }
+                contentDescription = "${point.name} $kind, $shown, $status"
+            }
+        }
+        val lines = DashboardLogic.lines(day)
+        for ((index, line) in lines.withIndex()) {
+            val beginning = timeline.beginning.points[index]
+            val jamaat = timeline.jamaat.points[index]
+            val selected = index == selectedIndex
+            val bothPast = beginning.state == PrayerTimeline.State.ELAPSED && jamaat.state == PrayerTimeline.State.ELAPSED
+            val nameColor = if (selected) selectedInk else if (bothPast) pale else ink
+            val group = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(rowInset, dp(8), rowInset, dp(8))
+                isSelected = selected
+                if (selected) {
+                    background = MaterialShapeDrawable(
+                        ShapeAppearanceModel.builder().setAllCornerSizes(dp(12).toFloat()).build()
+                    ).apply {
+                        fillColor = ColorStateList.valueOf(SalahPalette.selectedSurface(activity))
+                        setStroke(dp(1).toFloat(), ColorStateList.valueOf(stroke))
+                    }
+                }
+            }
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(11), 0, dp(11))
+                addView(text(line.name, 16f, nameColor, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
+                addView(timeCell(line.beginning, beginning, "Beginning", selected), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(timeCell(line.jamaat, jamaat, "Jamaat", selected), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }
-            row.addView(text(line.name, 16f, ink, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
-            row.addView(text(DashboardLogic.displayTime(line.beginning, use24), 16f, ink).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(text(DashboardLogic.displayTime(line.jamaat, use24), 16f, green, true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            box.addView(View(activity).apply { setBackgroundColor(stroke) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
-            box.addView(row)
-            if (line.name == "Fajr" &&
-                DashboardLogic.sunrisePosition(mode) == DashboardLogic.SunrisePosition.FAJR_SUBROW) {
-                // Sunrise belongs beneath Fajr, aligned to the published
-                // Beginning column; it has no corresponding Jamaat value.
-                val sunrise = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, 0, 0, dp(9))
-                }
-                sunrise.addView(text("↳ Sunrise", 13f, pale),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
-                sunrise.addView(text(DashboardLogic.displayTime(day.times[PrayerField.SUNRISE], use24), 14f, pale).apply {
-                    gravity = Gravity.END
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                sunrise.addView(View(activity),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                box.addView(sunrise)
+            group.addView(row, fill())
+            if (line.name == "Fajr") {
+                // Approved Sunrise is part of the Fajr group, never a
+                // separate beginning or congregation.
+                add(group, text("Sunrise · ${DashboardLogic.displayTime(day.times[PrayerField.SUNRISE], use24)}",
+                    14f, if (selected) selectedInk else pale), 2)
             }
             if (line.jamaatLabel == "Jumu'ah") {
                 val sourceNote = if (day.times.containsKey(PrayerField.JUMUAH_JAMAAT))
                     "Friday • published Jumu'ah Jamaat"
                 else "Friday • no separate Jumu'ah time; showing published midday Jamaat if available"
-                add(box, text(sourceNote, 11f, pale))
+                add(group, text(sourceNote, 11f, if (selected) selectedInk else pale), 2)
             }
-        }
-        if (DashboardLogic.sunrisePosition(mode) == DashboardLogic.SunrisePosition.FOOTER) {
-            add(box, space(8))
-            val sunrise = day.times[PrayerField.SUNRISE]
-            add(box, text("Sunrise  ${DashboardLogic.displayTime(sunrise, use24)}", 14f, pale))
+            // Leave breathing room around the selected outline without
+            // doubling it up with an adjacent separator.
+            if (!selected && (index == 0 || index - 1 != selectedIndex))
+                box.addView(View(activity).apply { setBackgroundColor(stroke) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            box.addView(group, fill().apply {
+                if (selected) { topMargin = dp(3); bottomMargin = dp(3) }
+            })
         }
         return box
     }
@@ -549,92 +542,4 @@ class OfflineDashboard(
         add(this, text("Timezone: ${zone.id}  •  Hijri date is calculated and may differ from moonsighting.", 11f, pale), 6)
     }
 
-    private fun settingsDialog() {
-        val scroll = ScrollView(activity)
-        val box = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(8), dp(22), dp(8))
-        }
-        scroll.addView(box)
-        val choice = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
-        val current = runCatching { Mode.valueOf(prefs.getString(MODE, Mode.STANDARD.name) ?: Mode.STANDARD.name) }
-            .getOrDefault(Mode.STANDARD)
-        val ids = mutableMapOf<Mode, Int>()
-        Mode.entries.forEach { mode ->
-            val id = View.generateViewId()
-            ids[mode] = id
-            val description = when (mode) {
-                Mode.COMPACT -> "Compact — combined summary, optional timetable"
-                Mode.STANDARD -> "Standard — live cards and daily timetable"
-                Mode.DETAILED -> "Detailed — includes published metadata"
-            }
-            choice.addView(MaterialRadioButton(activity).apply { this.id = id; text = description; setTextColor(ink); isChecked = mode == current })
-        }
-        // Appearance is shared with the year browser and persists across restarts.
-        val currentAppearance = SalahPalette.appearance(activity)
-        val appearanceGroup = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
-        val appearanceIds = mutableMapOf<String, Int>()
-        SalahPalette.Theme.entries.map { it.key to it.title }.forEach { (value, description) ->
-            val id = View.generateViewId()
-            appearanceIds[value] = id
-            appearanceGroup.addView(MaterialRadioButton(activity).apply {
-                this.id = id
-                text = description
-                setTextColor(ink)
-                isChecked = value == currentAppearance
-                setPadding(0, dp(5), 0, dp(5))
-            })
-        }
-        box.addView(text("Appearance", 15f, ink, true))
-        box.addView(appearanceGroup)
-        add(box, text("Widgets can inherit this theme or use their own. Dynamic uses wallpaper colours on Android 12+ and otherwise follows System.", 12f, pale), 4)
-        add(box, space(12))
-        box.addView(text("Layout", 15f, ink, true))
-        box.addView(choice)
-        fun option(label: String, key: String, default: Boolean): MaterialSwitch {
-            val toggle = MaterialSwitch(activity).apply {
-                text = label
-                setTextColor(ink)
-                isChecked = prefs.getBoolean(key, default)
-                setPadding(0, dp(10), 0, dp(10))
-            }
-            box.addView(toggle)
-            return toggle
-        }
-        val next = option("Show next Salah", SHOW_NEXT, true)
-        val nextJamaat = option("Show next Jamaat", SHOW_NEXT_JAMAAT, true)
-        val previous = option("Show previous Jamaat", SHOW_PREVIOUS, true)
-        val hijri = option("Show calculated Hijri date", HIJRI, true)
-        val night = option("Show Islamic night times", SHOW_NIGHT, true)
-        val hour24 = option("Use 24-hour clock", USE_24H, true)
-        val installedVersion = runCatching {
-            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
-        }.getOrNull() ?: "Unknown"
-        add(box, text("Installed preview: $installedVersion", 12f, pale), 8)
-        add(box, text("Approved source: ${table.rows.size} dates • SHA-256 ${table.sourceHash.take(12)}…", 12f, pale), 6)
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("Display options")
-            .setView(scroll)
-            .setNeutralButton("Widgets") { _, _ -> WidgetConfigActivity.showPicker(activity) }
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Apply") { _, _ ->
-                val selected = ids.entries.firstOrNull { it.value == choice.checkedRadioButtonId }?.key ?: current
-                val chosenAppearance = appearanceIds.entries.firstOrNull {
-                    it.value == appearanceGroup.checkedRadioButtonId
-                }?.key ?: currentAppearance
-                prefs.edit()
-                    .putString(SalahPalette.APPEARANCE_KEY, chosenAppearance)
-                    .putString(MODE, selected.name)
-                    .putBoolean(SHOW_NEXT, next.isChecked)
-                    .putBoolean(SHOW_NEXT_JAMAAT, nextJamaat.isChecked)
-                    .putBoolean(SHOW_PREVIOUS, previous.isChecked)
-                    .putBoolean(HIJRI, hijri.isChecked)
-                    .putBoolean(SHOW_NIGHT, night.isChecked)
-                    .putBoolean(USE_24H, hour24.isChecked)
-                    .apply()
-                WidgetUpdater.refresh(activity)
-                if (chosenAppearance != currentAppearance) activity.recreate() else draw()
-            }.create()
-        dialog.show()
-    }
 }

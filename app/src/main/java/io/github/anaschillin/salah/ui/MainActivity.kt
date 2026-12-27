@@ -3,13 +3,11 @@ package io.github.anaschillin.salah.ui
 import androidx.appcompat.app.AppCompatActivity
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
-import android.view.WindowInsets
 import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -17,8 +15,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import io.github.anaschillin.salah.core.PrayerEvents
-import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.TextTableParser
 import io.github.anaschillin.salah.core.PdfTimetableParser
 import io.github.anaschillin.salah.core.UnrecognisedTimetable
@@ -26,12 +22,9 @@ import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
 import io.github.anaschillin.salah.store.TimetableDb
 import io.github.anaschillin.salah.widget.WidgetUpdater
-import io.github.anaschillin.salah.widget.WidgetConfigActivity
 import io.github.anaschillin.salah.widget.WidgetAppearance
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 
 /** Deliberately dependency-light native prototype: no runtime permissions required. */
@@ -43,6 +36,16 @@ class MainActivity : AppCompatActivity() {
     private val pickPdfCode = 201
     private lateinit var db: TimetableDb
     private lateinit var body: LinearLayout
+    private lateinit var shell: AdaptiveAppShell
+    private var destination = AppDestination.TODAY
+    private var returnDestination = AppDestination.TODAY
+    private var importReturn = AppDestination.TODAY
+    private var todayScroll: ScrollView? = null
+    private var browser: TimetableBrowserPane? = null
+    private var restoredBrowser: Bundle? = null
+    private var restoredDay = 0
+    private var restoredScroll = 0
+    private var importGeneration = 0
     private var active: Timetable? = null
     private var pending: Timetable? = null
     private var dashboard: OfflineDashboard? = null
@@ -50,7 +53,7 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            dashboard?.tick()
+            if (destination == AppDestination.TODAY) dashboard?.tick()
             handler.postDelayed(this, 1000L)
         }
     }
@@ -62,25 +65,44 @@ class MainActivity : AppCompatActivity() {
         db = TimetableDb(applicationContext)
         try { active = db.load() }
         catch (_: Exception) { Toast.makeText(this, "Saved timetable cannot be loaded. Your data was not changed.", Toast.LENGTH_LONG).show() }
-        val outer = ScrollView(this).apply { setBackgroundColor(backgroundColor); isFillViewport = true }
-        body = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(20), dp(16), dp(28))
-        }
-        outer.addView(body)
-        setContentView(outer)
-        // Android 15+ with targetSdk 35 draws edge-to-edge. Keep the header
-        // below the actual status bar, instead of clipping the mosque name.
-        if (Build.VERSION.SDK_INT >= 35) {
-            outer.setOnApplyWindowInsetsListener { view, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars())
-                view.setPadding(0, bars.top, 0, bars.bottom)
-                insets
-            }
-            outer.requestApplyInsets()
-        }
-        showHome()
+        shell = AdaptiveAppShell(this, { showDestination(it) }, { openSettings() }, { back() })
+        setContentView(shell.root)
+        restoredDay = savedInstanceState?.getInt("today_day") ?: 0
+        restoredScroll = savedInstanceState?.getInt("today_scroll") ?: 0
+        restoredBrowser = savedInstanceState?.getBundle("browser")
+        returnDestination = restoreDestination(savedInstanceState?.getString("return_destination"), AppDestination.TODAY)
+        val requested = restoreDestination(savedInstanceState?.getString("destination"),
+            if (intent.getBooleanExtra(OPEN_SETTINGS, false)) AppDestination.SETTINGS else AppDestination.TODAY)
+        showDestination(if (requested == AppDestination.IMPORT) AppDestination.TODAY else requested)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { back() }
+        })
     }
+
+    companion object { internal const val OPEN_SETTINGS = "open_settings" }
+
+    private fun restoreDestination(value: String?, fallback: AppDestination) =
+        AppDestination.entries.firstOrNull { it.name == value } ?: fallback
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (destination == AppDestination.IMPORT) {
+            importGeneration++
+            pending = null
+            showDestination(importReturn)
+        }
+        if (intent.getBooleanExtra(OPEN_SETTINGS, false)) openSettings() else showDestination(AppDestination.TODAY)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("destination", destination.name)
+        outState.putString("return_destination", returnDestination.name)
+        outState.putInt("today_day", dashboard?.selectedOffset ?: restoredDay)
+        outState.putInt("today_scroll", todayScroll?.scrollY ?: restoredScroll)
+        browser?.let { outState.putBundle("browser", it.saveState()) } ?: restoredBrowser?.let { outState.putBundle("browser", it) }
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onStart() { super.onStart(); handler.post(tick); WidgetUpdater.refresh(this); PreviewUpdater.onStart(this) }
     override fun onStop() { handler.removeCallbacks(tick); super.onStop() }
     override fun onDestroy() { io.shutdown(); db.close(); super.onDestroy() }
@@ -100,31 +122,88 @@ class MainActivity : AppCompatActivity() {
             topMargin = dp(10)
         })
     }
-    private fun clear() { body.removeAllViews(); dashboard = null }
-    private fun showHome() {
-        clear()
-        val table = active
-        if (table == null) {
-            heading("Salah Timetable")
-            paragraph("Offline timetable • Private • No account required")
-            paragraph("No approved timetable. Select a supported local PDF to begin.")
-            button("Choose PDF") { choosePdf() }
-            button("Appearance", primary = false) { showAppearancePicker() }
-            button("Widget settings", primary = false) { WidgetConfigActivity.showPicker(this) }
-            button("App updates", primary = false) { AppUpdates.show(this) }
-            paragraph("Known text-based mosque layouts only. Unsupported PDFs are rejected without replacing your saved data.")
-            return
+    private fun newScroll(): ScrollView = ScrollView(this).apply {
+        setBackgroundColor(backgroundColor)
+        isFillViewport = true
+        body = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(24))
         }
-        dashboard = OfflineDashboard(
-            activity = this,
-            table = table,
-            mosqueName = db.mosqueName() ?: "My Mosque",
-            zone = db.mosqueZone() ?: ZoneId.systemDefault(),
-            onImport = { choosePdf() },
-            onErase = { confirmErase() },
-            onBrowse = { startActivity(Intent(this, TimetableBrowserActivity::class.java)) },
-        )
-        body.addView(dashboard!!.view())
+        addView(body)
+    }
+
+    private fun openSettings() {
+        if (destination != AppDestination.SETTINGS && destination != AppDestination.IMPORT) {
+            returnDestination = destination
+            showDestination(AppDestination.SETTINGS)
+        }
+    }
+
+    private fun back() {
+        when (destination) {
+            AppDestination.SETTINGS -> showDestination(returnDestination)
+            AppDestination.TIMETABLE -> showDestination(AppDestination.TODAY)
+            AppDestination.IMPORT -> {
+                // A cancelled extraction cannot later replace the current screen.
+                importGeneration++
+                pending = null
+                showDestination(importReturn)
+            }
+            AppDestination.TODAY -> finish()
+        }
+    }
+
+    private fun showDestination(requested: AppDestination) {
+        val target = if (requested == AppDestination.TIMETABLE && active == null) AppDestination.TODAY else requested
+        destination = target
+        val table = active
+        when (target) {
+            AppDestination.TODAY -> {
+                val existing = todayScroll
+                val pane = if (existing != null) {
+                    dashboard?.view()
+                    existing
+                } else {
+                    val scroll = newScroll()
+                    if (table == null) {
+                        heading("Salah Timetable")
+                        paragraph("No approved timetable. Select a supported local PDF to begin.")
+                        button("Choose PDF") { choosePdf() }
+                        paragraph("PDFs are processed locally. Unsupported layouts are rejected without replacing your saved data.")
+                    } else {
+                        val view = OfflineDashboard(this, table, db.mosqueName() ?: "My Mosque",
+                            db.mosqueZone() ?: ZoneId.systemDefault(), restoredDay)
+                        dashboard = view
+                        body.addView(view.view())
+                    }
+                    todayScroll = scroll
+                    scroll.post { scroll.scrollTo(0, restoredScroll) }
+                    scroll
+                }
+                shell.show(target, pane, table != null)
+            }
+            AppDestination.TIMETABLE -> {
+                val existing = browser
+                val view = if (existing != null) existing.also { it.refresh() }
+                    else TimetableBrowserPane(this, requireNotNull(table),
+                        db.mosqueName() ?: "My Mosque", db.mosqueZone() ?: ZoneId.systemDefault(), restoredBrowser)
+                        .also { browser = it; restoredBrowser = null }
+                shell.show(target, view.view(), true)
+            }
+            AppDestination.SETTINGS -> shell.show(target, SettingsPane(this, table, { showAppearancePicker() },
+                { choosePdf() }, { confirmErase() }).view(), table != null)
+            AppDestination.IMPORT -> shell.show(target, newScroll(), table != null)
+        }
+    }
+
+    private fun showHome() {
+        todayScroll = null
+        dashboard = null
+        browser = null
+        restoredBrowser = null
+        restoredDay = 0
+        restoredScroll = 0
+        showDestination(AppDestination.TODAY)
     }
 
     private fun showAppearancePicker() {
@@ -160,6 +239,7 @@ class MainActivity : AppCompatActivity() {
                     active = null
                     pending = null
                     WidgetUpdater.refresh(this)
+                    showHome()
                     recreate()
                 } catch (_: Exception) {
                     message("Could not delete saved data; try again")
@@ -178,7 +258,9 @@ class MainActivity : AppCompatActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != pickPdfCode || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
-        clear()
+        importReturn = destination
+        val generation = ++importGeneration
+        showDestination(AppDestination.IMPORT)
         heading("Extracting PDF locally")
         paragraph("Checking published dates and values. Nothing is uploaded.")
         io.execute {
@@ -187,11 +269,12 @@ class MainActivity : AppCompatActivity() {
                 val digest = TextTableParser.sha256(bytes)
                 val pages = PdfTextExtractor.extract(applicationContext, bytes)
                 val imported = PdfTimetableParser.parse(pages, digest)
-                runOnUiThread { pending = imported; showReview(imported) }
+                runOnUiThread { if (!isDestroyed && generation == importGeneration) { pending = imported; showReview(imported) } }
             } catch (error: Exception) {
                 // Never log a PDF or its extracted contents.
                 runOnUiThread {
-                    showHome()
+                    if (isDestroyed || generation != importGeneration) return@runOnUiThread
+                    showDestination(importReturn)
                     MaterialAlertDialogBuilder(this)
                         .setTitle("PDF not imported")
                         .setMessage(if (error is UnrecognisedTimetable) error.message ?: "Unrecognised PDF" else
@@ -202,7 +285,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private fun showReview(candidate: Timetable) {
-        clear()
+        showDestination(AppDestination.IMPORT)
         heading("Review before approving")
         paragraph("Import is not active yet. Review source coverage and sample times.")
         paragraph("Dates: ${candidate.start} – ${candidate.end}; ${candidate.rows.size} rows")
@@ -247,7 +330,7 @@ class MainActivity : AppCompatActivity() {
                 .setMessage("This replaces all previously saved prayer dates in this prototype. No automatic merge is performed.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Replace") { _, _ -> save() }.show()
         }
-        button("Reject this import", primary = false) { pending = null; showHome() }
+        button("Reject this import", primary = false) { pending = null; showDestination(importReturn) }
     }
     private fun saveApproved(table: Timetable, mosqueName: String, zone: ZoneId) {
         try {

@@ -1,0 +1,189 @@
+package io.github.anaschillin.salah.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.TextView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
+import io.github.anaschillin.salah.R
+import io.github.anaschillin.salah.core.DayRow
+import io.github.anaschillin.salah.core.PrayerField
+import io.github.anaschillin.salah.core.Timetable
+import io.github.anaschillin.salah.store.TimetableDb
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AppShellVisualTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val zone = ZoneId.of("Europe/London")
+    @Before fun reset() {
+        app.deleteDatabase("salah_offline.db")
+        app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().clear()
+            .putString(SalahPalette.APPEARANCE_KEY, "midnight").commit()
+        app.getSharedPreferences(TimetableBrowserActivity.PREFS, 0).edit().clear().commit()
+    }
+    @After fun clean() { reset(); app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().clear().commit() }
+    private fun fixture() {
+        val date = LocalDate.now(zone)
+        val times = mapOf(
+            PrayerField.FAJR_BEGIN to LocalTime.of(6, 9), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
+            PrayerField.SUNRISE to LocalTime.of(8, 16), PrayerField.DHUHR_BEGIN to LocalTime.of(12, 11),
+            PrayerField.DHUHR_JAMAAT to LocalTime.of(13, 0), PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 45),
+            PrayerField.ASR_BEGIN to LocalTime.of(14, 11), PrayerField.ASR_JAMAAT to LocalTime.of(15, 0),
+            PrayerField.MAGHRIB_BEGIN to LocalTime.of(15, 57), PrayerField.MAGHRIB_JAMAAT to LocalTime.of(16, 0),
+            PrayerField.ISHA_BEGIN to LocalTime.of(18, 4), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
+        val db = TimetableDb(app)
+        try { db.approve(Timetable((-1L..30L).map { date.plusDays(it) }.filter { it.year == date.year }.map { DayRow(it, times) },
+            "a".repeat(64)), "Sample Mosque", zone) } finally { db.close() }
+    }
+    private fun descendants(view: View): List<View> = listOf(view) +
+        if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
+    private fun measure(activity: MainActivity, widthDp: Int, heightDp: Int): ViewGroup {
+        val root = activity.findViewById<ViewGroup>(R.id.app_shell)
+        val density = activity.resources.displayMetrics.density
+        val w = (widthDp * density).toInt(); val h = (heightDp * density).toInt()
+        repeat(2) {
+            root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, w, h)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        return root
+    }
+    private fun render(root: View, name: String) {
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val folder = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
+        File(folder, "$name.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        bitmap.recycle()
+    }
+    private fun bounds(root: ViewGroup, view: View) = android.graphics.Rect(0, 0, view.width, view.height).also {
+        root.offsetDescendantRectToMyCoords(view, it)
+    }
+    private fun assertNavigation(root: ViewGroup, rail: Boolean) {
+        val nav = root.findViewById<LinearLayout>(R.id.app_navigation)
+        val content = root.findViewById<View>(R.id.app_content)
+        val bar = root.findViewById<View>(R.id.app_toolbar)
+        assertEquals(View.VISIBLE, nav.visibility)
+        assertEquals(if (rail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL, nav.orientation)
+        assertEquals(2, nav.childCount)
+        assertTrue(bounds(root, bar).bottom <= bounds(root, content).top)
+        if (rail) assertTrue(bounds(root, nav).right <= bounds(root, content).left)
+        else assertTrue(bounds(root, content).bottom <= bounds(root, nav).top)
+        for (id in listOf(R.id.nav_today, R.id.nav_timetable)) {
+            val b = root.findViewById<MaterialButton>(id)
+            assertTrue(b.width > 0 && b.height >= 48 * root.resources.displayMetrics.density)
+            val layout = b.layout
+            assertTrue("Complete navigation label: ${b.text}",
+                layout.getLineEnd(layout.lineCount - 1) == b.text.length &&
+                    (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 })
+        }
+    }
+
+    private fun assertSettingsHorizontalFit(root: ViewGroup) {
+        val scroll = descendants(root).filterIsInstance<ScrollView>().single()
+        val content = scroll.getChildAt(0) as ViewGroup
+        val b = bounds(root, content)
+        val viewport = bounds(root, scroll)
+        val left = maxOf(viewport.left + scroll.paddingLeft, b.left + content.paddingLeft)
+        val right = minOf(viewport.right - scroll.paddingRight, b.right - content.paddingRight)
+        assertTrue("Settings viewport must have usable width", right > left)
+        for (view in descendants(content).filterIsInstance<TextView>()) {
+            val actual = bounds(root, view)
+            assertTrue("Settings field is clipped horizontally: ${view.text} at $actual outside $left..$right",
+                actual.left >= left && actual.right <= right && actual.width() > 0)
+        }
+    }
+
+    @Test fun phoneKeepsNavFixedAndSettingsReturnToSelectedDay() {
+        fixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = measure(activity, 360, 800)
+            assertNavigation(root, false)
+            render(root, "app-shell-today-phone")
+            descendants(root).filterIsInstance<MaterialButton>().first { it.text == "Tomorrow" }.performClick()
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 800)
+            assertEquals(View.GONE, root.findViewById<View>(R.id.app_navigation).visibility)
+            assertSettingsHorizontalFit(root)
+            render(root, "app-shell-settings-phone")
+            descendants(root).filterIsInstance<MaterialSwitch>().first { it.text == "Use 24-hour clock" }.isChecked = false
+            assertFalse(app.getSharedPreferences(OfflineDashboard.PREFS, 0).getBoolean("use_24h", true))
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 800)
+            assertTrue(descendants(root).filterIsInstance<MaterialButton>().first { it.text == "Tomorrow" }.isSelected)
+            root.findViewById<View>(R.id.nav_timetable).performClick()
+            measure(activity, 360, 800)
+            assertTrue(root.findViewById<View>(R.id.nav_timetable).isSelected)
+            assertTrue(descendants(root).any { it is ListView })
+            render(root, "app-shell-timetable-phone")
+            root.findViewById<View>(R.id.nav_today).performClick()
+            assertTrue(descendants(root).filterIsInstance<MaterialButton>().first { it.text == "Tomorrow" }.isSelected)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w720dp-h1000dp-notnight-xhdpi")
+    fun wideWindowUsesRailAndRetainsDestinationOnRecreation() {
+        fixture()
+        app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().putString(SalahPalette.APPEARANCE_KEY, "ivory").commit()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            var root = measure(controller.get(), 720, 1000)
+            assertNavigation(root, true)
+            render(root, "app-shell-today-tablet")
+            root.findViewById<View>(R.id.nav_timetable).performClick()
+            measure(controller.get(), 720, 1000)
+            render(root, "app-shell-timetable-tablet")
+            controller.recreate()
+            root = measure(controller.get(), 720, 1000)
+            assertTrue(root.findViewById<View>(R.id.nav_timetable).isSelected)
+            assertTrue(descendants(root).any { it is ListView })
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            root = measure(controller.get(), 720, 1000)
+            assertSettingsHorizontalFit(root)
+            render(root, "app-shell-settings-tablet")
+            controller.recreate()
+            root = measure(controller.get(), 720, 1000)
+            assertTrue(descendants(root).filterIsInstance<TextView>().any { it.text == "Home-screen widgets" })
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            assertTrue(root.findViewById<View>(R.id.nav_timetable).isSelected)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun emptyStateHasWorkingSettingsWithoutEmptyDestinations() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val root = measure(controller.get(), 360, 800)
+            assertEquals(View.GONE, root.findViewById<View>(R.id.app_navigation).visibility)
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            assertTrue(descendants(root).filterIsInstance<TextView>().any { it.text == "Manage widgets" })
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            assertTrue(descendants(root).filterIsInstance<MaterialButton>().any { it.text == "Choose PDF" })
+        } finally { controller.pause().stop().destroy() }
+    }
+}
