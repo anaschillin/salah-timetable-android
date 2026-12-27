@@ -42,23 +42,22 @@ object WidgetLayoutPolicy {
         val timeHeight: Float,
         val labelCap: Int,
         val timeCap: Int,
-        val allowSplitMeridiem: Boolean,
-        val fillSelectedColumn: Boolean
+        val allowSplitMeridiem: Boolean
     )
 
-    fun strip(widthDp: Int, heightDp: Int, both: Boolean): Strip {
+    fun strip(widthDp: Int, heightDp: Int, both: Boolean, dated: Boolean = false): Strip {
         val width = widthDp.takeIf { it > 0 } ?: 286
         val fallback = widthDp in 1..230 || heightDp in 1..62
         // An inline 48dp action gets its own row rather than covering a prayer cell.
         // Short/standard strips rely on automatic updates and tap-to-open.
         val refresh = !fallback && width >= 270 && heightDp >= 200
-        val body = (heightDp - 2 * WidgetSizing.insetVertical(heightDp) - (if (refresh) 48 else 16)).coerceAtLeast(20)
+        val body = (heightDp - 2 * WidgetSizing.insetVertical(heightDp) - (if (refresh) 48 else if (dated) 16 else 0) - 6).coerceAtLeast(20)
         return Strip(fallback, refresh, (width - 24) / 5f - 6f,
             body * (if (both) 1.25f / 3.25f else 0.42f),
             body * (if (both) 1f / 3.25f else 0.58f),
             WidgetSizing.grow(14, if (heightDp < 112) 15 else 18, body.toFloat(), 44f, 18f),
             WidgetSizing.grow(16, if (heightDp < 112) 19 else 24, body.toFloat(), 44f, 10f),
-            heightDp >= 112, !fallback && heightDp < 112)
+            heightDp >= 112)
     }
 
     /**

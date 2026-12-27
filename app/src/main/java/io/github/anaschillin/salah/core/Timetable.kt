@@ -69,14 +69,15 @@ object PrayerEvents {
                     (field !in listOf(PrayerField.DHUHR_JAMAAT, PrayerField.JUMUAH_JAMAAT) ||
                         field == middayJamaatField(row))
             }
-            .mapNotNull { (field, time) ->
-                // A published wall-clock time has no offset. Never silently move a
-                // prayer in a DST gap or choose one of two ambiguous occurrences.
-                val local = row.date.atTime(time)
-                val offset = zone.rules.getValidOffsets(local).singleOrNull()
-                    ?: return@mapNotNull null
-                PrayerEvent(field, ZonedDateTime.ofStrict(local, offset, zone))
-            }
+            .mapNotNull { (field, _) -> publishedEvent(row, field, zone) }
+
+    /** Resolve only a unique published local time; reject DST gaps and overlaps. */
+    fun publishedEvent(row: DayRow, field: PrayerField, zone: ZoneId): PrayerEvent? {
+        val time = row.times[field] ?: return null
+        val local = row.date.atTime(time)
+        val offset = zone.rules.getValidOffsets(local).singleOrNull() ?: return null
+        return PrayerEvent(field, ZonedDateTime.ofStrict(local, offset, zone))
+    }
 
     /** Never skip a missing civil day and misrepresent a future event as the next prayer. */
     fun next(timetable: Timetable, zone: ZoneId, now: Instant, jamaat: Boolean): PrayerEvent? {
