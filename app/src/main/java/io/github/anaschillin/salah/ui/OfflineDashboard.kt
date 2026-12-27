@@ -9,14 +9,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import android.widget.LinearLayout
-import android.widget.RadioGroup
-import android.widget.ScrollView
 import android.widget.TextView
 import io.github.anaschillin.salah.core.DashboardLogic
 import io.github.anaschillin.salah.core.DashboardLogic.Highlight
@@ -27,8 +22,6 @@ import io.github.anaschillin.salah.core.IslamicNight
 import io.github.anaschillin.salah.core.PrayerTimeline
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
-import io.github.anaschillin.salah.widget.WidgetUpdater
-import io.github.anaschillin.salah.widget.WidgetConfigActivity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -46,9 +39,7 @@ class OfflineDashboard(
     private val table: Timetable,
     private val mosqueName: String,
     private val zone: ZoneId,
-    private val onImport: () -> Unit,
-    private val onErase: () -> Unit,
-    private val onBrowse: () -> Unit,
+    initialOffset: Int = 0,
     private val nowProvider: () -> Instant = Instant::now,
 ) {
     private val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -57,7 +48,8 @@ class OfflineDashboard(
     private val pale = SalahPalette.muted(activity)
     private val green = SalahPalette.primary(activity)
     private val stroke = SalahPalette.outline(activity)
-    private var offset = 0
+    private var offset = initialOffset.coerceIn(-1, 1)
+    val selectedOffset: Int get() = offset
     private var lastToday: LocalDate = nowProvider().atZone(zone).toLocalDate()
     private var clock: TextView? = null
     // Cached at draw time. Compare current events every tick so an event crossing,
@@ -191,8 +183,6 @@ class OfflineDashboard(
         lastPlacement = placement
         header()
         add(root, space(12))
-        browserTabs()
-        add(root, space(12))
         dateTabs()
         add(root, space(12))
         dateTitle(date)
@@ -227,15 +217,7 @@ class OfflineDashboard(
                 add(root, details(day))
             }
         }
-        add(root, space(18))
-        add(root, action("Import / replace PDF", primary = true, onClick = onImport))
-        add(root, action("App updates  •  version & downloads") { AppUpdates.show(activity) }, 10)
-        add(root, action("Delete saved timetable", onClick = onErase), 10)
-        add(root, space(18))
-        add(root, text("Stored privately on this device • No internet permission", 12f, pale).apply {
-            gravity = Gravity.CENTER
-        })
-        add(root, space(14))
+        add(root, space(8))
         updateCounters(now)
     }
 
@@ -253,29 +235,9 @@ class OfflineDashboard(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
             addView(clock)
-            val options = text("Display options  ⚙", 12f, green, true).apply {
-                minimumHeight = dp(48)
-                gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                setPadding(dp(8), 0, 0, 0)
-                setOnClickListener { settingsDialog() }
-                isClickable = true
-                isFocusable = true
-                contentDescription = "Open display settings"
-            }
-            addView(options)
         }
         horizontal.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(horizontal)
-    }
-
-    /** Main app tabs remain separate from the Yesterday/Today/Tomorrow day switcher. */
-    private fun browserTabs() {
-        val bar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        bar.addView(action("Dashboard", primary = true) { },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(7) })
-        bar.addView(action("Timetable") { onBrowse() },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(bar)
     }
 
     /** Keep the original soft segmented day selector, backed by Material buttons. */
@@ -535,94 +497,4 @@ class OfflineDashboard(
         add(this, text("Timezone: ${zone.id}  •  Hijri date is calculated and may differ from moonsighting.", 11f, pale), 6)
     }
 
-    private fun settingsDialog() {
-        val scroll = ScrollView(activity)
-        val box = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(8), dp(22), dp(8))
-        }
-        scroll.addView(box)
-        val choice = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
-        val current = runCatching { Mode.valueOf(prefs.getString(MODE, Mode.STANDARD.name) ?: Mode.STANDARD.name) }
-            .getOrDefault(Mode.STANDARD)
-        val ids = mutableMapOf<Mode, Int>()
-        Mode.entries.forEach { mode ->
-            val id = View.generateViewId()
-            ids[mode] = id
-            val description = when (mode) {
-                Mode.COMPACT -> "Compact — combined summary, optional timetable"
-                Mode.STANDARD -> "Standard — live cards and daily timetable"
-                Mode.DETAILED -> "Detailed — includes published metadata"
-            }
-            choice.addView(MaterialRadioButton(activity).apply { this.id = id; text = description; setTextColor(ink); isChecked = mode == current })
-        }
-        // Appearance is shared with the year browser and persists across restarts.
-        val currentAppearance = SalahPalette.appearance(activity)
-        val appearanceGroup = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
-        val appearanceIds = mutableMapOf<String, Int>()
-        SalahPalette.Theme.entries.map { it.key to it.title }.forEach { (value, description) ->
-            val id = View.generateViewId()
-            appearanceIds[value] = id
-            appearanceGroup.addView(MaterialRadioButton(activity).apply {
-                this.id = id
-                text = description
-                setTextColor(ink)
-                isChecked = value == currentAppearance
-                setPadding(0, dp(5), 0, dp(5))
-            })
-        }
-        box.addView(text("Appearance", 15f, ink, true))
-        box.addView(appearanceGroup)
-        add(box, text("Widgets can inherit this theme or use their own. Dynamic uses wallpaper colours on Android 12+ and otherwise follows System.", 12f, pale), 4)
-        add(box, space(12))
-        box.addView(text("Layout", 15f, ink, true))
-        box.addView(choice)
-        fun option(label: String, key: String, default: Boolean): MaterialSwitch {
-            val toggle = MaterialSwitch(activity).apply {
-                text = label
-                setTextColor(ink)
-                isChecked = prefs.getBoolean(key, default)
-                setPadding(0, dp(10), 0, dp(10))
-            }
-            box.addView(toggle)
-            return toggle
-        }
-        val timeline = option("Show prayer-day timeline", SHOW_TIMELINE, true)
-        val next = option("Show next Salah", SHOW_NEXT, true)
-        val nextJamaat = option("Show next Jamaat", SHOW_NEXT_JAMAAT, true)
-        val previous = option("Show previous Jamaat", SHOW_PREVIOUS, true)
-        val hijri = option("Show calculated Hijri date", HIJRI, true)
-        val night = option("Show Islamic night times", SHOW_NIGHT, true)
-        val hour24 = option("Use 24-hour clock", USE_24H, true)
-        val installedVersion = runCatching {
-            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
-        }.getOrNull() ?: "Unknown"
-        add(box, text("Installed preview: $installedVersion", 12f, pale), 8)
-        add(box, text("Approved source: ${table.rows.size} dates • SHA-256 ${table.sourceHash.take(12)}…", 12f, pale), 6)
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("Display options")
-            .setView(scroll)
-            .setNeutralButton("Widgets") { _, _ -> WidgetConfigActivity.showPicker(activity) }
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Apply") { _, _ ->
-                val selected = ids.entries.firstOrNull { it.value == choice.checkedRadioButtonId }?.key ?: current
-                val chosenAppearance = appearanceIds.entries.firstOrNull {
-                    it.value == appearanceGroup.checkedRadioButtonId
-                }?.key ?: currentAppearance
-                prefs.edit()
-                    .putString(SalahPalette.APPEARANCE_KEY, chosenAppearance)
-                    .putString(MODE, selected.name)
-                    .putBoolean(SHOW_TIMELINE, timeline.isChecked)
-                    .putBoolean(SHOW_NEXT, next.isChecked)
-                    .putBoolean(SHOW_NEXT_JAMAAT, nextJamaat.isChecked)
-                    .putBoolean(SHOW_PREVIOUS, previous.isChecked)
-                    .putBoolean(HIJRI, hijri.isChecked)
-                    .putBoolean(SHOW_NIGHT, night.isChecked)
-                    .putBoolean(USE_24H, hour24.isChecked)
-                    .apply()
-                WidgetUpdater.refresh(activity)
-                if (chosenAppearance != currentAppearance) activity.recreate() else draw()
-            }.create()
-        dialog.show()
-    }
 }

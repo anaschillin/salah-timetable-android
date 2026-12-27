@@ -69,7 +69,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 - Reuse the shared domain model developed for the app Today timeline ([A17](implementation-roadmap.md)). Original 4×1 and 4×2 layouts, adapting to actual host dp, with a concise next-event hero and chronological prayer markers. Distinguish published Beginning from Jamaat (configurable per placement, both when legible), optional published Sunrise, and past/next markers with text and shape as well as colour. Use the shared theme system.
 - Preserve required future dates and distinguish missing/expired coverage; do not infer solar positions, prayer completion, or a calculated prayer timetable. The widget displays snapshot progress/countdown with honest refresh semantics under W1–W3; no new permission, background loop or networking. Use an accessible text equivalent if a custom drawable/bitmap is chosen.
-- Use a short next-event fallback for cramped hosts or marker collisions, not illegible times or dropped enabled event types. Keep new provider/instance preferences separate from the existing five widgets; test 12/24-hour, display/font scaling and light/dark/AMOLED/Dynamic colour schemes. Optional hub timeline module only after standalone acceptance.
+- Use a short next-event fallback for cramped hosts or marker collisions, not illegible times or dropped enabled event types. Keep new provider/instance preferences separate from the existing five widgets; test 12/24-hour, display/font scaling and light/dark/AMOLED/Dynamic colour schemes. The latest supplied concept also suggests a vertical prayer timeline in the large hub; evaluate an original optional module after standalone acceptance, with exact aligned times and independent event states. Do not duplicate an existing timetable or force the module on legacy placements.
 
 **Acceptance:** pure chronological-position and event-state tests, independent modes, Friday, DST, after Isha/next-day, missing/read-failure/expiry, simultaneous or closely spaced events, minimum/expanded native renders, launch/configure/resize/reapply on Samsung and another launcher where available. Confirm the rail does not imply prayer performance or real-time widget updates. Preserve all existing placements and local data.
 
@@ -77,7 +77,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 - Design an original circular next-event countdown widget, with optional simple prayer icons and an event-progress indicator. Choose a clearly defined interval from actual published events, not an inferred Jamaat or fabricated prayer window.
 - Reuse approved data and W2 expiry constraints. Prefer native host rendering with static snapshot fallback; no per-second background tasks, new permission or copied artwork.
-- Consider optional icons and a progress treatment for existing widgets only where space/contrast tests support them.
+- Consider optional icons and a progress treatment for existing widgets only where space/contrast tests support them. The supplied square-widget concept suggests a five-point chronological indicator; investigate it as an opt-in variant with explicit elapsed-time semantics, not a prayer-completion tracker. Preserve the existing refresh action.
 
 **Acceptance:** measured native renders for square and stretched bounds, missing/expired data, 12/24h, Friday and midnight rollover; no negative or falsely live countdown or invisible label. Physical launcher and battery tests before merge. Watch companion is tracked separately in [A11](implementation-roadmap.md).
 

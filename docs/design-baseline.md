@@ -55,7 +55,7 @@ Introduce only working destinations, progressively:
 - **Masajid:** saved primary/secondary mosques, approved timetable imports, temporary holiday selection with explicit return/expiry, optional location search. A directory listing is not a verified timetable.
 - Settings via top bar; Ramadan as a contextual mode, not a separate permanent tab. Active audio mini-player only when playback exists; a fullscreen reader may hide navigation.
 
-Use bottom navigation in compact phone windows and a rail with list-detail/supporting panes where larger windows permit. Preserve navigation, source selection and reading state after rotate, resize and process recreation. Do not expose empty destinations prematurely.
+Phase 2B initially exposes Today and Timetable as the two working primary destinations, a fixed top-bar Settings action, and bottom navigation below 600dp of available width or a side rail at/above 600dp. Do not show navigation for empty first-run or subordinate Settings/import screens. Revisit the navigation model when future destinations are ready. Use list-detail/supporting panes where larger windows permit. Preserve navigation, source selection and reading state after rotate, resize and process recreation. Do not expose empty destinations prematurely.
 
 ### Prayer-day timeline (A17 / W13)
 
@@ -86,7 +86,7 @@ Initial Phase 1 thresholds are tunable hypotheses, not device guarantees: nomina
 
 - Phase 1: responsive widget policy, strip/upcoming and dashboard refinements (W8/W6/W12); owner-approved merge complete; remaining device coverage is tracked in the roadmaps. Keep native render tests. Remaining square and filmstrip refinements are non-blocking W8 follow-ups.
 - Phase 2A (implementation preview; device acceptance required): Today-first layout and app prayer-day timeline (A3/A17), using shared semantic tokens and existing approved timetable model.
-- Phase 2B: adaptive app shell, working navigation and settings layout (A3); avoid empty future destinations.
+- Phase 2B (implementation preview; device acceptance required): adaptive app shell, working Today/Timetable navigation and grouped Settings (A3); verify date/position retention and import/reject, no empty future destinations.
 - Phase 2C: original standalone prayer timeline widget (W13), reusing the shared timeline model and approved snapshot semantics; optional dashboard module only after device acceptance.
 - Phase 3: lossless multi-mosque migration, primary/secondary/holiday and Ramadan (A7/A8/A2); current source and security audits remain release blockers.
 - Phase 4: licensed 13-line reader and local bookmarks (A12), Duas/adhkar and FCPM (A13/A14).

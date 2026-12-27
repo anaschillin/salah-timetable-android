@@ -52,7 +52,7 @@ class TodayVisualTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
-            val root = OfflineDashboard(activity, timetable, "My Mosque", zone, {}, {}, {}, { now }).view()
+            val root = OfflineDashboard(activity, timetable, "My Mosque", zone, nowProvider = { now }).view()
             val w = (widthDp * activity.resources.displayMetrics.density).toInt()
             root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
