@@ -203,41 +203,19 @@ class DashboardLogicTest {
                 Instant.parse("2026-11-06T12:00:00Z"), true)?.field)
     }
 
-    @Test fun responsivePlacementMatchesHomeAssistantSummaryPrinciples() {
-        val placement = DashboardLogic::summaryPlacement
-        assertEquals(DashboardLogic.SummaryArrangement.HIDDEN,
-            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.STANDARD, false, false).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.COMPACT,
-            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.COMPACT, true, true).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
-            DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.STANDARD, true, true).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.PAIRED,
-            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.DETAILED, true, true).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
-            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.STANDARD, true, false).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
-            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.STANDARD, false, true).arrangement)
-        assertTrue(DashboardLogic.summaryPlacement(380, DashboardLogic.Mode.DETAILED, false, true).timesOnRight)
-        assertFalse(DashboardLogic.summaryPlacement(310, DashboardLogic.Mode.DETAILED, false, true).timesOnRight)
-        assertFalse(DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.DETAILED, true, true).timesOnRight)
+    @Test fun summaryPairsOnlyUpcomingEventsWhenTheyFit() {
+        fun placement(width: Int, scale: Float, next: Boolean, previous: Boolean, jamaat: Boolean) =
+            DashboardLogic.summaryPlacement(width, scale, next, previous, jamaat)
+        assertEquals(DashboardLogic.SummaryArrangement.HIDDEN, placement(380, 1f, false, false, false))
+        assertEquals(DashboardLogic.SummaryArrangement.SINGLE, placement(380, 1f, false, true, false))
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED, placement(700, 1f, true, true, false))
+        assertEquals(DashboardLogic.SummaryArrangement.PAIRED, placement(320, 1f, true, true, true))
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED, placement(319, 1f, true, true, true))
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED, placement(380, 1.5f, true, false, true))
+        assertEquals(DashboardLogic.SummaryArrangement.PAIRED, placement(700, 2f, true, false, true))
     }
 
-    @Test fun arrangementUsesContentWidthAndNotDeviceClassification() {
-        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
-            DashboardLogic.summaryPlacement(619, DashboardLogic.Mode.STANDARD, true, true).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.PAIRED,
-            DashboardLogic.summaryPlacement(620, DashboardLogic.Mode.STANDARD, true, true).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.COMPACT,
-            DashboardLogic.summaryPlacement(800, DashboardLogic.Mode.COMPACT, true, true).arrangement)
-    }
-
-    @Test fun sunriseIsPlacedDirectlyBeneathFajrOnlyInDetailedMode() {
-        assertEquals(DashboardLogic.SunrisePosition.FAJR_SUBROW,
-            DashboardLogic.sunrisePosition(DashboardLogic.Mode.DETAILED))
-        assertEquals(DashboardLogic.SunrisePosition.FOOTER,
-            DashboardLogic.sunrisePosition(DashboardLogic.Mode.STANDARD))
-        assertEquals(DashboardLogic.SunrisePosition.FOOTER,
-            DashboardLogic.sunrisePosition(DashboardLogic.Mode.COMPACT))
+    @Test fun sunriseRemainsContextNotAnAdditionalPrayer() {
         val withSunrise = DayRow(LocalDate.of(2026, 11, 8), mapOf(
             PrayerField.FAJR_BEGIN to LocalTime.of(5, 17),
             PrayerField.FAJR_JAMAAT to LocalTime.of(6, 40),
@@ -327,14 +305,13 @@ class DashboardLogicTest {
     }
 
     @Test fun summaryPlacementSupportsAllThreeIndependentSwitches() {
-        val mode = DashboardLogic.Mode.STANDARD
         assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
-            DashboardLogic.summaryPlacement(380, mode, false, false, true).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
-            DashboardLogic.summaryPlacement(380, mode, true, true, true).arrangement)
+            DashboardLogic.summaryPlacement(380, 1f, false, false, true))
+        assertEquals(DashboardLogic.SummaryArrangement.SINGLE,
+            DashboardLogic.summaryPlacement(380, 1f, true, false, false))
         assertEquals(DashboardLogic.SummaryArrangement.PAIRED,
-            DashboardLogic.summaryPlacement(700, mode, true, true, true).arrangement)
-        assertEquals(DashboardLogic.SummaryArrangement.COMPACT,
-            DashboardLogic.summaryPlacement(700, DashboardLogic.Mode.COMPACT, true, true, true).arrangement)
+            DashboardLogic.summaryPlacement(380, 1f, true, true, true))
+        assertEquals(DashboardLogic.SummaryArrangement.STACKED,
+            DashboardLogic.summaryPlacement(300, 1f, true, true, true))
     }
 }
