@@ -79,17 +79,23 @@ internal class SettingsPane(
         }, LinearLayout.LayoutParams(full, wrap))
     }
 
-    fun view(): View = ScrollView(activity).apply {
+    fun view(): View = object : ScrollView(activity) {
+        // Set responsive padding during measurement, before laying out the
+        // child. Mutating the child's padding after layout can clip both sides
+        // for a frame (and on some hosts until the next relayout).
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val available = View.MeasureSpec.getSize(widthMeasureSpec)
+            val inset = maxOf(0, (available - dp(640)) / 2)
+            if (paddingLeft != inset || paddingRight != inset) setPadding(inset, 0, inset, 0)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }.apply {
         isFillViewport = true
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(24))
         }
         addView(root)
-        addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
-            val inset = maxOf(dp(16), (right - left - dp(640)) / 2)
-            if (root.paddingLeft != inset) root.setPadding(inset, 0, inset, dp(24))
-        }
         val appearance = group(root, "Appearance")
         action(appearance, "Theme · ${SalahPalette.selectedTheme(activity).title}", onAppearance)
         info(appearance, "Widgets may inherit the app theme or use an independent theme.")

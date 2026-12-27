@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -101,6 +102,21 @@ class AppShellVisualTest {
         }
     }
 
+    private fun assertSettingsHorizontalFit(root: ViewGroup) {
+        val scroll = descendants(root).filterIsInstance<ScrollView>().single()
+        val content = scroll.getChildAt(0) as ViewGroup
+        val b = bounds(root, content)
+        val viewport = bounds(root, scroll)
+        val left = maxOf(viewport.left + scroll.paddingLeft, b.left + content.paddingLeft)
+        val right = minOf(viewport.right - scroll.paddingRight, b.right - content.paddingRight)
+        assertTrue("Settings viewport must have usable width", right > left)
+        for (view in descendants(content).filterIsInstance<TextView>()) {
+            val actual = bounds(root, view)
+            assertTrue("Settings field is clipped horizontally: ${view.text} at $actual outside $left..$right",
+                actual.left >= left && actual.right <= right && actual.width() > 0)
+        }
+    }
+
     @Test fun phoneKeepsNavFixedAndSettingsReturnToSelectedDay() {
         fixture()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -113,6 +129,7 @@ class AppShellVisualTest {
             root.findViewById<View>(R.id.app_toolbar_action).performClick()
             measure(activity, 360, 800)
             assertEquals(View.GONE, root.findViewById<View>(R.id.app_navigation).visibility)
+            assertSettingsHorizontalFit(root)
             render(root, "app-shell-settings-phone")
             descendants(root).filterIsInstance<MaterialSwitch>().first { it.text == "Use 24-hour clock" }.isChecked = false
             assertFalse(app.getSharedPreferences(OfflineDashboard.PREFS, 0).getBoolean("use_24h", true))
@@ -148,6 +165,7 @@ class AppShellVisualTest {
             assertTrue(descendants(root).any { it is ListView })
             root.findViewById<View>(R.id.app_toolbar_action).performClick()
             root = measure(controller.get(), 720, 1000)
+            assertSettingsHorizontalFit(root)
             render(root, "app-shell-settings-tablet")
             controller.recreate()
             root = measure(controller.get(), 720, 1000)
