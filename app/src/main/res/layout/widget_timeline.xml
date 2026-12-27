@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_body" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_background"
+    android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+    <LinearLayout android:id="@+id/timeline_header" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical|end" android:visibility="gone">
+        <TextView android:id="@+id/widget_mosque" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:textColor="@color/widget_ink" android:textSize="13sp" android:maxLines="1"
+            android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold"/>
+        <TextView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp"
+            android:visibility="gone" android:gravity="center" android:text="↻" android:textColor="@color/widget_accent"
+            android:textSize="20sp" android:textStyle="bold" android:contentDescription="Refresh prayer widget"/>
+    </LinearLayout>
+    <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center" android:textColor="@color/widget_ink"
+        android:includeFontPadding="false" android:textSize="14sp" android:maxLines="5" android:breakStrategy="simple"
+        android:text="Loading timetable…"/>
+    <LinearLayout android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:visibility="gone">
+        <TextView android:id="@+id/timeline_begin_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/widget_ink" android:textStyle="bold" android:textSize="14sp" android:maxLines="1"
+            android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:breakStrategy="simple" android:visibility="gone"/>
+        <ImageView android:id="@+id/timeline_begin_rail" android:layout_width="match_parent" android:layout_height="20dp"
+            android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
+        <TextView android:id="@+id/timeline_jamaat_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/widget_ink" android:textStyle="bold" android:textSize="14sp" android:maxLines="1"
+            android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:breakStrategy="simple" android:visibility="gone"/>
+        <ImageView android:id="@+id/timeline_jamaat_rail" android:layout_width="match_parent" android:layout_height="20dp"
+            android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
+        <LinearLayout android:id="@+id/timeline_values" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
+            <TextView android:id="@+id/timeline_value_0" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="12sp"
+                android:fontFeatureSettings="tnum" android:maxLines="3" android:breakStrategy="simple"/>
+            <TextView android:id="@+id/timeline_value_1" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="12sp"
+                android:fontFeatureSettings="tnum" android:maxLines="3" android:breakStrategy="simple"/>
+            <TextView android:id="@+id/timeline_value_2" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="12sp"
+                android:fontFeatureSettings="tnum" android:maxLines="3" android:breakStrategy="simple"/>
+            <TextView android:id="@+id/timeline_value_3" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="12sp"
+                android:fontFeatureSettings="tnum" android:maxLines="3" android:breakStrategy="simple"/>
+            <TextView android:id="@+id/timeline_value_4" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="12sp"
+                android:fontFeatureSettings="tnum" android:maxLines="3" android:breakStrategy="simple"/>
+        </LinearLayout>
+        <TextView android:id="@+id/timeline_stamp" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:textColor="@color/widget_muted" android:textSize="10sp" android:maxLines="1"
+            android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
+    </LinearLayout>
+</LinearLayout>

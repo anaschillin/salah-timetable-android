@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical"
+    android:background="@drawable/widget_background" android:padding="12dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Next Jamaat · Asr 15:00" android:textColor="@color/widget_ink"
+        android:includeFontPadding="false" android:textStyle="bold" android:textSize="14sp" android:maxLines="1"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="20dp"
+        android:src="@drawable/widget_timeline_preview_rail" android:scaleType="fitXY"
+        android:contentDescription="Example elapsed prayer day rail"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="▲ As of Thu 24 Dec · 14:55" android:textColor="@color/widget_muted"
+        android:includeFontPadding="false" android:textSize="10sp" android:gravity="center"/>
+</LinearLayout>

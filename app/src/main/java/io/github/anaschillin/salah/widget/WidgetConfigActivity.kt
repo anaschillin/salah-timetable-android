@@ -32,7 +32,8 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
     UPCOMING("Next Salah and Jamaat", UpcomingPrayerWidget::class.java, 286, 76),
     SQUARE("Next Jamaat countdown", SquareJamaatWidget::class.java, 144, 160),
     STRIP("Five-prayer Jamaat strip", JamaatStripWidget::class.java, 286, 76),
-    HUB("Salah dashboard", DashboardHubWidget::class.java, 320, 360);
+    HUB("Salah dashboard", DashboardHubWidget::class.java, 320, 360),
+    TIMELINE("Prayer day timeline", PrayerTimelineWidget::class.java, 286, 76);
 
     fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance, widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews =
         when (this) {
@@ -41,6 +42,7 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
             SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance, w, h)
             STRIP -> WidgetUpdater.stripViews(context, snapshot, w, appearance, h)
             HUB -> WidgetUpdater.hubViews(context, snapshot, w, h, appearance, widgetId)
+            TIMELINE -> TimelineWidgetRenderer.views(context, snapshot, w, h, appearance)
         }
 
     companion object {
@@ -212,12 +214,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         body.addView(text("Text still fits automatically when the widget is resized.", 12f))
         body.addView(text("Content", 18f))
         if (kind != WidgetKind.STRIP) toggle("Show mosque name", appearance.showMosque) { appearance = appearance.copy(showMosque = it) }
-        if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE || kind == WidgetKind.HUB)
+        if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE)
             toggle("Show approximate countdown", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
-        if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP || kind == WidgetKind.HUB)
+        if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE)
             toggle("Dim passed prayers", appearance.dimPast) { appearance = appearance.copy(dimPast = it) }
-        if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB) {
-            body.addView(text("Filmstrip times", 16f))
+        if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE) {
+            body.addView(text(if (kind == WidgetKind.TIMELINE) "Timeline times" else "Filmstrip times", 16f))
             val content = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
             val contentIds = WidgetAppearance.StripContent.entries.associateWith { View.generateViewId() }
             for ((mode, viewId) in contentIds) {
