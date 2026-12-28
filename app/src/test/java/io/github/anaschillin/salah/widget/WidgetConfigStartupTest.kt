@@ -129,11 +129,9 @@ class WidgetConfigStartupTest {
                     }
                 }
                 if (kind == WidgetKind.TIMELINE) {
-                    val timeline = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Timeline" }
-                    assertTrue(timeline.isChecked)
-                    val table = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Table" }
-                    table.performClick()
-                    assertTrue(table.isChecked)
+                    assertFalse(views.filterIsInstance<MaterialRadioButton>().any {
+                        it.text.toString() in listOf("Timeline", "Table")
+                    })
                 }
                 if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE) {
                     val both = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Beginning and Jamaat" }
@@ -157,14 +155,18 @@ class WidgetConfigStartupTest {
         val defaults = WidgetAppearance.read(app, 100, WidgetKind.TIMELINE)
         assertEquals(WidgetAppearance.Theme.MIDNIGHT, defaults.theme)
         assertEquals(WidgetAppearance.StripContent.BOTH, defaults.stripContent)
-        assertEquals(WidgetAppearance.TimelineStyle.TIMELINE, defaults.timelineStyle)
         val legacy = WidgetAppearance(theme = WidgetAppearance.Theme.LIGHT,
             stripContent = WidgetAppearance.StripContent.BEGINNING)
         WidgetAppearance.save(app, 100, legacy)
         assertEquals(legacy, WidgetAppearance.read(app, 100, WidgetKind.TIMELINE))
-        val table = defaults.copy(timelineStyle = WidgetAppearance.TimelineStyle.TABLE)
-        WidgetAppearance.save(app, 101, table)
-        assertEquals(table, WidgetAppearance.read(app, 101, WidgetKind.TIMELINE))
+        // Legacy placements may have saved either style. Ignore only that
+        // obsolete key and retain the independent time/theme preferences.
+        val previous = defaults.copy(theme = WidgetAppearance.Theme.AMOLED,
+            showCountdown = false, stripContent = WidgetAppearance.StripContent.JAMAAT)
+        WidgetAppearance.save(app, 101, previous)
+        app.getSharedPreferences("widget_appearance", android.content.Context.MODE_PRIVATE)
+            .edit().putString("101_timeline_style", "TABLE").apply()
+        assertEquals(previous, WidgetAppearance.read(app, 101, WidgetKind.TIMELINE))
         assertEquals(legacy, WidgetAppearance.read(app, 100, WidgetKind.TIMELINE))
         WidgetAppearance.remove(app, intArrayOf(101))
         assertEquals(defaults, WidgetAppearance.read(app, 101, WidgetKind.TIMELINE))

@@ -95,5 +95,10 @@ class WidgetLayoutPolicyTest {
         assertTrue(WidgetLayoutPolicy.mosque(286, 256, false).grid)
         assertFalse(WidgetLayoutPolicy.mosque(200, 256, true).grid)
         assertTrue(WidgetLayoutPolicy.mosque(200, 256, true).railHeight > 0)
+        assertTrue(WidgetLayoutPolicy.mosqueShort(64))
+        assertTrue(WidgetLayoutPolicy.mosqueShort(76))
+        assertFalse(WidgetLayoutPolicy.mosqueShort(130))
+        assertTrue(WidgetLayoutPolicy.mosqueBreakpoints.any { (w, h) -> w <= 286 && h <= 64 })
+        assertTrue(WidgetLayoutPolicy.mosqueBreakpoints.size < 16)
     }
 }

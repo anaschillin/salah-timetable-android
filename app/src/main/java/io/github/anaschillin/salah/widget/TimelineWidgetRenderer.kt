@@ -46,7 +46,6 @@ internal object TimelineWidgetRenderer {
         val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
         val jamaatFocus = appearance.stripContent != WidgetAppearance.StripContent.BEGINNING
         val showBeginning = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
-        val tableStyle = appearance.timelineStyle == WidgetAppearance.TimelineStyle.TABLE
         val data = snapshot.mosqueWidget?.let { if (jamaatFocus) it.jamaat else it.beginning }
         val healthy = data?.valid == true && !snapshot.stale && snapshot.status.isEmpty()
         val plan = WidgetLayoutPolicy.mosque(width, height, both)
@@ -63,6 +62,10 @@ internal object TimelineWidgetRenderer {
             highlightBackground = R.drawable.widget_mosque_highlight,
             highlightColor = context.getColor(R.color.mosque_widget_selection)) else baseColors
         val track = if (midnight) context.getColor(R.color.mosque_widget_track) else colors.muted
+        if (WidgetLayoutPolicy.mosqueShort(height)) {
+            return shortViews(context, snapshot, width, height, appearance,
+                data?.takeIf { healthy }, colors, track)
+        }
         val metrics = context.resources.displayMetrics
         val density = metrics.density
         // Readability is a physical dp floor, NOT a nominal sp floor or a
@@ -263,7 +266,7 @@ internal object TimelineWidgetRenderer {
                         val cell = d.cells[i]
                         val selected = i == d.nextIndex
                         setInt(columns[i], "setBackgroundResource",
-                            if (selected && tableStyle && grid) colors.highlightBackground else 0)
+                            if (selected && grid) colors.highlightBackground else 0)
                         text(names[i], if (grid) columnNames[i] else railNames[i], nameColor(i),
                             if (grid) nameSp else railNameSp)
                         text(begins[i], cell.beginning, valueColor(i, false), timeSp)
@@ -285,7 +288,7 @@ internal object TimelineWidgetRenderer {
                         val cell = d.cells[i]
                         val selected = i == d.nextIndex
                         setInt(rows[i], "setBackgroundResource",
-                            if (selected && tableStyle) colors.highlightBackground else 0)
+                            if (selected) colors.highlightBackground else 0)
                         text(rowNames[i], cell.name, nameColor(i), verticalNameSp)
                         text(rowBegins[i], cell.beginning, valueColor(i, false), verticalTimeSp)
                         text(rowJamaats[i], cell.jamaat, valueColor(i, true), verticalTimeSp)
@@ -297,6 +300,135 @@ internal object TimelineWidgetRenderer {
                     }
                 }
             } else setContentDescription(R.id.widget_body, "${headline}. $fullStamp")
+            WidgetUpdater.attachActions(context, this, PrayerTimelineWidget::class.java)
+        }
+    }
+
+    /**
+     * Dedicated one-row launcher layout. Fit the actual five prayer columns
+     * first, with a reserved side action. Do not spend 48dp of vertical
+     * space on a redundant hero. Weighted text rows shrink with host bounds.
+     */
+    private fun shortViews(context: Context, snapshot: WidgetSnapshot, width: Int, height: Int,
+        appearance: WidgetAppearance, data: MosqueWidgetModel.Display?, colors: WidgetColors, track: Int): RemoteViews {
+        val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
+        val jamaat = appearance.stripContent != WidgetAppearance.StripContent.BEGINNING
+        val beginning = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
+        val metrics = context.resources.displayMetrics
+        val refresh = height >= 52 && width >= 160
+        // Reserve 8dp safety on each reported dimension for host discrepancies.
+        val contentWidth = (width - 16 - (if (refresh) 48 else 0) - 8).coerceAtLeast(1).toFloat()
+        val safeHeight = (height - 4 - if (height <= 64) 4 else 8).coerceAtLeast(1).toFloat()
+        val rowHeight = (safeHeight - 8) / (if (both) 3f else 2f)
+        val cellWidth = (contentWidth - 32) / 5f
+        fun physical(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density
+        fun fit(text: String, w: Float, h: Float, max: Int, min: Int = 10, bold: Boolean = false, lines: Int = 1): Float {
+            val floor = (8..64).firstOrNull { physical(it.toFloat()) >= min } ?: 64
+            return WidgetUpdater.fitSp(context, text, w, h, max, bold, lines, appearance.typography, floor)
+        }
+        fun legible(sp: Float, min: Int = 10) = sp > 7f && physical(sp) >= min
+        val cells = data?.cells.orEmpty()
+        val namesShown = cells.map {
+            if (legible(fit(it.name, cellWidth - 2, rowHeight, 12))) it.name
+            else when (it.name) { "Maghrib" -> "Magh."; "Jumu'ah" -> "Jum."; else -> it.name }
+        }
+        val nameSp = namesShown.minOfOrNull { fit(it, cellWidth - 2, rowHeight, 12) } ?: 7f
+        val minimumTime = if (height < 64) 10 else 11
+        val timeSp = cells.minOfOrNull { cell -> listOfNotNull(
+            if (beginning) fit(cell.beginning, cellWidth - 2, rowHeight, 15, minimumTime) else null,
+            if (jamaat) fit(cell.jamaat, cellWidth - 2, rowHeight, 15, minimumTime, true) else null
+        ).min() } ?: 7f
+        val rowLabelSp = minOf(fit("Beg.", 32f, rowHeight, 11), fit("Jam.", 32f, rowHeight, 11))
+        val dateLabel = data?.takeIf { it.tomorrow }?.dateLabel?.substringAfter(' ').orEmpty()
+        val contextText = when {
+            dateLabel.isNotEmpty() -> if (legible(fit(dateLabel, 32f, rowHeight, 11))) dateLabel
+                else data!!.date.let { "${it.dayOfMonth}/${it.monthValue}" }
+            appearance.showCountdown -> data?.countdown.orEmpty()
+            else -> ""
+        }
+        val contextSp = fit(contextText, 32f, rowHeight, 11)
+        val grid = data != null && width >= 240 && rowHeight >= 12 &&
+            legible(nameSp) && legible(timeSp, minimumTime) && legible(rowLabelSp) &&
+            (dateLabel.isEmpty() || legible(contextSp))
+        return RemoteViews(context.packageName, R.layout.widget_timeline_short).apply {
+            fun visible(id: Int, yes: Boolean) = setViewVisibility(id, if (yes) View.VISIBLE else View.GONE)
+            fun text(id: Int, value: String, color: Int, size: Float) {
+                setTextViewText(id, value); setTextColor(id, color)
+                setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
+            }
+            setInt(R.id.widget_body, "setBackgroundResource", colors.background)
+            visible(R.id.widget_refresh, refresh)
+            setTextColor(R.id.widget_refresh, colors.accent)
+            visible(R.id.mosque_short_strip, grid)
+            visible(R.id.mosque_short_summary, !grid)
+            if (grid) {
+                val d = data!!
+                val focus = if (jamaat) "Jamaat" else "Beginning"
+                val detail = d.cells.joinToString("; ") { cell ->
+                    cell.name + ": " + listOfNotNull(
+                        if (beginning) "Begins ${cell.beginning}" else null,
+                        if (jamaat) "Jamaat ${cell.jamaat}" else null).joinToString(", ")
+                }
+                val desc = "${d.dateLabel}. As of ${d.sampleTime}. Next $focus: ${d.headline}. " +
+                    (if (appearance.showCountdown) "Estimated time left ${d.countdown}. " else "") + detail
+                setContentDescription(R.id.widget_body, desc)
+                setImageViewBitmap(R.id.mosque_rail_tiny, railBitmap((contentWidth - 32).coerceAtLeast(1f),
+                    8, d, emptyList(), null, colors, track))
+                setContentDescription(R.id.mosque_rail_tiny, desc)
+                text(R.id.mosque_short_context, contextText.takeIf { legible(contextSp) }.orEmpty(), colors.accent, contextSp)
+                setContentDescription(R.id.mosque_short_context, if (d.tomorrow) d.dateLabel else contextText)
+                text(R.id.mosque_begin_labels, "Beg.", colors.muted, rowLabelSp)
+                text(R.id.mosque_jamaat_labels, "Jam.", colors.muted, rowLabelSp)
+                setContentDescription(R.id.mosque_begin_labels, "Beginning")
+                setContentDescription(R.id.mosque_jamaat_labels, "Jamaat")
+                visible(R.id.mosque_begin_labels, beginning)
+                visible(R.id.mosque_jamaat_labels, jamaat)
+                for (i in columns.indices) {
+                    val cell = d.cells[i]
+                    val selected = i == d.nextIndex
+                    fun timeColor(isJamaat: Boolean) = when {
+                        selected && isJamaat == jamaat -> colors.accent
+                        cell.at(isJamaat)?.let { !it.isAfter(d.now) } == true && appearance.dimPast -> colors.past
+                        isJamaat -> colors.ink
+                        else -> colors.muted
+                    }
+                    val nameColor = when {
+                        selected -> colors.accent
+                        cell.at(jamaat)?.let { !it.isAfter(d.now) } == true && appearance.dimPast -> colors.past
+                        else -> colors.ink
+                    }
+                    setInt(columns[i], "setBackgroundResource", if (selected) colors.highlightBackground else 0)
+                    text(names[i], namesShown[i], nameColor, nameSp)
+                    text(begins[i], cell.beginning, timeColor(false), timeSp)
+                    text(jamaats[i], cell.jamaat, timeColor(true), timeSp)
+                    visible(begins[i], beginning); visible(jamaats[i], jamaat)
+                    setContentDescription(names[i], cell.name + if (selected) ", next $focus" else "")
+                    setContentDescription(begins[i], "${cell.name} begins ${cell.beginning}")
+                    setContentDescription(jamaats[i], "${cell.name} Jamaat ${cell.jamaat}")
+                }
+            } else {
+                // A truly narrow host cannot show five readable columns.
+                // Keep the actual time(s), date and estimate instead of an
+                // unlabeled five-dot rail that offers no useful information.
+                val main = data?.headline ?: "Timetable out of date. Tap refresh."
+                val secondary = data?.subline?.takeIf { both }.orEmpty()
+                val meta = listOfNotNull(data?.takeIf { it.tomorrow }?.dateLabel,
+                    data?.countdown?.takeIf { appearance.showCountdown }?.let { "in $it" }).joinToString(" · ")
+                val showMeta = meta.isNotEmpty()
+                val lineCount = 1 + (if (secondary.isNotEmpty()) 1 else 0) + (if (showMeta) 1 else 0)
+                val lineHeight = safeHeight / lineCount
+                val mainSize = fit(main, contentWidth, if (data == null) safeHeight else lineHeight, 21,
+                    min = 11, bold = true, lines = if (data == null) 2 else 1)
+                val subSize = fit(secondary, contentWidth, lineHeight, 16, min = 11)
+                val metaSize = fit(meta, contentWidth, lineHeight, 12)
+                text(R.id.mosque_compact_headline, main, colors.ink, mainSize)
+                text(R.id.mosque_compact_subline, secondary, colors.ink, subSize)
+                text(R.id.mosque_compact_stamp, meta, colors.muted, metaSize)
+                visible(R.id.mosque_compact_subline, secondary.isNotEmpty())
+                visible(R.id.mosque_compact_stamp, showMeta)
+                setContentDescription(R.id.widget_body, "$main. $secondary. $meta" +
+                    (data?.let { ". As of ${it.sampleTime}. Enlarge for all prayer times." } ?: ""))
+            }
             WidgetUpdater.attachActions(context, this, PrayerTimelineWidget::class.java)
         }
     }

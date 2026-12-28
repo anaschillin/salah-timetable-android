@@ -88,9 +88,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 runCatching { WidgetAppearance.Typography.valueOf(savedInstanceState.getString("typography") ?: "BALANCED") }
                     .getOrDefault(WidgetAppearance.Typography.BALANCED),
                 runCatching { WidgetAppearance.StripContent.valueOf(savedInstanceState.getString("hubDaily") ?: "BOTH") }
-                    .getOrDefault(WidgetAppearance.StripContent.BOTH),
-                runCatching { WidgetAppearance.TimelineStyle.valueOf(savedInstanceState.getString("timelineStyle") ?: "TIMELINE") }
-                    .getOrDefault(WidgetAppearance.TimelineStyle.TIMELINE))
+                    .getOrDefault(WidgetAppearance.StripContent.BOTH))
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this@WidgetConfigActivity)); isFillViewport = true }
         val body = LinearLayout(this).apply {
@@ -140,25 +138,6 @@ class WidgetConfigActivity : AppCompatActivity() {
                 }
             })
             body.addView(text("Hidden sections free space. Smaller placements may use a compact view; resize to restore your selected sections.", 12f))
-        }
-        if (kind == WidgetKind.TIMELINE) {
-            body.addView(text("Style", 18f))
-            body.addView(text("Both styles show the timeline. Table highlights the whole next prayer.", 14f))
-            val styles = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
-            val styleIds = WidgetAppearance.TimelineStyle.entries.associateWith { View.generateViewId() }
-            for ((style, viewId) in styleIds) styles.addView(MaterialRadioButton(this).apply {
-                this.id = viewId
-                text = style.title
-                setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
-                minHeight = dp(48)
-            })
-            styles.check(styleIds.getValue(appearance.timelineStyle))
-            styles.setOnCheckedChangeListener { _, checked ->
-                appearance = appearance.copy(timelineStyle = styleIds.entries.firstOrNull { it.value == checked }?.key
-                    ?: appearance.timelineStyle)
-                refreshPreview()
-            }
-            body.addView(styles)
         }
         body.addView(text("Widget preview", 14f))
         // Never embed launcher RemoteViews directly into the activity hierarchy.
@@ -308,7 +287,6 @@ class WidgetConfigActivity : AppCompatActivity() {
         outState.putInt("hub", appearance.hubModules)
         outState.putString("typography", appearance.typography.name)
         outState.putString("hubDaily", appearance.hubDailyContent.name)
-        outState.putString("timelineStyle", appearance.timelineStyle.name)
     }
 
     companion object {

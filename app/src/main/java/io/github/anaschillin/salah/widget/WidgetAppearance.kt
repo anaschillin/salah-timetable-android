@@ -14,7 +14,6 @@ internal data class WidgetAppearance(
     val hubModules: Int = 15,
     val typography: Typography = Typography.BALANCED,
     val hubDailyContent: StripContent = StripContent.BOTH,
-    val timelineStyle: TimelineStyle = TimelineStyle.TIMELINE,
 ) {
     enum class HubModule(val bit: Int, val title: String) {
         UPCOMING(1, "Next Salah and Jamaat"),
@@ -37,8 +36,6 @@ internal data class WidgetAppearance(
         SYSTEM("Follow system"), LIGHT("Ivory — light"), DARK("Emerald — dark"),
         MIDNIGHT("Midnight — navy and gold"), AMOLED("AMOLED black"), DYNAMIC("Dynamic wallpaper colours")
     }
-
-    enum class TimelineStyle(val title: String) { TIMELINE("Timeline"), TABLE("Table") }
 
     enum class StripContent(val title: String) {
         JAMAAT("Jamaat only"), BEGINNING("Beginning only"), BOTH("Beginning and Jamaat")
@@ -63,9 +60,7 @@ internal data class WidgetAppearance(
                     runCatching { Typography.valueOf(p.getString("${id}_typography", "BALANCED") ?: "BALANCED") }
                         .getOrDefault(Typography.BALANCED),
                     runCatching { StripContent.valueOf(p.getString("${id}_hub_daily", "BOTH") ?: "BOTH") }
-                        .getOrDefault(StripContent.BOTH),
-                    runCatching { TimelineStyle.valueOf(p.getString("${id}_timeline_style", "TIMELINE") ?: "TIMELINE") }
-                        .getOrDefault(TimelineStyle.TIMELINE))
+                        .getOrDefault(StripContent.BOTH))
             }.getOrDefault(defaults)
         }
         fun save(context: Context, id: Int, appearance: WidgetAppearance) {
@@ -76,7 +71,8 @@ internal data class WidgetAppearance(
                 .putBoolean("${id}_dim", appearance.dimPast).putString("${id}_strip", appearance.stripContent.name).putInt("${id}_hub", appearance.hubModules and 15)
                 .putString("${id}_typography", appearance.typography.name)
                 .putString("${id}_hub_daily", appearance.hubDailyContent.name)
-                .putString("${id}_timeline_style", appearance.timelineStyle.name).apply()
+                // Retire the obsolete style choice without changing any other setting.
+                .remove("${id}_timeline_style").apply()
         }
         fun remove(context: Context, ids: IntArray) {
             prefs(context).edit().apply {

@@ -56,7 +56,10 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
-        WidgetUpdater.refresh(context, goAsync())
+        // Use the resize event's actual options rather than assuming the
+        // manager's separately queried options have already caught up.
+        if (this is PrayerTimelineWidget) WidgetUpdater.refresh(context, goAsync(), id, Bundle(newOptions))
+        else WidgetUpdater.refresh(context, goAsync())
     }
 }
 
@@ -74,7 +77,8 @@ object WidgetUpdater {
     private val executor = Executors.newSingleThreadExecutor()
 
     /** Serial refreshes prevent an older snapshot overwriting a later import/delete. */
-    fun refresh(context: Context, pending: BroadcastReceiver.PendingResult? = null) {
+    fun refresh(context: Context, pending: BroadcastReceiver.PendingResult? = null,
+        resizedTimelineId: Int = AppWidgetManager.INVALID_APPWIDGET_ID, resizedOptions: Bundle? = null) {
         val app = context.applicationContext
         executor.execute {
             try {
@@ -94,8 +98,12 @@ object WidgetUpdater {
                 val snapshot = loadSnapshot(app, now)
                 for ((kind, ids) in listOf(WidgetKind.DAILY to daily, WidgetKind.UPCOMING to upcoming,
                     WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub, WidgetKind.TIMELINE to timeline)) {
-                    for (id in ids) manager.updateAppWidget(id,
-                        sizedViews(app, kind, snapshot, manager.getAppWidgetOptions(id), WidgetAppearance.read(app, id, kind), id))
+                    for (id in ids) {
+                        val options = if (kind == WidgetKind.TIMELINE && id == resizedTimelineId && resizedOptions != null)
+                            resizedOptions else manager.getAppWidgetOptions(id)
+                        manager.updateAppWidget(id, sizedViews(app, kind, snapshot, options,
+                            WidgetAppearance.read(app, id, kind), id))
+                    }
                 }
                 val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
                 val hasCountdown = (upcoming.asSequence() + square.asSequence()).any { WidgetAppearance.read(app, it).showCountdown } ||
@@ -151,6 +159,17 @@ object WidgetUpdater {
             @Suppress("DEPRECATION")
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                 .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }.distinct().take(16)
+            if (kind == WidgetKind.TIMELINE) {
+                // A launcher can resize the host before reporting fresh
+                // options. Supply valid lower-bound responsive alternatives
+                // as well as the largest exact reported sizes, so the host
+                // can choose a short layout instead of clipping a tall one.
+                val base = WidgetLayoutPolicy.mosqueBreakpoints.map { (w, h) -> SizeF(w.toFloat(), h.toFloat()) }
+                val variants = (base + sizes.sortedByDescending { it.width * it.height }).distinct().take(16)
+                return RemoteViews(variants.associateWith {
+                    kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance, widgetId)
+                })
+            }
             if (sizes.isNotEmpty()) return RemoteViews(sizes.associateWith {
                 kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance, widgetId)
             })

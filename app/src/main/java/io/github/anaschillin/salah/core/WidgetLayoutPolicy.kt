@@ -60,8 +60,19 @@ object WidgetLayoutPolicy {
             heightDp >= 112)
     }
 
-    /** Both styles retain the rail. The table appearance changes selection,
-     * not which of the published times are available. */
+    /** Short hosts prioritise the chronological grid, not a large hero.
+     * Flexible row weights also tolerate small launcher size discrepancies. */
+    fun mosqueShort(heightDp: Int) = heightDp in 1..129
+
+    // Conservative lower bounds for host-side selection on Android 12+.
+    // Exact reported sizes can supplement this set; the host can still pick
+    // a smaller configuration when actual bounds differ or it is resized.
+    val mosqueBreakpoints = listOf(
+        180 to 52, 240 to 56, 260 to 56, 286 to 56, 286 to 64, 320 to 56, 320 to 64, 360 to 64,
+        286 to 130, 320 to 130, 200 to 220, 260 to 220, 286 to 235, 360 to 235
+    )
+
+    /** Expanded geometry. */
     data class Mosque(val full: Boolean, val refresh: Boolean, val grid: Boolean,
         val horizontalInset: Int, val verticalInset: Int, val bodyHeight: Float,
         val railHeight: Int, val labelColumn: Int, val headerHeight: Float)
