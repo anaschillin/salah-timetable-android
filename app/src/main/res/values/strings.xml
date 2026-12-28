@@ -10,4 +10,6 @@
     <string name="widget_square_description">Next Jamaat time with an approximate countdown.</string>
     <string name="widget_strip_description">Five daily prayer times in a compact horizontal strip.</string>
     <string name="widget_hub_description">Next Salah and Jamaat, daily timetable and optional dashboard sections.</string>
+    <string name="widget_timeline_name">My Mosque</string>
+    <string name="widget_timeline_description">Choose Timeline or Table with Beginning, Jamaat, or both published times.</string>
 </resources>
