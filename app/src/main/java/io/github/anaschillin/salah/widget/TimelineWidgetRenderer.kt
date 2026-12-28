@@ -4,265 +4,264 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Typeface
-import android.text.SpannableStringBuilder
+import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import io.github.anaschillin.salah.R
-import io.github.anaschillin.salah.core.DashboardLogic
-import io.github.anaschillin.salah.core.PrayerTimeline
+import io.github.anaschillin.salah.core.MosqueWidgetModel
 import io.github.anaschillin.salah.core.WidgetLayoutPolicy
-import io.github.anaschillin.salah.core.WidgetSizing
 import io.github.anaschillin.salah.core.WidgetSnapshot
+import io.github.anaschillin.salah.ui.SalahPalette
 
-/** The rail alone is rasterised; published values, headings, actions and
- * accessibility descriptions remain native RemoteViews. A snapshot never
- * pretends to be a continuously updated clock or a prayer-completion tracker. */
+/** My Mosque: native text/controls and a bounded, aligned ordinal rail bitmap.
+ * The positions identify prayer columns, not a wall-clock scale. */
 internal object TimelineWidgetRenderer {
-    private data class Lane(
-        val model: PrayerTimeline.Lane?,
-        val type: String,
-        val event: WidgetSnapshot.EventDisplay?,
-        val countdown: String?,
-        val label: Int,
-        val rail: Int,
-        val compactRail: Int,
-    ) {
-        fun heading(compact: Boolean = false): String = event?.let {
-            val kind = if (compact) {
-                if (type == "beginning") "Begins" else "Jamaat"
-            } else "Next $type"
-            "$kind · ${it.name} ${it.time}" + (it.date?.let { date -> " · $date" } ?: "")
-        } ?: "No next $type"
-        fun described(stamp: String, estimate: Boolean): String =
-            heading() + if (estimate && countdown != null) ", approximate countdown $countdown as of $stamp" else ""
-    }
+    private val columns = intArrayOf(R.id.mosque_column_0, R.id.mosque_column_1, R.id.mosque_column_2,
+        R.id.mosque_column_3, R.id.mosque_column_4)
+    private val names = intArrayOf(R.id.mosque_name_0, R.id.mosque_name_1, R.id.mosque_name_2,
+        R.id.mosque_name_3, R.id.mosque_name_4)
+    private val begins = intArrayOf(R.id.mosque_begin_0, R.id.mosque_begin_1, R.id.mosque_begin_2,
+        R.id.mosque_begin_3, R.id.mosque_begin_4)
+    private val jamaats = intArrayOf(R.id.mosque_jamaat_0, R.id.mosque_jamaat_1, R.id.mosque_jamaat_2,
+        R.id.mosque_jamaat_3, R.id.mosque_jamaat_4)
+    private val rails = intArrayOf(R.id.mosque_rail_full, R.id.mosque_rail_short, R.id.mosque_rail_tiny)
 
     fun views(context: Context, snapshot: WidgetSnapshot, widthDp: Int, heightDp: Int,
         appearance: WidgetAppearance): RemoteViews {
-        val width = widthDp.takeIf { it > 0 } ?: 286
-        val height = heightDp.takeIf { it > 0 } ?: 76
-        val innerWidth = (width - 24).coerceAtLeast(1).toFloat()
+        val width = widthDp.takeIf { it > 0 } ?: 360
+        val height = heightDp.takeIf { it > 0 } ?: 235
         val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
-        val scale = context.resources.configuration.fontScale
-        val plan = WidgetLayoutPolicy.timeline(width, height, both, appearance.showMosque, scale)
-        val data = snapshot.timeline
-        val colors = WidgetColors.resolve(context, appearance.theme)
-        val beginning = Lane(data?.day?.beginning, "beginning", snapshot.salahDisplay,
-            snapshot.salahCountdown, R.id.timeline_begin_label, R.id.timeline_begin_rail, R.id.timeline_begin_compact_rail)
-        val jamaat = Lane(data?.day?.jamaat, "Jamaat", snapshot.jamaatDisplay,
-            snapshot.jamaatCountdown, R.id.timeline_jamaat_label, R.id.timeline_jamaat_rail, R.id.timeline_jamaat_compact_rail)
-        val lanes = when (appearance.stripContent) {
-            WidgetAppearance.StripContent.BEGINNING -> listOf(beginning)
-            WidgetAppearance.StripContent.JAMAAT -> listOf(jamaat)
-            WidgetAppearance.StripContent.BOTH -> listOf(beginning, jamaat)
+        val jamaatFocus = appearance.stripContent != WidgetAppearance.StripContent.BEGINNING
+        val showBeginning = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
+        val timeline = appearance.timelineStyle == WidgetAppearance.TimelineStyle.TIMELINE
+        val data = snapshot.mosqueWidget?.let { if (jamaatFocus) it.jamaat else it.beginning }
+        val healthy = data?.valid == true && !snapshot.stale && snapshot.status.isEmpty()
+        val plan = WidgetLayoutPolicy.mosque(width, height, both, timeline)
+        val w = (width - 2 * plan.horizontalInset).coerceAtLeast(1).toFloat()
+        val headerWidth = (w - if (plan.refresh) 48f else 0f).coerceAtLeast(1f)
+        val baseColors = WidgetColors.resolve(context, appearance.theme)
+        val midnight = appearance.theme == WidgetAppearance.Theme.MIDNIGHT ||
+            appearance.theme == WidgetAppearance.Theme.INHERIT &&
+                SalahPalette.selectedTheme(context) == SalahPalette.Theme.MIDNIGHT
+        val colors = if (midnight) baseColors.copy(
+            ink = context.getColor(R.color.mosque_widget_ink),
+            muted = context.getColor(R.color.mosque_widget_muted),
+            accent = context.getColor(R.color.mosque_widget_gold),
+            highlightBackground = R.drawable.widget_mosque_highlight,
+            highlightColor = context.getColor(R.color.mosque_widget_selection)) else baseColors
+        val track = if (midnight) context.getColor(R.color.mosque_widget_track) else colors.muted
+        val metrics = context.resources.displayMetrics
+        val density = metrics.density
+        fun fit(text: CharSequence, wd: Float, hd: Float, cap: Int, medium: Boolean = false,
+            lines: Int = 1, min: Int = 10) =
+            WidgetUpdater.fitSp(context, text, wd, hd, cap, medium, lines, appearance.typography, min)
+        fun coloredHeadline(d: MosqueWidgetModel.Display): CharSequence = SpannableString(d.headline).apply {
+            val time = d.next?.time(jamaatFocus).orEmpty()
+            if (time.isNotEmpty()) setSpan(ForegroundColorSpan(colors.accent),
+                length - time.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        fun fitted(text: CharSequence, w: Float, h: Float, cap: Int, bold: Boolean = false, lines: Int = 1,
-            minimum: Int = 12): Float =
-            WidgetUpdater.fitSp(context, text, w, h, cap, bold, lines, appearance.typography, minimum)
-        fun formatted(point: PrayerTimeline.Point) = DashboardLogic.displayTime(point.publishedTime, data?.use24Hour ?: true)
-        fun status(point: PrayerTimeline.Point) = when (point.state) {
-            PrayerTimeline.State.NEXT -> "next published event"
-            PrayerTimeline.State.ELAPSED -> "published time elapsed"
-            PrayerTimeline.State.UPCOMING -> "upcoming"
-            PrayerTimeline.State.SCHEDULED -> "published"
-            PrayerTimeline.State.MISSING -> "not published"
-            PrayerTimeline.State.UNRESOLVED -> "local time ambiguous or nonexistent"
-        }
-        fun description(lane: Lane): String = "${lane.type} on ${snapshot.date}: " +
-            lane.model?.points.orEmpty().joinToString("; ") { "${it.name} ${formatted(it)}, ${status(it)}" } +
-            ". Day progress as of ${snapshot.updated}; ring marks next published time, triangle marks sample time."
-
-        val cap = WidgetSizing.grow(15, 20, plan.labelHeight, 18f, 3f)
-        val minHeading = if (plan.compactRails) 10 else 12
-        val headings = lanes.map { lane ->
-            val normal = lane.heading(plan.compactRails)
-            val withEstimate = if (appearance.showCountdown && lane.countdown != null)
-                "$normal · ~${lane.countdown}" else normal
-            // Preserve the primary time's text size rather than shrink it to
-            // accommodate an optional countdown.
-            val normalSize = fitted(normal, innerWidth, plan.labelHeight, cap, true, minimum = minHeading)
-            val withSize = fitted(withEstimate, innerWidth, plan.labelHeight, cap, true, minimum = minHeading)
-            if (withSize >= minHeading && withSize >= normalSize - 1f) withEstimate else normal
-        }
-        val heroSize = headings.minOf { fitted(it, innerWidth, plan.labelHeight, cap, true, minimum = minHeading) }
-        val gaps = lanes.sumOf { lane -> lane.model?.points.orEmpty().count { it.fraction == null } }
-        val stamp = "As of ${snapshot.updated}"
-        val stampWithGaps = if (gaps > 0) "$stamp · $gaps unplotted" else stamp
-        val stampText = if (fitted(stampWithGaps, innerWidth, plan.stampHeight, 11, minimum = 10) >= 10f)
-            stampWithGaps else stamp
-        val stampSize = fitted(stampText, innerWidth, plan.stampHeight, 11, minimum = 10)
-        val showRails = plan.rails && data != null && !snapshot.stale && snapshot.status.isEmpty() &&
-            lanes.any { lane -> lane.model?.points.orEmpty().any { it.fraction != null } } &&
-            heroSize >= minHeading && stampSize >= 10f
+        val headline = if (healthy) coloredHeadline(data!!) else "Timetable out of date. Tap refresh."
+        val subline = if (healthy && both) data!!.subline else ""
+        val stamp = if (healthy) "As of ${data!!.sampleTime}" else
+            snapshot.updated.takeIf { it.isNotBlank() }?.let { "As of $it" }.orEmpty()
+        // A future timetable date is explicitly qualified, not mistaken for
+        // the last refresh date. Compact placements keep the short date.
+        val fullStamp = stamp + if (data?.tomorrow == true && healthy) "\n${data.dateLabel} times" else ""
+        val compactStamp = stamp + if (data?.tomorrow == true && healthy) " · ${data.dateLabel.substringAfter(' ')} times" else ""
+        var grid = healthy && plan.grid
+        val cellWidth = ((w - plan.labelColumn) / 5f).coerceAtLeast(1f)
+        val nameSp = if (healthy) data!!.cells.minOf { fit(it.name, cellWidth - 2, 20f, 12) } else 10f
+        val timeSp = if (healthy) data!!.cells.minOf { cell ->
+            listOfNotNull(if (showBeginning) fit(cell.beginning, cellWidth - 2, 20f, 14) else null,
+                if (jamaatFocus) fit(cell.jamaat, cellWidth - 2, 20f, 14, true) else null).min()
+        } else 10f
+        val rowLabelSp = minOf(fit("Begins", 44f, 20f, 11), fit("Jamaat", 44f, 20f, 11))
+        grid = grid && nameSp >= 10f && timeSp >= 10f && rowLabelSp >= 10f
+        val railWidth = (w - if (grid) plan.labelColumn else 0).coerceAtLeast(1f)
+        val gapText = if (healthy) data!!.gapLabels.mapIndexed { i, gap ->
+            if (i == data.nextIndex && appearance.showCountdown) data.countdown else gap
+        } else emptyList()
+        val gapSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+            (11f * appearance.typography.factor).coerceAtLeast(10f), metrics) / density
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = gapSize; typeface = Typeface.DEFAULT }
+        val gapFits = grid && plan.railHeight == 30 && context.resources.configuration.fontScale < 1.25f &&
+            gapText.indices.all { i ->
+                val length = if (i == 0) railWidth / 10f else railWidth / 5f
+                gapText[i]?.let { labelPaint.measureText(it) <= length - 2 } ?: true
+            }
+        val railHeight = if (plan.railHeight == 30 && !gapFits) 14 else plan.railHeight
+        val full = healthy && plan.full
+        val compactSub = healthy && both
+        // Fit the three compact text roles inside the same accessible action
+        // row. If the system font or a future date needs more room, omit only
+        // optional progress/extra grid first and preserve the essential text.
+        val compactStampText = if (fit(compactStamp, headerWidth, 14f, 11) >= 10f) compactStamp
+            else if (data?.tomorrow == true && healthy) "$stamp · ${data.dateLabel.substringAfter(' ')}" else stamp
+        val compactStampSize = fit(compactStampText, headerWidth, 14f, 11)
+        val subBudget = if (compactSub) 15f else 0f
+        val stampBudget = if (compactStampText.isNotEmpty()) 14f else 0f
+        val compactHeroBudget = (plan.headerHeight - subBudget - stampBudget).coerceAtLeast(16f)
+        val compactHeroSize = fit(headline, headerWidth, compactHeroBudget, 24, true,
+            lines = if (healthy) 1 else 2)
+        val compactSubSize = fit(subline, headerWidth, 15f, 13)
+        val compactContentFits = compactHeroSize >= 10f && (!compactSub || compactSubSize >= 10f) &&
+            (compactStampText.isEmpty() || compactStampSize >= 10f)
+        val showRail = healthy && timeline && railHeight > 0 && (full || compactContentFits)
 
         return RemoteViews(context.packageName, R.layout.widget_timeline).apply {
             fun visible(id: Int, yes: Boolean) = setViewVisibility(id, if (yes) View.VISIBLE else View.GONE)
-            fun font(id: Int, size: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
-            val density = context.resources.displayMetrics.density
-            setViewPadding(R.id.widget_body, (12 * density).toInt(),
-                (plan.verticalInset * density).toInt(), (12 * density).toInt(),
-                (plan.verticalInset * density).toInt())
+            fun font(id: Int, sp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp)
+            fun text(id: Int, value: CharSequence, color: Int, size: Float) {
+                setTextViewText(id, value); setTextColor(id, color); font(id, size)
+            }
             setInt(R.id.widget_body, "setBackgroundResource", colors.background)
-            visible(R.id.timeline_header, plan.mosque || plan.refresh)
-            visible(R.id.widget_mosque, plan.mosque)
-            setTextViewText(R.id.widget_mosque, snapshot.mosque)
-            setTextColor(R.id.widget_mosque, colors.ink)
-            font(R.id.widget_mosque, 13f)
+            setViewPadding(R.id.widget_body, (plan.horizontalInset * density).toInt(),
+                (plan.verticalInset * density).toInt(), (plan.horizontalInset * density).toInt(),
+                (plan.verticalInset * density).toInt())
             visible(R.id.widget_refresh, plan.refresh)
             setTextColor(R.id.widget_refresh, colors.accent)
-            visible(R.id.widget_events, showRails)
-            visible(R.id.widget_status, !showRails)
-            // Reset each alternative explicitly; RemoteViews can be reapplied to
-            // an existing host view after a mode change or resizing.
-            for (lane in listOf(beginning, jamaat)) {
-                visible(lane.label, false)
-                visible(lane.rail, false)
-                visible(lane.compactRail, false)
-            }
-            visible(R.id.timeline_values, false)
-            if (showRails) {
-                for ((index, lane) in lanes.withIndex()) {
-                    visible(lane.label, true)
-                    setTextViewText(lane.label, headings[index])
-                    setTextColor(lane.label, colors.ink)
-                    font(lane.label, heroSize)
-                    setContentDescription(lane.label, lane.described(snapshot.updated, appearance.showCountdown))
-                    val model = requireNotNull(lane.model)
-                    val plottable = model.points.any { it.fraction != null }
-                    val rail = if (plan.compactRails) lane.compactRail else lane.rail
-                    visible(rail, plottable)
-                    if (plottable) {
-                        setImageViewBitmap(rail, railBitmap(innerWidth, data!!.nowFraction,
-                            model.points, colors, appearance.dimPast, plan.compactRails))
-                        setContentDescription(rail, description(lane))
-                    }
-                }
-                setTextViewText(R.id.timeline_stamp, stampText)
-                setTextColor(R.id.timeline_stamp, colors.muted)
-                font(R.id.timeline_stamp, stampSize)
-                setContentDescription(R.id.timeline_stamp, "Snapshot as of ${snapshot.updated}" +
-                    if (gaps > 0) "; $gaps missing or unresolved times not plotted" else "")
-
-                // The exact named times are a separate, evenly spaced schedule.
-                // They are deliberately not positioned beneath individual dots on
-                // the wall-clock-proportional rail, which could imply false times.
-                if (plan.showValues) {
-                    val ids = intArrayOf(R.id.timeline_value_0, R.id.timeline_value_1, R.id.timeline_value_2,
-                        R.id.timeline_value_3, R.id.timeline_value_4)
-                    val cells = ids.indices.map { i ->
-                        val points = lanes.map { requireNotNull(it.model).points[i] }
-                        SpannableStringBuilder(points[0].name).apply {
-                            setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                            points.forEach { point ->
-                                append("\n")
-                                val start = length
-                                append(formatted(point))
-                                val color = when (point.state) {
-                                    PrayerTimeline.State.NEXT -> colors.accent
-                                    PrayerTimeline.State.ELAPSED -> if (appearance.dimPast) colors.past else colors.ink
-                                    PrayerTimeline.State.MISSING, PrayerTimeline.State.UNRESOLVED -> colors.muted
-                                    else -> colors.ink
-                                }
-                                setSpan(ForegroundColorSpan(color), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                            }
-                        }
-                    }
-                    val size = cells.minOf { fitted(it, innerWidth / 5f - 4f, plan.valuesHeight,
-                        14, lines = lanes.size + 1, minimum = 11) }
-                    visible(R.id.timeline_values, size >= 11f)
-                    if (size >= 11f) for ((i, id) in ids.withIndex()) {
-                        setTextViewText(id, cells[i])
-                        setTextColor(id, colors.ink)
-                        font(id, size)
-                        setContentDescription(id, lanes.joinToString("; ") { lane ->
-                            val p = requireNotNull(lane.model).points[i]
-                            "${p.name} ${lane.type}, ${formatted(p)}, ${status(p)}"
-                        })
-                    }
-                }
+            visible(R.id.mosque_full_header, full)
+            visible(R.id.mosque_compact_header, !full)
+            visible(R.id.mosque_full_headline, full)
+            visible(R.id.mosque_full_subline, full && both)
+            visible(R.id.mosque_compact_subline, !full && compactSub && compactContentFits)
+            visible(R.id.mosque_compact_stamp, !full && compactStampText.isNotEmpty() && compactContentFits)
+            visible(R.id.mosque_rail, showRail)
+            rails.forEach { visible(it, false) }
+            visible(R.id.mosque_grid, grid && (full || compactContentFits))
+            visible(R.id.mosque_rail_inset, grid)
+            if (full) {
+                val stampWidth = if (appearance.showMosque) headerWidth * .58f else headerWidth
+                text(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "", colors.ink, 12f)
+                text(R.id.mosque_full_stamp, fullStamp, colors.muted, fit(fullStamp, stampWidth, 42f, 11, lines = 2))
+                text(R.id.mosque_full_headline, headline, colors.ink, fit(headline, w, 32f, 24, true))
+                text(R.id.mosque_full_subline, subline, colors.muted, fit(subline, w, 18f, 13))
+            } else if (compactContentFits) {
+                text(R.id.mosque_compact_headline, headline, colors.ink, compactHeroSize)
+                text(R.id.mosque_compact_subline, subline, colors.muted, compactSubSize)
+                text(R.id.mosque_compact_stamp, compactStampText, colors.muted, compactStampSize)
+                setContentDescription(R.id.mosque_compact_stamp, fullStamp)
             } else {
-                val healthy = snapshot.status.isEmpty() && data != null && !snapshot.stale
-                val essential = if (healthy) lanes.joinToString("\n") { it.heading() }
-                    else snapshot.status.ifEmpty { "No approved times for this date" }
-                val suffix = if (snapshot.updated.isNotEmpty()) "\nAs of ${snapshot.updated}" else ""
-                val withStamp = essential + suffix
-                val withStampSize = fitted(withStamp, innerWidth, plan.bodyHeight, 15, lines = 5, minimum = 10)
-                val text = if (withStampSize >= 10f) withStamp else essential
-                val size = fitted(text, innerWidth, plan.bodyHeight, 15, lines = 5, minimum = 10)
-                val visibleText = if (size >= 10f) text else "Open app for prayer times"
-                setTextViewText(R.id.widget_status, visibleText)
-                setTextColor(R.id.widget_status, colors.ink)
-                font(R.id.widget_status, if (size >= 10f) size else
-                    fitted(visibleText, innerWidth, plan.bodyHeight, 14, lines = 3, minimum = 10))
-                setContentDescription(R.id.widget_status, if (healthy)
-                    lanes.joinToString("; ") { it.described(snapshot.updated, appearance.showCountdown) } +
-                        suffix + ". Resize to display the prayer day rail."
-                    else withStamp)
+                // Extremely small or large-font host: retain the required
+                // actual next times and date in an explicit readable summary.
+                val summary = if (healthy) headline.toString() + (if (both) "\n$subline" else "") +
+                    (if (data!!.tomorrow) " · ${data.dateLabel}" else "") else headline.toString()
+                val summarySize = fit(summary, headerWidth, plan.headerHeight, 16, lines = 2)
+                text(R.id.mosque_compact_headline,
+                    if (summarySize >= 10) summary else "Open app for prayer times", colors.ink,
+                    if (summarySize >= 10) summarySize else fit("Open app for prayer times", headerWidth, plan.headerHeight, 14, lines = 2))
+                setContentDescription(R.id.mosque_compact_headline, "$summary. $fullStamp")
             }
+            if (healthy) {
+                val d = data!!
+                val focus = if (jamaatFocus) "Jamaat" else "Beginning"
+                val detail = d.cells.joinToString("; ") { cell ->
+                    "${cell.name}: " + listOfNotNull(
+                        if (showBeginning) "Begins ${cell.beginning}" else null,
+                        if (jamaatFocus) "Jamaat ${cell.jamaat}" else null).joinToString(", ")
+                }
+                val desc = "${d.dateLabel}. Next $focus: ${d.headline}. " +
+                    (if (appearance.showCountdown) "Estimated time left ${d.countdown}. " else "") +
+                    "$detail. Equal prayer positions, not clock scale. Progress within current interval. $fullStamp."
+                setContentDescription(R.id.widget_body, desc)
+                if (showRail) {
+                    val id = when (railHeight) { 30 -> R.id.mosque_rail_full; 14 -> R.id.mosque_rail_short; else -> R.id.mosque_rail_tiny }
+                    visible(id, true)
+                    setImageViewBitmap(id, railBitmap(railWidth, railHeight, d, gapText,
+                        if (gapFits) gapSize else null, colors, track))
+                    setContentDescription(id, desc)
+                }
+                if (grid) {
+                    text(R.id.mosque_begin_labels, "Begins", colors.muted, rowLabelSp)
+                    text(R.id.mosque_jamaat_labels, "Jamaat", colors.muted, rowLabelSp)
+                    visible(R.id.mosque_begin_labels, showBeginning)
+                    visible(R.id.mosque_jamaat_labels, jamaatFocus)
+                    for (i in columns.indices) {
+                        val cell = d.cells[i]
+                        val selected = i == d.nextIndex
+                        val elapsed = cell.at(jamaatFocus)?.let { !it.isAfter(d.now) } == true
+                        val nameColor = if (selected) colors.accent else if (elapsed && appearance.dimPast) colors.past else colors.ink
+                        fun valueColor(isJamaat: Boolean): Int = when {
+                            selected && isJamaat == jamaatFocus -> colors.accent
+                            cell.at(isJamaat)?.let { !it.isAfter(d.now) } == true && appearance.dimPast -> colors.past
+                            isJamaat -> colors.ink
+                            else -> colors.muted
+                        }
+                        setInt(columns[i], "setBackgroundResource",
+                            if (selected && !timeline) colors.highlightBackground else 0)
+                        text(names[i], cell.name, nameColor, nameSp)
+                        text(begins[i], cell.beginning, valueColor(false), timeSp)
+                        text(jamaats[i], cell.jamaat, valueColor(true), timeSp)
+                        visible(begins[i], showBeginning)
+                        visible(jamaats[i], jamaatFocus)
+                        setContentDescription(names[i], cell.name + if (selected) ", next $focus" else "")
+                        setContentDescription(begins[i], "${cell.name} begins ${cell.beginning}")
+                        setContentDescription(jamaats[i], "${cell.name} Jamaat ${cell.jamaat}")
+                    }
+                }
+            } else setContentDescription(R.id.widget_body, "${headline}. $fullStamp")
             WidgetUpdater.attachActions(context, this, PrayerTimelineWidget::class.java)
         }
     }
 
-    /** Allocate at most 640×40 RGBA pixels per lane, even for large hosts or
-     * modern size mappings. Geometry uses the real host's aspect ratio, so
-     * the launcher stretches it to the intended physical marker dimensions. */
-    private fun railBitmap(widthDp: Float, now: Float?, points: List<PrayerTimeline.Point>,
-        colors: WidgetColors, dimPast: Boolean, compact: Boolean): Bitmap {
+    /** Draw centers from the very same equal column geometry as the native
+     * LinearLayouts. The bounded image is scaled to the real host width. */
+    private fun railBitmap(widthDp: Float, heightDp: Int, data: MosqueWidgetModel.Display,
+        gaps: List<String?>, gapSize: Float?, colors: WidgetColors, track: Int): Bitmap {
         val width = (widthDp * 2).toInt().coerceIn(24, 640)
-        val heightDp = if (compact) 7f else 20f
-        val height = (heightDp * 2).toInt()
+        val height = heightDp * 2
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
+        c.scale(width / widthDp, height.toFloat() / heightDp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        c.scale(width / widthDp, height / heightDp)
-        val left = 7f
-        val right = (widthDp - left).coerceAtLeast(left)
-        val middle = if (compact) 4.2f else 12.5f
-        val nextRadius = if (compact) 2.2f else 4.8f
-        val dotRadius = if (compact) 1.4f else 2.8f
-        fun x(f: Float) = left + (right - left) * f
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = if (compact) 1f else 1.5f
+        val step = widthDp / 5f
+        fun x(i: Int) = (i + .5f) * step
+        val middle = if (heightDp == 30) 22f else heightDp / 2f
+        val radius = if (heightDp == 8) 2.5f else 4.5f
+        val dot = if (heightDp == 8) 1.5f else 2.8f
         paint.style = Paint.Style.STROKE
-        paint.color = colors.muted
-        c.drawLine(left, middle, right, middle, paint)
-        now?.let {
+        paint.strokeWidth = if (heightDp == 8) 1f else 1.5f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = track
+        c.drawLine(0f, middle, x(4), middle, paint)
+        val index = data.nextIndex
+        if (index != null && data.progress != null) {
+            val start = if (index == 0) 0f else x(index - 1)
+            val now = start + (x(index) - start) * data.progress
             paint.color = colors.accent
-            c.drawLine(left, middle, x(it), middle, paint)
-        }
-        for (p in points.sortedBy { it.state == PrayerTimeline.State.NEXT }) {
-            val fraction = p.fraction ?: continue
-            val at = x(fraction)
+            c.drawLine(start, middle, now, middle, paint)
             paint.style = Paint.Style.FILL
-            if (p.state == PrayerTimeline.State.NEXT) {
-                paint.color = colors.backgroundColor
-                c.drawCircle(at, middle, nextRadius + if (compact) 0.5f else 0.7f, paint)
-                paint.style = Paint.Style.STROKE
-                paint.color = colors.accent
-                c.drawCircle(at, middle, nextRadius, paint)
+            c.drawCircle(now, middle, if (heightDp == 8) 1.6f else 3f, paint)
+        }
+        for (i in data.cells.indices) {
+            val known = data.cells[i].at(data.jamaatFocus) != null
+            if (i == index) {
+                paint.style = Paint.Style.FILL; paint.color = colors.backgroundColor
+                c.drawCircle(x(i), middle, radius + .7f, paint)
+                paint.style = Paint.Style.STROKE; paint.color = colors.accent
+                c.drawCircle(x(i), middle, radius, paint)
             } else {
-                paint.color = if (p.state == PrayerTimeline.State.ELAPSED && dimPast) colors.past else colors.ink
-                c.drawCircle(at, middle, dotRadius, paint)
+                paint.style = if (known) Paint.Style.FILL else Paint.Style.STROKE
+                paint.color = if (known) colors.ink else track
+                c.drawCircle(x(i), middle, dot, paint)
             }
         }
-        now?.let {
+        if (gapSize != null) {
             paint.style = Paint.Style.FILL
-            paint.color = colors.accent
-            val pointer = Path().apply {
-                val half = if (compact) 1.8f else 3.5f
-                val top = if (compact) 0.1f else 0.5f
-                moveTo(x(it) - half, top)
-                lineTo(x(it) + half, top)
-                lineTo(x(it), if (compact) 2.3f else 6f)
-                close()
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = gapSize
+            paint.typeface = Typeface.DEFAULT
+            val baseline = 2f - paint.fontMetrics.ascent
+            for (i in gaps.indices) {
+                val label = gaps[i] ?: continue
+                paint.color = if (i == index && label == data.countdown) colors.accent else colors.muted
+                val start = if (i == 0) 0f else x(i - 1)
+                c.drawText(label, (start + x(i)) / 2f, baseline, paint)
             }
-            c.drawPath(pointer, paint)
         }
         return bitmap
     }

@@ -32,15 +32,15 @@ import org.robolectric.annotation.GraphicsMode
 class TimelineWidgetVisualTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val zone = ZoneId.of("Europe/London")
-    private val date = LocalDate.of(2026, 12, 25)
+    private val date = LocalDate.of(2026, 12, 28)
     private val times = mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 9),
-        PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0), PrayerField.DHUHR_BEGIN to LocalTime.of(12, 11),
+        PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0), PrayerField.DHUHR_BEGIN to LocalTime.of(12, 12),
         PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 45), PrayerField.DHUHR_JAMAAT to LocalTime.of(13, 0),
-        PrayerField.ASR_BEGIN to LocalTime.of(14, 11), PrayerField.ASR_JAMAAT to LocalTime.of(15, 0),
-        PrayerField.MAGHRIB_BEGIN to LocalTime.of(15, 57), PrayerField.MAGHRIB_JAMAAT to LocalTime.of(16, 0),
-        PrayerField.ISHA_BEGIN to LocalTime.of(18, 4), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
-    private val table = Timetable(listOf(DayRow(date, times), DayRow(date.plusDays(1), times)), "synthetic")
-    private fun snapshot(use24: Boolean = true, at: String = "2026-12-25T14:55:00Z") =
+        PrayerField.ASR_BEGIN to LocalTime.of(14, 12), PrayerField.ASR_JAMAAT to LocalTime.of(15, 0),
+        PrayerField.MAGHRIB_BEGIN to LocalTime.of(15, 58), PrayerField.MAGHRIB_JAMAAT to LocalTime.of(16, 1),
+        PrayerField.ISHA_BEGIN to LocalTime.of(18, 6), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
+    private val table = Timetable(listOf(DayRow(date, times), DayRow(date.plusDays(1), times + (PrayerField.FAJR_JAMAAT to LocalTime.of(7, 5)))), "synthetic")
+    private fun snapshot(use24: Boolean = true, at: String = "2026-12-28T00:59:00Z") =
         WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse(at), use24)
 
     private fun render(name: String, width: Int, height: Int, snapshot: WidgetSnapshot,
@@ -86,158 +86,122 @@ class TimelineWidgetVisualTest {
     private fun ViewGroup.label(id: Int) = findViewById<TextView>(id).text.toString()
     private fun ViewGroup.visible(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
 
-    @Test fun compactSingleFocusShowsActualRailAndSnapshot() =
-        render("timeline-compact-jamaat", 286, 76, snapshot(),
-            WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT)) { root ->
-            assertTrue(root.visible(R.id.widget_events))
-            assertTrue(root.visible(R.id.timeline_jamaat_rail))
-            assertFalse(root.visible(R.id.timeline_begin_rail))
-            assertTrue(root.label(R.id.timeline_jamaat_label).contains("Asr 15:00"))
-            assertTrue(root.label(R.id.timeline_stamp).contains("14:55"))
-            val rail = root.findViewById<ImageView>(R.id.timeline_jamaat_rail)
-            assertNotNull(rail.drawable)
-            assertTrue(rail.contentDescription.contains("Asr 15:00, next published event"))
-            assertTrue(rail.contentDescription.contains("Jumu'ah 12:45, published time elapsed"))
+    private val both = WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT,
+        stripContent = WidgetAppearance.StripContent.BOTH)
+    private fun ViewGroup.rail(): ImageView? =
+        listOf(R.id.mosque_rail_full, R.id.mosque_rail_short, R.id.mosque_rail_tiny)
+            .map { findViewById<ImageView>(it) }.firstOrNull { it.visibility == View.VISIBLE }
+    private fun assertGrid(root: ViewGroup) {
+        assertTrue(root.visible(R.id.mosque_grid))
+        assertEquals("Fajr", root.label(R.id.mosque_name_0))
+        assertEquals("06:09", root.label(R.id.mosque_begin_0))
+        val rail = root.rail() ?: return
+        assertNotNull(rail.drawable)
+        val bounds = Rect(0, 0, rail.width, rail.height)
+        root.offsetDescendantRectToMyCoords(rail, bounds)
+        listOf(R.id.mosque_column_0, R.id.mosque_column_1, R.id.mosque_column_2,
+            R.id.mosque_column_3, R.id.mosque_column_4).forEachIndexed { i, id ->
+            val col = root.findViewById<View>(id)
+            val b = Rect(0, 0, col.width, col.height)
+            root.offsetDescendantRectToMyCoords(col, b)
+            assertEquals("rail aligns to column centre", bounds.left + (i + .5f) * bounds.width() / 5f,
+                b.exactCenterX(), 2f)
         }
-
-    private fun assertCompactBoth(root: ViewGroup) {
-        assertFalse(root.visible(R.id.widget_status))
-        assertTrue(root.visible(R.id.widget_events))
-        assertTrue(root.visible(R.id.timeline_begin_compact_rail))
-        assertTrue(root.visible(R.id.timeline_jamaat_compact_rail))
-        assertFalse(root.visible(R.id.timeline_begin_rail))
-        assertFalse(root.visible(R.id.timeline_jamaat_rail))
-        val begin = root.findViewById<ImageView>(R.id.timeline_begin_compact_rail)
-        val jamaat = root.findViewById<ImageView>(R.id.timeline_jamaat_compact_rail)
-        assertNotNull(begin.drawable)
-        assertNotNull(jamaat.drawable)
-        assertTrue("Intermediate track has positive height", begin.height > 0 && jamaat.height > 0)
-        assertTrue("Beginning header and rail precede Jamaat",
-            root.findViewById<TextView>(R.id.timeline_begin_label).bottom <= begin.top &&
-                begin.bottom <= root.findViewById<TextView>(R.id.timeline_jamaat_label).top &&
-                root.findViewById<TextView>(R.id.timeline_jamaat_label).bottom <= jamaat.top &&
-                jamaat.bottom <= root.findViewById<TextView>(R.id.timeline_stamp).top)
-        assertTrue("Beginning heading remains legible",
-            root.findViewById<TextView>(R.id.timeline_begin_label).textSize >=
-                10 * context.resources.displayMetrics.scaledDensity)
     }
-
-    @Test fun shortBothRetainsIndependentRailsAndNextEvents() =
-        render("timeline-compact-both", 286, 76, snapshot(),
-            WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT,
-                stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
-            assertCompactBoth(root)
-            assertTrue(root.label(R.id.timeline_begin_label).contains("Maghrib 15:57"))
-            assertTrue(root.label(R.id.timeline_jamaat_label).contains("Asr 15:00"))
-            assertTrue(root.label(R.id.timeline_stamp).contains("14:55"))
-            val begin = root.findViewById<ImageView>(R.id.timeline_begin_compact_rail)
-            val jamaat = root.findViewById<ImageView>(R.id.timeline_jamaat_compact_rail)
-            assertTrue(begin.contentDescription.contains("Maghrib 15:57, next published event"))
-            assertTrue(jamaat.contentDescription.contains("Asr 15:00, next published event"))
-        }
-
-    @Test fun fourByTwoRestoresFullRails() =
-        render("timeline-four-by-two-both", 286, 130, snapshot(),
-            WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
-            assertTrue(root.visible(R.id.timeline_begin_rail))
-            assertTrue(root.visible(R.id.timeline_jamaat_rail))
-            assertFalse(root.visible(R.id.timeline_begin_compact_rail))
-            assertFalse(root.visible(R.id.timeline_jamaat_compact_rail))
-        }
-
-    @Test fun shortBothPreservesFutureDatesAndTwelveHourTimes() =
-        render("timeline-compact-both-tomorrow", 286, 76,
-            snapshot(false, "2026-12-25T20:00:00Z"),
-            WidgetAppearance(theme = WidgetAppearance.Theme.LIGHT,
-                stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
-            assertCompactBoth(root)
-            assertTrue(root.label(R.id.timeline_begin_label).contains("6:09 am · Sat 26 Dec"))
-            assertTrue(root.label(R.id.timeline_jamaat_label).contains("7:00 am · Sat 26 Dec"))
-            assertTrue(root.label(R.id.timeline_stamp).contains("Fri 25 Dec"))
-        }
-
-    @Test fun sameHostReapplyRestoresSelectedModeWithoutDuplicateRails() {
-        val both = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
-        val snap = snapshot()
-        val root = TimelineWidgetRenderer.views(context, snap, 330, 256, both)
-            .apply(context, FrameLayout(context)) as ViewGroup
-        assertTrue(root.visible(R.id.timeline_begin_rail))
-        assertTrue(root.visible(R.id.timeline_values))
-        TimelineWidgetRenderer.views(context, snap, 286, 76, both).reapply(context, root)
-        assertTrue(root.visible(R.id.timeline_begin_compact_rail))
-        assertTrue(root.visible(R.id.timeline_jamaat_compact_rail))
-        assertFalse(root.visible(R.id.timeline_begin_rail))
-        assertFalse(root.visible(R.id.timeline_values))
-        TimelineWidgetRenderer.views(context, snap, 286, 76,
-            both.copy(stripContent = WidgetAppearance.StripContent.JAMAAT)).reapply(context, root)
-        assertFalse(root.visible(R.id.timeline_begin_label))
-        assertFalse(root.visible(R.id.timeline_begin_compact_rail))
-        assertFalse(root.visible(R.id.timeline_jamaat_compact_rail))
-        assertTrue(root.visible(R.id.timeline_jamaat_rail))
-        TimelineWidgetRenderer.views(context, snap, 330, 256, both).reapply(context, root)
-        assertTrue(root.visible(R.id.timeline_begin_rail))
-        assertTrue(root.visible(R.id.timeline_jamaat_rail))
-        assertTrue(root.visible(R.id.timeline_values))
-        assertFalse(root.visible(R.id.timeline_begin_compact_rail))
+    @Test fun fullBothWithAlignedRail() = render("mosque-full-both", 360, 235, snapshot(), both) { root ->
+        assertGrid(root)
+        assertEquals("Fajr Jamaat 07:00", root.label(R.id.mosque_full_headline))
+        assertEquals("Fajr begins 06:09", root.label(R.id.mosque_full_subline))
+        assertEquals("As of 00:59", root.label(R.id.mosque_full_stamp))
+        assertTrue(root.visible(R.id.mosque_rail_full))
+        assertTrue(root.rail()!!.contentDescription.contains("~6h"))
+        assertEquals("07:00", root.label(R.id.mosque_jamaat_0))
+        assertTrue(root.visible(R.id.widget_refresh))
     }
-
-    @Test fun expandedBothShowsIndependentRailsAndExactValues() =
-        render("timeline-expanded-both", 330, 256, snapshot(),
-            WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT,
-                stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
-            assertTrue(root.visible(R.id.widget_events))
-            assertTrue(root.visible(R.id.timeline_begin_rail))
-            assertTrue(root.visible(R.id.timeline_jamaat_rail))
-            assertTrue(root.visible(R.id.timeline_values))
-            assertTrue(root.label(R.id.timeline_begin_label).contains("Maghrib 15:57"))
-            assertTrue(root.label(R.id.timeline_jamaat_label).contains("Asr 15:00"))
-            assertEquals("Asr\n14:11\n15:00", root.label(R.id.timeline_value_2))
+    @Test fun passedBeginningStillUsesFajrJamaat() =
+        render("mosque-full-began", 360, 235, snapshot(at = "2026-12-28T06:30:00Z"), both) { root ->
+            assertEquals("Fajr began 06:09", root.label(R.id.mosque_full_subline))
+            assertGrid(root)
+        }
+    @Test fun activeIntervalMovesAfterJamaat() =
+        render("mosque-full-dhuhr", 360, 235, snapshot(at = "2026-12-28T07:01:00Z"), both) { root ->
+            assertEquals("Dhuhr Jamaat 13:00", root.label(R.id.mosque_full_headline))
+            assertGrid(root)
+        }
+    @Test fun tableHighlightsEntireNextColumn() =
+        render("mosque-full-table", 360, 235, snapshot(), both.copy(timelineStyle = WidgetAppearance.TimelineStyle.TABLE)) { root ->
+            assertGrid(root)
+            assertFalse(root.visible(R.id.mosque_rail))
+            assertNotNull(root.findViewById<View>(R.id.mosque_column_0).background)
+            assertNull(root.findViewById<View>(R.id.mosque_column_1).background)
+        }
+    @Test fun singleModesKeepOnlyRequestedRows() {
+        render("mosque-full-beginning", 360, 235, snapshot(), both.copy(stripContent = WidgetAppearance.StripContent.BEGINNING)) { root ->
+            assertGrid(root)
+            assertEquals("Fajr begins 06:09", root.label(R.id.mosque_full_headline))
+            assertFalse(root.visible(R.id.mosque_full_subline))
+            assertFalse(root.visible(R.id.mosque_jamaat_0))
+            assertTrue(root.visible(R.id.mosque_begin_0))
+        }
+        render("mosque-full-jamaat", 360, 235, snapshot(), both.copy(stripContent = WidgetAppearance.StripContent.JAMAAT)) { root ->
+            assertTrue(root.visible(R.id.mosque_rail))
+            assertTrue(root.visible(R.id.mosque_jamaat_0))
+            assertFalse(root.visible(R.id.mosque_begin_0))
+            assertFalse(root.visible(R.id.mosque_full_subline))
+        }
+    }
+    @Test fun compactBothRetainsRailAndGridWhenSpaceAllows() =
+        render("mosque-compact-both", 286, 130, snapshot(), both) { root ->
+            assertGrid(root)
+            assertTrue(root.visible(R.id.mosque_rail_short))
+            assertFalse(root.visible(R.id.mosque_full_header))
+            assertEquals("Fajr Jamaat 07:00", root.label(R.id.mosque_compact_headline))
+            assertEquals("Fajr begins 06:09", root.label(R.id.mosque_compact_subline))
+        }
+    @Test fun shortBothRetainsRailAndBothTimes() =
+        render("mosque-short-both", 286, 76, snapshot(), both) { root ->
+            assertTrue(root.visible(R.id.mosque_rail))
+            assertEquals("Fajr Jamaat 07:00", root.label(R.id.mosque_compact_headline))
+            assertEquals("Fajr begins 06:09", root.label(R.id.mosque_compact_subline))
             assertTrue(root.visible(R.id.widget_refresh))
         }
-
-    @Test fun lightBeginningOnlyTwelveHourExpanded() =
-        render("timeline-expanded-ivory-beginning", 330, 156, snapshot(false),
-            WidgetAppearance(theme = WidgetAppearance.Theme.LIGHT,
-                stripContent = WidgetAppearance.StripContent.BEGINNING, showCountdown = false)) { root ->
-            assertTrue(root.visible(R.id.timeline_begin_rail))
-            assertFalse(root.visible(R.id.timeline_jamaat_rail))
-            assertTrue(root.visible(R.id.timeline_values))
-            assertTrue(root.label(R.id.timeline_begin_label).contains("3:57 pm"))
-            assertFalse(root.label(R.id.timeline_begin_label).contains("~"))
+    @Test fun minimumIsLegible() =
+        render("mosque-minimum-both", 200, 64, snapshot(), both) { root ->
+            assertTrue(root.findViewById<TextView>(R.id.mosque_compact_headline).contentDescription?.contains("Fajr Jamaat 07:00")
+                ?: root.label(R.id.mosque_compact_headline).contains("Fajr Jamaat 07:00"))
         }
-
-    @Test fun afterIshaNamesTomorrowButRailRemainsTodaysElapsedTimes() =
-        render("timeline-after-isha", 330, 156, snapshot(true, "2026-12-25T20:00:00Z"),
-            WidgetAppearance(theme = WidgetAppearance.Theme.AMOLED)) { root ->
-            assertTrue(root.visible(R.id.timeline_jamaat_rail))
-            assertTrue(root.label(R.id.timeline_jamaat_label).contains("Sat 26 Dec"))
-            assertTrue(root.label(R.id.timeline_stamp).contains("Fri 25 Dec"))
-            assertFalse(root.findViewById<ImageView>(R.id.timeline_jamaat_rail).contentDescription.contains("next published event"))
+    @Test fun afterIshaUsesTomorrowsValuesAndExplicitDate() =
+        render("mosque-tomorrow", 360, 235, snapshot(at = "2026-12-28T18:16:00Z"), both) { root ->
+            assertGrid(root)
+            assertEquals("Fajr Jamaat 07:05", root.label(R.id.mosque_full_headline))
+            assertEquals("07:05", root.label(R.id.mosque_jamaat_0))
+            assertTrue(root.label(R.id.mosque_full_stamp).contains("Tue 29 Dec"))
+            assertTrue(root.rail()!!.contentDescription.contains("Tue 29 Dec"))
         }
-
-    @Test fun missingCoverageShowsStatusInsteadOfImaginaryProgress() =
-        render("timeline-no-data", 200, 64,
-            WidgetSnapshot.create(null, null, null, Instant.parse("2026-12-25T14:55:00Z"), true),
-            WidgetAppearance()) { root ->
-            assertTrue(root.visible(R.id.widget_status))
-            assertFalse(root.visible(R.id.widget_events))
-            assertTrue(root.label(R.id.widget_status).contains("Import"))
+    @Test fun lightTwelveHourMode() =
+        render("mosque-light-12h", 360, 235, snapshot(false), both.copy(theme = WidgetAppearance.Theme.LIGHT)) { root ->
+            assertEquals("Fajr Jamaat 7:00 am", root.label(R.id.mosque_full_headline))
+            assertTrue(root.visible(R.id.mosque_rail))
         }
-
-    @Test fun minimumBothStillHasTwoRails() =
-        render("timeline-narrow-both", 200, 64, snapshot(),
-            WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
-            assertCompactBoth(root)
-            assertTrue(root.label(R.id.timeline_begin_label).contains("Maghrib 15:57"))
-            assertTrue(root.label(R.id.timeline_jamaat_label).contains("Asr 15:00"))
+    @Test fun missingCoverageUsesStatusWithoutRail() =
+        render("mosque-missing", 286, 76,
+            WidgetSnapshot.create(null, null, null, Instant.parse("2026-12-28T00:59:00Z"), true), both) { root ->
+            assertFalse(root.visible(R.id.mosque_grid))
+            assertFalse(root.visible(R.id.mosque_rail))
+            assertTrue(root.label(R.id.mosque_compact_headline).contains("Timetable out of date"))
         }
-
-    @Test fun extremeBoundsMayUseExplicitTextFallback() =
-        render("timeline-extreme-both", 180, 56, snapshot(),
-            WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
-            assertTrue(root.visible(R.id.widget_status))
-            assertFalse(root.visible(R.id.widget_events))
-            assertTrue(root.findViewById<TextView>(R.id.widget_status).contentDescription.contains("Maghrib 15:57"))
-            assertTrue(root.findViewById<TextView>(R.id.widget_status).contentDescription.contains("Asr 15:00"))
-        }
+    @Test fun reapplyUpdatesStyleAndRows() {
+        val root = TimelineWidgetRenderer.views(context, snapshot(), 360, 235, both)
+            .apply(context, FrameLayout(context)) as ViewGroup
+        TimelineWidgetRenderer.views(context, snapshot(), 360, 235,
+            both.copy(timelineStyle = WidgetAppearance.TimelineStyle.TABLE,
+                stripContent = WidgetAppearance.StripContent.JAMAAT)).reapply(context, root)
+        assertFalse(root.visible(R.id.mosque_rail))
+        assertFalse(root.visible(R.id.mosque_begin_0))
+        assertNotNull(root.findViewById<View>(R.id.mosque_column_0).background)
+        TimelineWidgetRenderer.views(context, snapshot(), 360, 235, both).reapply(context, root)
+        assertTrue(root.visible(R.id.mosque_rail))
+        assertTrue(root.visible(R.id.mosque_begin_0))
+        assertNull(root.findViewById<View>(R.id.mosque_column_0).background)
+    }
 }

@@ -95,20 +95,13 @@ object WidgetUpdater {
                 for ((kind, ids) in listOf(WidgetKind.DAILY to daily, WidgetKind.UPCOMING to upcoming,
                     WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub, WidgetKind.TIMELINE to timeline)) {
                     for (id in ids) manager.updateAppWidget(id,
-                        sizedViews(app, kind, snapshot, manager.getAppWidgetOptions(id), WidgetAppearance.read(app, id), id))
+                        sizedViews(app, kind, snapshot, manager.getAppWidgetOptions(id), WidgetAppearance.read(app, id, kind), id))
                 }
                 val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
                 val hasCountdown = (upcoming.asSequence() + square.asSequence()).any { WidgetAppearance.read(app, it).showCountdown } ||
                     hub.any { id -> WidgetAppearance.read(app, id).let { it.showCountdown && (it.shows(WidgetAppearance.HubModule.COUNTDOWN) ||
                         it.shows(WidgetAppearance.HubModule.UPCOMING)) } }
-                val timelineCountdown = timeline.any { id ->
-                    WidgetAppearance.read(app, id).let { settings ->
-                        settings.showCountdown && snapshot.timeline != null &&
-                            ((settings.stripContent != WidgetAppearance.StripContent.JAMAAT && snapshot.salahCountdown != null) ||
-                             (settings.stripContent != WidgetAppearance.StripContent.BEGINNING && snapshot.jamaatCountdown != null))
-                    }
-                }
-                schedule(app, snapshot.nextRefresh(now, interactive, hasCountdown, timelineCountdown))
+                schedule(app, snapshot.nextRefresh(now, interactive, hasCountdown, timeline.isNotEmpty()))
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {

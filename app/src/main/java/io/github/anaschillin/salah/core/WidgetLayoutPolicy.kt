@@ -60,43 +60,30 @@ object WidgetLayoutPolicy {
             heightDp >= 112)
     }
 
-    /** Keep both chronological rails in ordinary 4×1 hosts with a dedicated
-     * slim paired representation. Full-height rails and exact named values
-     * return on growth; only genuinely constrained hosts use a text fallback. */
-    data class Timeline(val rails: Boolean, val compactRails: Boolean, val refresh: Boolean, val mosque: Boolean,
-        val bodyHeight: Float, val labelHeight: Float, val stampHeight: Float,
-        val valuesHeight: Float, val showValues: Boolean, val verticalInset: Int)
+    /** Measured My Mosque presentation. Timeline and Table share the same
+     * ordered grid; only the selected style/rows consume space. */
+    data class Mosque(val full: Boolean, val refresh: Boolean, val grid: Boolean,
+        val horizontalInset: Int, val verticalInset: Int, val bodyHeight: Float,
+        val railHeight: Int, val labelColumn: Int, val headerHeight: Float)
 
-    fun timeline(widthDp: Int, heightDp: Int, both: Boolean, showMosque: Boolean,
-        fontScale: Float = 1f): Timeline {
-        val width = widthDp.takeIf { it > 0 } ?: 286
-        val height = heightDp.takeIf { it > 0 } ?: 76
-        val scale = fontScale.coerceAtLeast(1f)
-        val refresh = width >= 270 && height >= 200
-        val mosque = showMosque && width >= 240 && height >= 128
-        val header = if (refresh) 48f else if (mosque) 18f * scale else 0f
-        val inset = WidgetSizing.insetVertical(height)
-        val body = (height - 2 * inset - header).coerceAtLeast(0f)
-        val count = if (both) 2 else 1
-        val label = (if (height >= 160) 22f else 18f) * scale
-        val stamp = 16f * scale
-        val needed = count * (label + 20f) + stamp
-        val rails = width >= 240 && body >= needed
-        val values = (body - needed).coerceAtLeast(0f)
-        if (rails || !both) return Timeline(rails, false, refresh, mosque, body, label, stamp, values,
-            rails && width >= 270 && values >= (if (both) 54 else 38) * scale, inset)
-
-        // Two 7dp tracks, directly below their own headings. Recover four
-        // vertical dp at the 64dp minimum; retain standard horizontal padding.
-        // No additional header or exact schedule is packed into these bounds.
-        val compactInset = if (height < 72) 4 else if (height < 80) 6 else inset
-        val compactBody = (height - 2 * compactInset - header).coerceAtLeast(0f)
-        val compactStamp = 14f * scale
-        val compactLabel = ((compactBody - 14f - compactStamp) / 2f).coerceAtLeast(0f)
-        val compact = width >= 200 && height >= 64 && compactLabel >= 14f * scale
-        return if (compact) Timeline(true, true, refresh, mosque, compactBody,
-            minOf(compactLabel, 18f * scale), compactStamp, 0f, false, compactInset)
-        else Timeline(false, false, refresh, mosque, body, label, stamp, 0f, false, inset)
+    fun mosque(widthDp: Int, heightDp: Int, both: Boolean, timeline: Boolean): Mosque {
+        val width = widthDp.takeIf { it > 0 } ?: 360
+        val height = heightDp.takeIf { it > 0 } ?: 235
+        val rows = if (both) 3 else 2
+        val gridHeight = rows * 20
+        // At 220dp the full presentation has exactly 188dp after its
+        // symmetric insets: 48 + 32 + 18 + 30 + 60.
+        val full = width >= 280 && height >= 220
+        val horizontal = if (full) 16 else 12
+        val vertical = if (full) 16 else if (height >= 160) 10 else if (height >= 145) 6 else 4
+        val body = (height - 2 * vertical).coerceAtLeast(0).toFloat()
+        val refresh = body >= 48 && width >= 160
+        val header = minOf(48f, body)
+        val rail = if (!timeline) 0 else if (full) 30 else if (body >= header + 14) 14
+            else if (body >= header + 8) 8 else 0
+        val extra = if (full) 32 + if (both) 18 else 0 else 0
+        val grid = width >= 240 && body >= header + extra + rail + gridHeight
+        return Mosque(full, refresh, grid, horizontal, vertical, body, rail, 44, header)
     }
 
     /**
