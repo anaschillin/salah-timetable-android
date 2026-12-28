@@ -125,6 +125,9 @@ internal object TimelineWidgetRenderer {
             visible(R.id.widget_refresh, plan.refresh)
             setTextColor(R.id.widget_refresh, colors.accent)
             visible(R.id.mosque_full_header, full)
+            visible(R.id.mosque_space_one, full)
+            visible(R.id.mosque_space_two, full)
+            visible(R.id.mosque_space_three, full)
             visible(R.id.mosque_compact_header, !full)
             visible(R.id.mosque_full_headline, full)
             visible(R.id.mosque_full_subline, full && both)
@@ -227,10 +230,11 @@ internal object TimelineWidgetRenderer {
         paint.strokeWidth = if (heightDp == 8) 1f else 1.5f
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = track
-        c.drawLine(0f, middle, x(4), middle, paint)
+        val left = if (heightDp == 8) 2f else 3.5f
+        c.drawLine(left, middle, x(4), middle, paint)
         val index = data.nextIndex
         if (index != null && data.progress != null) {
-            val start = if (index == 0) 0f else x(index - 1)
+            val start = if (index == 0) left else x(index - 1)
             val now = start + (x(index) - start) * data.progress
             paint.color = colors.accent
             c.drawLine(start, middle, now, middle, paint)

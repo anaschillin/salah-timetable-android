@@ -128,6 +128,13 @@ class WidgetConfigStartupTest {
                         assertFalse(section.isChecked)
                     }
                 }
+                if (kind == WidgetKind.TIMELINE) {
+                    val timeline = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Timeline" }
+                    assertTrue(timeline.isChecked)
+                    val table = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Table" }
+                    table.performClick()
+                    assertTrue(table.isChecked)
+                }
                 if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE) {
                     val both = views.filterIsInstance<MaterialRadioButton>().single { it.text.toString() == "Beginning and Jamaat" }
                     both.performClick()
@@ -144,6 +151,24 @@ class WidgetConfigStartupTest {
                 controller.pause().stop().destroy()
             }
         }
+    }
+
+    @Test fun mosqueDefaultsAndSavedChoicesAreInstanceSpecific() {
+        val defaults = WidgetAppearance.read(app, 100, WidgetKind.TIMELINE)
+        assertEquals(WidgetAppearance.Theme.MIDNIGHT, defaults.theme)
+        assertEquals(WidgetAppearance.StripContent.BOTH, defaults.stripContent)
+        assertEquals(WidgetAppearance.TimelineStyle.TIMELINE, defaults.timelineStyle)
+        val legacy = WidgetAppearance(theme = WidgetAppearance.Theme.LIGHT,
+            stripContent = WidgetAppearance.StripContent.BEGINNING)
+        WidgetAppearance.save(app, 100, legacy)
+        assertEquals(legacy, WidgetAppearance.read(app, 100, WidgetKind.TIMELINE))
+        val table = defaults.copy(timelineStyle = WidgetAppearance.TimelineStyle.TABLE)
+        WidgetAppearance.save(app, 101, table)
+        assertEquals(table, WidgetAppearance.read(app, 101, WidgetKind.TIMELINE))
+        assertEquals(legacy, WidgetAppearance.read(app, 100, WidgetKind.TIMELINE))
+        WidgetAppearance.remove(app, intArrayOf(101))
+        assertEquals(defaults, WidgetAppearance.read(app, 101, WidgetKind.TIMELINE))
+        assertEquals(WidgetAppearance(), WidgetAppearance.read(app, 101, WidgetKind.STRIP))
     }
 
     @Test fun renderingFailureRemainsNonFatal() {

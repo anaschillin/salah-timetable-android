@@ -183,6 +183,24 @@ class TimelineWidgetVisualTest {
             assertEquals("Fajr Jamaat 7:00 am", root.label(R.id.mosque_full_headline))
             assertTrue(root.visible(R.id.mosque_rail))
         }
+    @Test fun largeSystemTextRemovesGapLabelsBeforeTimes() {
+        val resources = context.resources
+        val old = android.content.res.Configuration(resources.configuration)
+        val large = android.content.res.Configuration(old).apply { fontScale = 1.5f }
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(large, resources.displayMetrics)
+        try {
+            render("mosque-large-font", 360, 235, snapshot(), both) { root ->
+                assertFalse(root.visible(R.id.mosque_rail_full))
+                assertTrue(root.visible(R.id.mosque_rail_short))
+                assertEquals("Fajr Jamaat 07:00", root.label(R.id.mosque_full_headline))
+                assertEquals("Fajr begins 06:09", root.label(R.id.mosque_full_subline))
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(old, resources.displayMetrics)
+        }
+    }
     @Test fun missingCoverageUsesStatusWithoutRail() =
         render("mosque-missing", 286, 76,
             WidgetSnapshot.create(null, null, null, Instant.parse("2026-12-28T00:59:00Z"), true), both) { root ->
