@@ -209,6 +209,41 @@ class TimelineWidgetVisualTest {
             assertFalse(root.visible(R.id.mosque_rail))
             assertTrue(root.label(R.id.mosque_compact_headline).contains("Timetable out of date"))
         }
+    // Dimensions inferred from the supplied One UI screenshot, not measured
+    // host options. Small system text and Compact preference reproduce the
+    // previously omitted grid with plenty of vertical room.
+    @Test fun reportedSamsungSizedBothKeepsEntireTimetableAtSmallFontScale() {
+        val resources = context.resources
+        val old = android.content.res.Configuration(resources.configuration)
+        val small = android.content.res.Configuration(old).apply { fontScale = .75f }
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(small, resources.displayMetrics)
+        try {
+            render("mosque-samsung-both-small-font", 286, 256, snapshot(at = "2026-12-28T12:50:00Z"),
+                both.copy(typography = WidgetAppearance.Typography.COMPACT)) { root ->
+                assertGrid(root)
+                assertTrue(root.visible(R.id.mosque_rail))
+                assertTrue(root.visible(R.id.mosque_begin_1))
+                assertTrue(root.visible(R.id.mosque_jamaat_1))
+                assertEquals("12:12", root.label(R.id.mosque_begin_1))
+                assertEquals("13:00", root.label(R.id.mosque_jamaat_1))
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(old, resources.displayMetrics)
+        }
+    }
+
+    @Test fun tableAlsoKeepsTimelineAtSamsungSizedPlacement() =
+        render("mosque-samsung-table-both", 286, 256, snapshot(at = "2026-12-28T12:50:00Z"),
+            both.copy(timelineStyle = WidgetAppearance.TimelineStyle.TABLE)) { root ->
+            assertGrid(root)
+            assertTrue(root.visible(R.id.mosque_rail))
+            assertNotNull(root.rail())
+            assertEquals("12:12", root.label(R.id.mosque_begin_1))
+            assertEquals("13:00", root.label(R.id.mosque_jamaat_1))
+        }
+
     @Test fun reapplyUpdatesStyleAndRows() {
         val root = TimelineWidgetRenderer.views(context, snapshot(), 360, 235, both)
             .apply(context, FrameLayout(context)) as ViewGroup
