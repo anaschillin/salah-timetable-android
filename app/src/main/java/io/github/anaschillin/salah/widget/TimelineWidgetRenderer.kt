@@ -59,6 +59,12 @@ internal object TimelineWidgetRenderer {
         fun fit(text: CharSequence, wd: Float, hd: Float, cap: Int, medium: Boolean = false,
             lines: Int = 1, min: Int = 10) =
             WidgetUpdater.fitSp(context, text, wd, hd, cap, medium, lines, appearance.typography, min)
+        // A lower nominal sp at large system font scale can still be physically
+        // larger than 10dp. Keep the grid when the measured glyphs fit, rather
+        // than dropping it solely because the nominal size had to step down.
+        // fitSp returns 7 as its failure sentinel, so never accept that value.
+        fun legible(sp: Float): Boolean = sp > 7f &&
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / density >= 10f
         fun coloredHeadline(d: MosqueWidgetModel.Display): CharSequence = SpannableString(d.headline).apply {
             val time = d.next?.time(jamaatFocus).orEmpty()
             if (time.isNotEmpty()) setSpan(ForegroundColorSpan(colors.accent),
@@ -80,7 +86,7 @@ internal object TimelineWidgetRenderer {
                 if (jamaatFocus) fit(cell.jamaat, cellWidth - 2, 20f, 14, true) else null).min()
         } else 10f
         val rowLabelSp = minOf(fit("Begins", 44f, 20f, 11), fit("Jamaat", 44f, 20f, 11))
-        grid = grid && nameSp >= 10f && timeSp >= 10f && rowLabelSp >= 10f
+        grid = grid && legible(nameSp) && legible(timeSp) && legible(rowLabelSp)
         val railWidth = (w - if (grid) plan.labelColumn else 0).coerceAtLeast(1f)
         val gapText = if (healthy) data!!.gapLabels.mapIndexed { i, gap ->
             if (i == data.nextIndex && appearance.showCountdown) data.countdown else gap
@@ -99,7 +105,7 @@ internal object TimelineWidgetRenderer {
         // Fit the three compact text roles inside the same accessible action
         // row. If the system font or a future date needs more room, omit only
         // optional progress/extra grid first and preserve the essential text.
-        val compactStampText = if (fit(compactStamp, headerWidth, 14f, 11) >= 10f) compactStamp
+        val compactStampText = if (legible(fit(compactStamp, headerWidth, 14f, 11))) compactStamp
             else if (data?.tomorrow == true && healthy) "$stamp · ${data.dateLabel.substringAfter(' ')}" else stamp
         val compactStampSize = fit(compactStampText, headerWidth, 14f, 11)
         val subBudget = if (compactSub) 15f else 0f
@@ -108,8 +114,8 @@ internal object TimelineWidgetRenderer {
         val compactHeroSize = fit(headline, headerWidth, compactHeroBudget, 24, true,
             lines = if (healthy) 1 else 2)
         val compactSubSize = fit(subline, headerWidth, 15f, 13)
-        val compactContentFits = compactHeroSize >= 10f && (!compactSub || compactSubSize >= 10f) &&
-            (compactStampText.isEmpty() || compactStampSize >= 10f)
+        val compactContentFits = legible(compactHeroSize) && (!compactSub || legible(compactSubSize)) &&
+            (compactStampText.isEmpty() || legible(compactStampSize))
         val showRail = healthy && timeline && railHeight > 0 && (full || compactContentFits)
 
         return RemoteViews(context.packageName, R.layout.widget_timeline).apply {
@@ -155,8 +161,8 @@ internal object TimelineWidgetRenderer {
                     (if (data!!.tomorrow) " · ${data.dateLabel}" else "") else headline.toString()
                 val summarySize = fit(summary, headerWidth, plan.headerHeight, 16, lines = 2)
                 text(R.id.mosque_compact_headline,
-                    if (summarySize >= 10) summary else "Open app for prayer times", colors.ink,
-                    if (summarySize >= 10) summarySize else fit("Open app for prayer times", headerWidth, plan.headerHeight, 14, lines = 2))
+                    if (legible(summarySize)) summary else "Open app for prayer times", colors.ink,
+                    if (legible(summarySize)) summarySize else fit("Open app for prayer times", headerWidth, plan.headerHeight, 14, lines = 2))
                 setContentDescription(R.id.mosque_compact_headline, "$summary. $fullStamp")
             }
             if (healthy) {

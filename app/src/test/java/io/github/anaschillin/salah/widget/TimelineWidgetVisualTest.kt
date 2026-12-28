@@ -193,6 +193,7 @@ class TimelineWidgetVisualTest {
             render("mosque-large-font", 360, 235, snapshot(), both) { root ->
                 assertFalse(root.visible(R.id.mosque_rail_full))
                 assertTrue(root.visible(R.id.mosque_rail_short))
+                assertGrid(root)
                 assertEquals("Fajr Jamaat 07:00", root.label(R.id.mosque_full_headline))
                 assertEquals("Fajr begins 06:09", root.label(R.id.mosque_full_subline))
             }
