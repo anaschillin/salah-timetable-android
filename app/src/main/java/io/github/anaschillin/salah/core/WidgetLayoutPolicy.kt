@@ -60,6 +60,45 @@ object WidgetLayoutPolicy {
             heightDp >= 112)
     }
 
+    /** Keep both chronological rails in ordinary 4×1 hosts with a dedicated
+     * slim paired representation. Full-height rails and exact named values
+     * return on growth; only genuinely constrained hosts use a text fallback. */
+    data class Timeline(val rails: Boolean, val compactRails: Boolean, val refresh: Boolean, val mosque: Boolean,
+        val bodyHeight: Float, val labelHeight: Float, val stampHeight: Float,
+        val valuesHeight: Float, val showValues: Boolean, val verticalInset: Int)
+
+    fun timeline(widthDp: Int, heightDp: Int, both: Boolean, showMosque: Boolean,
+        fontScale: Float = 1f): Timeline {
+        val width = widthDp.takeIf { it > 0 } ?: 286
+        val height = heightDp.takeIf { it > 0 } ?: 76
+        val scale = fontScale.coerceAtLeast(1f)
+        val refresh = width >= 270 && height >= 200
+        val mosque = showMosque && width >= 240 && height >= 128
+        val header = if (refresh) 48f else if (mosque) 18f * scale else 0f
+        val inset = WidgetSizing.insetVertical(height)
+        val body = (height - 2 * inset - header).coerceAtLeast(0f)
+        val count = if (both) 2 else 1
+        val label = (if (height >= 160) 22f else 18f) * scale
+        val stamp = 16f * scale
+        val needed = count * (label + 20f) + stamp
+        val rails = width >= 240 && body >= needed
+        val values = (body - needed).coerceAtLeast(0f)
+        if (rails || !both) return Timeline(rails, false, refresh, mosque, body, label, stamp, values,
+            rails && width >= 270 && values >= (if (both) 54 else 38) * scale, inset)
+
+        // Two 7dp tracks, directly below their own headings. Recover four
+        // vertical dp at the 64dp minimum; retain standard horizontal padding.
+        // No additional header or exact schedule is packed into these bounds.
+        val compactInset = if (height < 72) 4 else if (height < 80) 6 else inset
+        val compactBody = (height - 2 * compactInset - header).coerceAtLeast(0f)
+        val compactStamp = 14f * scale
+        val compactLabel = ((compactBody - 14f - compactStamp) / 2f).coerceAtLeast(0f)
+        val compact = width >= 200 && height >= 64 && compactLabel >= 14f * scale
+        return if (compact) Timeline(true, true, refresh, mosque, compactBody,
+            minOf(compactLabel, 18f * scale), compactStamp, 0f, false, compactInset)
+        else Timeline(false, false, refresh, mosque, body, label, stamp, 0f, false, inset)
+    }
+
     /**
      * Dashboard module geometry. The compact representation is derived, never saved.
      * The shared 48dp action row and 12dp outer insets are reserved exactly once.

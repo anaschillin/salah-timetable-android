@@ -114,4 +114,38 @@ class WidgetSnapshotTest {
         assertEquals(WidgetSnapshot.RowState.PAST, snap.rows.last().state)
         assertTrue(WidgetSnapshot.create(null, null, null, now, true, loadFailed = true).stale)
     }
+    @Test fun timelineUsesTodaysIndependentEventsAndDoesNotPretendTomorrowIsLive() {
+        val times = mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 8),
+            PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0), PrayerField.ASR_BEGIN to LocalTime.of(14, 9),
+            PrayerField.ASR_JAMAAT to LocalTime.of(15, 0), PrayerField.MAGHRIB_BEGIN to LocalTime.of(15, 55),
+            PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
+        val full = Timetable(listOf(DayRow(date, times), DayRow(date.plusDays(1), times)), "timeline")
+        val now = Instant.parse("2026-12-24T14:55:00Z")
+        val snap = WidgetSnapshot.create(full, "Test", zone, now, false)
+        val rail = requireNotNull(snap.timeline)
+        assertEquals(date, rail.day.date)
+        assertFalse(rail.use24Hour)
+        assertEquals("Maghrib", rail.day.beginning.points.single { it.state == PrayerTimeline.State.NEXT }.name)
+        assertEquals("Asr", rail.day.jamaat.points.single { it.state == PrayerTimeline.State.NEXT }.name)
+        assertEquals(14.916667f / 24f, rail.nowFraction!!, .0001f)
+        assertEquals("1 h", snap.salahCountdown)
+        assertEquals("5 min", snap.jamaatCountdown)
+        val later = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T20:00:00Z"), true)
+        assertEquals("Fri 25 Dec", later.dailyDate)
+        assertEquals(date, later.timeline?.day?.date)
+        assertTrue(later.timeline!!.day.jamaat.points.none { it.state == PrayerTimeline.State.NEXT })
+        assertEquals("Fri 25 Dec", later.jamaatDisplay?.date)
+        assertNull(WidgetSnapshot.create(null, null, null, now, true, loadFailed = true).timeline)
+    }
+
+    @Test fun timelineBeginningOnlyCanRequestMinuteRefreshWithoutAnyJamaat() {
+        val source = Timetable(listOf(DayRow(date, mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 30)))), "test")
+        val now = Instant.parse("2026-12-24T06:00:00Z")
+        val snap = WidgetSnapshot.create(source, "Test", zone, now, true)
+        assertNull(snap.jamaatCountdown)
+        assertEquals("30 min", snap.salahCountdown)
+        assertEquals(Instant.parse("2026-12-24T06:01:00Z"), snap.nextRefresh(now, true, false, true))
+        assertEquals(snap.nextBoundary, snap.nextRefresh(now, false, false, true))
+        assertEquals(snap.nextBoundary, snap.nextRefresh(now, true, false, false))
+    }
 }
