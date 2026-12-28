@@ -67,9 +67,9 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 ### W13 — Prayer timeline widget
 
-- My Mosque revision: retain the existing provider and per-instance settings. Timeline and Table styles share one exact five-column grid. Both (default) follows Jamaat, showing the same prayer’s beginning; single-time modes use their own focus. Timeline has equally spaced markers aligned to the native text columns; the active interval alone is time-proportional, with fixed published gaps and a rounded remaining-time label. Table replaces it with a whole-column highlight.
+- My Mosque revision: retain the existing provider and per-instance settings. Timeline and Table styles share one exact five-column grid, with vertical five-row reflow on narrow roomy hosts. Both (default) follows Jamaat, showing the same prayer’s beginning; single-time modes use their own focus. Timeline has equally spaced markers aligned to the native text columns; the active interval alone is time-proportional, with fixed published gaps and a rounded remaining-time label. Table retains the rail and adds a whole-prayer highlight.
 - Full 360×235dp and compact under 220dp; omit gap labels/header first, preserve refresh and as-of, exact times and rail where they fit. Preserve configured themes and use Midnight for new defaults. After focus Isha, show tomorrow’s date and values; unknown coverage shows an explicit refresh prompt. Best-effort 15-minute inexact cadence plus published boundaries; no exact-alarm permission.
-- **Acceptance:** verify the four owner sample times (28 Dec 2026), both modes and formats, Friday, missing/future coverage, native full/compact/minimum images, aligned rail, whole-column shading, saved settings, reapply and resize. Verify physical launcher and refresh before merge. Optional dashboard integration remains deferred.
+- **Acceptance:** verify the four owner sample times (28 Dec 2026), all six style/time combinations, both formats, compact and enlarged system text, all typography preferences, narrow vertical reflow, Friday, missing/future coverage, native full/compact/minimum images, aligned rail, whole-column shading, saved settings, reapply and resize. Verify physical launcher and refresh before merge. Optional dashboard integration remains deferred.
 
 ### W11 — Circular countdown, icons and progress
 

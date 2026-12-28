@@ -79,18 +79,21 @@ class WidgetLayoutPolicyTest {
         assertFalse(empty.compact || empty.upcoming || empty.countdown || empty.strip || empty.daily)
     }
     @Test fun mosqueSelectsFullAndCompactRepresentations() {
-        val full = WidgetLayoutPolicy.mosque(360, 235, true, true)
+        val full = WidgetLayoutPolicy.mosque(360, 235, true)
         assertTrue(full.full && full.grid && full.refresh)
         assertEquals(30, full.railHeight)
         assertEquals(16, full.horizontalInset)
-        val compact = WidgetLayoutPolicy.mosque(286, 130, true, true)
+        val compact = WidgetLayoutPolicy.mosque(286, 130, true)
         assertFalse(compact.full)
         assertTrue(compact.grid && compact.refresh)
         assertEquals(14, compact.railHeight)
-        val tiny = WidgetLayoutPolicy.mosque(200, 64, true, true)
+        val tiny = WidgetLayoutPolicy.mosque(200, 64, true)
         assertFalse(tiny.grid)
         assertTrue(tiny.refresh)
         assertEquals(8, tiny.railHeight)
-        assertEquals(0, WidgetLayoutPolicy.mosque(360, 235, true, false).railHeight)
+        assertTrue(WidgetLayoutPolicy.mosque(286, 256, true).grid)
+        assertTrue(WidgetLayoutPolicy.mosque(286, 256, false).grid)
+        assertFalse(WidgetLayoutPolicy.mosque(200, 256, true).grid)
+        assertTrue(WidgetLayoutPolicy.mosque(200, 256, true).railHeight > 0)
     }
 }

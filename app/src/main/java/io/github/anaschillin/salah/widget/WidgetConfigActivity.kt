@@ -143,6 +143,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         if (kind == WidgetKind.TIMELINE) {
             body.addView(text("Style", 18f))
+            body.addView(text("Both styles show the timeline. Table highlights the whole next prayer.", 14f))
             val styles = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
             val styleIds = WidgetAppearance.TimelineStyle.entries.associateWith { View.generateViewId() }
             for ((style, viewId) in styleIds) styles.addView(MaterialRadioButton(this).apply {

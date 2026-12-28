@@ -44,7 +44,7 @@ class TimelineWidgetVisualTest {
         WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse(at), use24)
 
     private fun render(name: String, width: Int, height: Int, snapshot: WidgetSnapshot,
-        appearance: WidgetAppearance, verify: (ViewGroup) -> Unit) {
+        appearance: WidgetAppearance, save: Boolean = true, verify: (ViewGroup) -> Unit) {
         val root = TimelineWidgetRenderer.views(context, snapshot, width, height, appearance)
             .apply(context, FrameLayout(context)) as ViewGroup
         val density = context.resources.displayMetrics.density
@@ -52,11 +52,13 @@ class TimelineWidgetVisualTest {
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, w, h)
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bitmap))
-        val output = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
-        File(output, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
+        if (save) {
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bitmap))
+            val output = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
+            File(output, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
         fun descendants(v: View): List<View> =
             listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else emptyList()
         fun visible(v: View): Boolean =
@@ -84,7 +86,15 @@ class TimelineWidgetVisualTest {
         verify(root)
     }
     private fun ViewGroup.label(id: Int) = findViewById<TextView>(id).text.toString()
-    private fun ViewGroup.visible(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
+    private fun ViewGroup.visible(id: Int): Boolean {
+        var v: View? = findViewById(id)
+        while (v != null) {
+            if (v.visibility != View.VISIBLE) return false
+            if (v == this) return true
+            v = v.parent as? View
+        }
+        return false
+    }
 
     private val both = WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT,
         stripContent = WidgetAppearance.StripContent.BOTH)
@@ -131,7 +141,7 @@ class TimelineWidgetVisualTest {
     @Test fun tableHighlightsEntireNextColumn() =
         render("mosque-full-table", 360, 235, snapshot(), both.copy(timelineStyle = WidgetAppearance.TimelineStyle.TABLE)) { root ->
             assertGrid(root)
-            assertFalse(root.visible(R.id.mosque_rail))
+            assertTrue(root.visible(R.id.mosque_rail))
             assertNotNull(root.findViewById<View>(R.id.mosque_column_0).background)
             assertNull(root.findViewById<View>(R.id.mosque_column_1).background)
         }
@@ -244,13 +254,118 @@ class TimelineWidgetVisualTest {
             assertEquals("13:00", root.label(R.id.mosque_jamaat_1))
         }
 
+    private fun assertTimes(root: ViewGroup, current: WidgetSnapshot, appearance: WidgetAppearance,
+        requireTable: Boolean = true) {
+        val jamaat = appearance.stripContent != WidgetAppearance.StripContent.BEGINNING
+        val begins = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
+        val d = current.mosqueWidget!!.let { if (jamaat) it.jamaat else it.beginning }
+        val rail = requireNotNull(root.rail())
+        assertTrue(root.visible(R.id.mosque_rail))
+        assertNotNull(rail.drawable)
+        assertTrue(rail.width > 0 && rail.height > 0)
+        val headlineId = if (root.visible(R.id.mosque_full_headline)) R.id.mosque_full_headline
+            else R.id.mosque_compact_headline
+        val sublineId = if (root.visible(R.id.mosque_full_subline)) R.id.mosque_full_subline
+            else R.id.mosque_compact_subline
+        val headline = root.label(headlineId)
+        assertTrue("hero: $headline", headline.contains(d.headline))
+        if (begins && jamaat) {
+            assertTrue("both focused times: $headline", headline.contains(d.subline) ||
+                root.visible(sublineId) && root.label(sublineId) == d.subline)
+        }
+        val rowTable = root.visible(R.id.mosque_rows)
+        fun id(prefix: String, i: Int) = context.resources.getIdentifier(
+            "mosque_${if (rowTable) "row_" else ""}${prefix}_$i", "id", context.packageName)
+        if (!requireTable) return
+        for (i in d.cells.indices) {
+            val cell = d.cells[i]
+            val name = id("name", i)
+            val begin = id("begin", i)
+            val congregation = id("jamaat", i)
+            assertTrue("prayer $i visible", root.visible(name))
+            assertTrue(root.findViewById<View>(name).contentDescription.toString().startsWith(cell.name))
+            assertEquals("beginning $i visible", begins, root.visible(begin))
+            assertEquals("jamaat $i visible", jamaat, root.visible(congregation))
+            if (begins) assertEquals(cell.beginning, root.label(begin))
+            if (jamaat) assertEquals(cell.jamaat, root.label(congregation))
+            val slot = root.findViewById<View>(context.resources.getIdentifier(
+                "mosque_${if (rowTable) "row" else "column"}_$i", "id", context.packageName))
+            assertEquals("whole prayer highlight $i", i == d.nextIndex &&
+                appearance.timelineStyle == WidgetAppearance.TimelineStyle.TABLE, slot.background != null)
+        }
+    }
+
+    @Test fun everySavedStyleAndTimeModeAcrossSizes() {
+        val current = snapshot(at = "2026-12-28T12:50:00Z")
+        val sizes = listOf(Triple(360, 235, true), Triple(286, 256, true),
+            Triple(286, 130, true), Triple(200, 256, true), Triple(286, 76, false),
+            Triple(200, 64, false))
+        var id = 1000
+        for (style in WidgetAppearance.TimelineStyle.entries) {
+            for (mode in WidgetAppearance.StripContent.entries) {
+                val appearance = both.copy(timelineStyle = style, stripContent = mode)
+                WidgetAppearance.save(context, id, appearance)
+                val saved = WidgetAppearance.read(context, id++, WidgetKind.TIMELINE)
+                assertEquals(appearance, saved)
+                for ((w, h, timetable) in sizes) {
+                    render("mosque-matrix-${style.name}-${mode.name}-$w-$h", w, h, current, saved,
+                        save = (w == 286 && h == 256) || w == 200 && h == 256) { root ->
+                        assertTimes(root, current, saved, timetable)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun fontScaleAndPreferenceNeverHideRoomyTimetable() {
+        val resources = context.resources
+        val original = android.content.res.Configuration(resources.configuration)
+        val current = snapshot(at = "2026-12-28T12:50:00Z")
+        try {
+            for (scale in listOf(.75f, 1f, 1.5f)) {
+                @Suppress("DEPRECATION")
+                resources.updateConfiguration(android.content.res.Configuration(original).apply {
+                    fontScale = scale
+                }, resources.displayMetrics)
+                for (typography in WidgetAppearance.Typography.entries) {
+                    for (style in WidgetAppearance.TimelineStyle.entries) {
+                        val appearance = both.copy(typography = typography, timelineStyle = style)
+                        render("mosque-font-$scale-${typography.name}-${style.name}", 286, 256,
+                            current, appearance, save = typography == WidgetAppearance.Typography.COMPACT ||
+                                typography == WidgetAppearance.Typography.EXTRA_LARGE) { root ->
+                            assertTimes(root, current, appearance)
+                        }
+                    }
+                }
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(original, resources.displayMetrics)
+        }
+    }
+
+    @Test fun twelveHourNarrowAndFridayDoNotDropEitherTime() {
+        val current = snapshot(false, "2026-12-28T12:50:00Z")
+        val friday = WidgetSnapshot.create(Timetable(listOf(DayRow(date.minusDays(3), times)), "synthetic"),
+            "My Mosque", zone, Instant.parse("2026-12-25T12:20:00Z"), true)
+        for (style in WidgetAppearance.TimelineStyle.entries) {
+            val chosen = both.copy(timelineStyle = style)
+            render("mosque-12h-narrow-${style.name}", 286, 256, current, chosen) {
+                assertTimes(it, current, chosen)
+            }
+            render("mosque-friday-${style.name}", 286, 256, friday, chosen) {
+                assertTimes(it, friday, chosen)
+            }
+        }
+    }
+
     @Test fun reapplyUpdatesStyleAndRows() {
         val root = TimelineWidgetRenderer.views(context, snapshot(), 360, 235, both)
             .apply(context, FrameLayout(context)) as ViewGroup
         TimelineWidgetRenderer.views(context, snapshot(), 360, 235,
             both.copy(timelineStyle = WidgetAppearance.TimelineStyle.TABLE,
                 stripContent = WidgetAppearance.StripContent.JAMAAT)).reapply(context, root)
-        assertFalse(root.visible(R.id.mosque_rail))
+        assertTrue(root.visible(R.id.mosque_rail))
         assertFalse(root.visible(R.id.mosque_begin_0))
         assertNotNull(root.findViewById<View>(R.id.mosque_column_0).background)
         TimelineWidgetRenderer.views(context, snapshot(), 360, 235, both).reapply(context, root)

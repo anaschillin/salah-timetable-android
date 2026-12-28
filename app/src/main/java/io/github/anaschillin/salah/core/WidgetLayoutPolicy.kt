@@ -60,30 +60,29 @@ object WidgetLayoutPolicy {
             heightDp >= 112)
     }
 
-    /** Measured My Mosque presentation. Timeline and Table share the same
-     * ordered grid; only the selected style/rows consume space. */
+    /** Both styles retain the rail. The table appearance changes selection,
+     * not which of the published times are available. */
     data class Mosque(val full: Boolean, val refresh: Boolean, val grid: Boolean,
         val horizontalInset: Int, val verticalInset: Int, val bodyHeight: Float,
         val railHeight: Int, val labelColumn: Int, val headerHeight: Float)
 
-    fun mosque(widthDp: Int, heightDp: Int, both: Boolean, timeline: Boolean): Mosque {
+    fun mosque(widthDp: Int, heightDp: Int, both: Boolean): Mosque {
         val width = widthDp.takeIf { it > 0 } ?: 360
         val height = heightDp.takeIf { it > 0 } ?: 235
-        val rows = if (both) 3 else 2
-        val gridHeight = rows * 20
-        // At 220dp the full presentation has exactly 188dp after its
-        // symmetric insets: 48 + 32 + 18 + 30 + 60.
-        val full = width >= 280 && height >= 220
-        val horizontal = if (full) 16 else 12
-        val vertical = if (full) 16 else if (height >= 160) 10 else if (height >= 145) 6 else 4
+        val gridHeight = (if (both) 3 else 2) * 20
+        val full = width >= 260 && height >= 220
+        val horizontal = if (full && width >= 340) 16 else 12
+        val vertical = if (full && height >= 232) 16 else if (full) 12
+            else if (height >= 160) 10 else if (height >= 145) 6 else 4
         val body = (height - 2 * vertical).coerceAtLeast(0).toFloat()
         val refresh = body >= 48 && width >= 160
         val header = minOf(48f, body)
-        val rail = if (!timeline) 0 else if (full) 30 else if (body >= header + 14) 14
-            else if (body >= header + 8) 8 else 0
-        val extra = if (full) 32 + if (both) 18 else 0 else 0
+        val extra = if (full) 32 + if (both) 22 else 0 else 0
+        // Reduce optional gaps before sacrificing any timetable rows.
+        val rail = if (full && body >= header + extra + 30 + gridHeight) 30
+            else if (body >= header + 14) 14 else if (body >= header + 8) 8 else 0
         val grid = width >= 240 && body >= header + extra + rail + gridHeight
-        return Mosque(full, refresh, grid, horizontal, vertical, body, rail, 44, header)
+        return Mosque(full, refresh, grid, horizontal, vertical, body, rail, 36, header)
     }
 
     /**

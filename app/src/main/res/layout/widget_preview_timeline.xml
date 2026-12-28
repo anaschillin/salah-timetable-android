@@ -8,13 +8,13 @@
         <TextView android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:text="↻" android:textSize="20sp" android:textColor="@color/mosque_widget_gold" android:contentDescription="Refresh prayer widget" />
     </LinearLayout>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:textSize="24sp" android:includeFontPadding="false" android:maxLines="1" android:visibility="visible" android:fontFeatureSettings="tnum" android:text="Fajr Jamaat 07:00" android:textColor="@color/mosque_widget_gold" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:includeFontPadding="false" android:maxLines="1" android:visibility="visible" android:fontFeatureSettings="tnum" android:text="Fajr begins 06:09" android:textColor="@color/mosque_widget_muted" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:textSize="18sp" android:includeFontPadding="false" android:maxLines="1" android:visibility="visible" android:fontFeatureSettings="tnum" android:text="Fajr begins 06:09" android:textColor="@color/mosque_widget_ink" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="visible">
-        <LinearLayout android:layout_width="44dp" android:layout_height="1dp" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="36dp" android:layout_height="1dp" android:importantForAccessibility="no" />
         <ImageView android:layout_width="0dp" android:layout_height="30dp" android:layout_weight="1" android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="visible" android:src="@drawable/widget_timeline_preview_rail" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="visible">
-        <LinearLayout android:layout_width="44dp" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout android:layout_width="36dp" android:layout_height="wrap_content" android:orientation="vertical">
             <TextView android:layout_width="match_parent" android:layout_height="20dp" android:gravity="start|center_vertical" android:textSize="12sp" android:maxLines="1" android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple" />
             <TextView android:layout_width="match_parent" android:layout_height="20dp" android:gravity="start|center_vertical" android:textSize="11sp" android:maxLines="1" android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple" android:text="Begins" android:textColor="@color/mosque_widget_muted" />
             <TextView android:layout_width="match_parent" android:layout_height="20dp" android:gravity="start|center_vertical" android:textSize="11sp" android:maxLines="1" android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple" android:text="Jamaat" android:textColor="@color/mosque_widget_muted" />

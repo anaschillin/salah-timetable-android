@@ -31,7 +31,7 @@ The [design baseline](design-baseline.md) governs UI work. The [adaptive app and
 1. Finish physical acceptance of the current modular-dashboard preview; remaining square and filmstrip refinement stays an open W8 follow-up and does not block the app redesign.
 2. **Phase 2A — A3/A17:** owner accepted the Today redesign and app timeline; retain broader device and accessibility checks.
 3. **Phase 2B — A3:** owner accepted the current preview; retain expanded-window, rotation and font-scaling checks, preserved day/browser position, import/reject and upgrade data retention. Only working destinations are exposed; integrate future Quran, Worship and Masajid screens when ready.
-4. **Phase 2C — W13:** standalone My Mosque widget implementation preview uses the approved published timetable and separate ordinal rail/Table styles; test independently on physical launchers. Consider an optional modular-dashboard timeline section after standalone physical acceptance.
+4. **Phase 2C — W13:** standalone My Mosque widget implementation preview uses the approved published timetable and one ordinal rail retained in both Timeline and Table styles, with adaptive timetable reflow; test independently on physical launchers. Consider an optional modular-dashboard timeline section after standalone physical acceptance.
 5. Continue multi-mosque/Ramadan, 13-line reader, Duas/FCPM, audio and mosque finder milestones in the design baseline; keep source/security gates separate.
 
 ## Architecture and constraints

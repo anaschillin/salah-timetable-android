@@ -30,6 +30,15 @@ internal object TimelineWidgetRenderer {
         R.id.mosque_jamaat_3, R.id.mosque_jamaat_4)
     private val rails = intArrayOf(R.id.mosque_rail_full, R.id.mosque_rail_short, R.id.mosque_rail_tiny)
 
+    private val rows = intArrayOf(R.id.mosque_row_0, R.id.mosque_row_1, R.id.mosque_row_2,
+        R.id.mosque_row_3, R.id.mosque_row_4)
+    private val rowNames = intArrayOf(R.id.mosque_row_name_0, R.id.mosque_row_name_1, R.id.mosque_row_name_2,
+        R.id.mosque_row_name_3, R.id.mosque_row_name_4)
+    private val rowBegins = intArrayOf(R.id.mosque_row_begin_0, R.id.mosque_row_begin_1, R.id.mosque_row_begin_2,
+        R.id.mosque_row_begin_3, R.id.mosque_row_begin_4)
+    private val rowJamaats = intArrayOf(R.id.mosque_row_jamaat_0, R.id.mosque_row_jamaat_1, R.id.mosque_row_jamaat_2,
+        R.id.mosque_row_jamaat_3, R.id.mosque_row_jamaat_4)
+
     fun views(context: Context, snapshot: WidgetSnapshot, widthDp: Int, heightDp: Int,
         appearance: WidgetAppearance): RemoteViews {
         val width = widthDp.takeIf { it > 0 } ?: 360
@@ -37,10 +46,10 @@ internal object TimelineWidgetRenderer {
         val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
         val jamaatFocus = appearance.stripContent != WidgetAppearance.StripContent.BEGINNING
         val showBeginning = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
-        val timeline = appearance.timelineStyle == WidgetAppearance.TimelineStyle.TIMELINE
+        val tableStyle = appearance.timelineStyle == WidgetAppearance.TimelineStyle.TABLE
         val data = snapshot.mosqueWidget?.let { if (jamaatFocus) it.jamaat else it.beginning }
         val healthy = data?.valid == true && !snapshot.stale && snapshot.status.isEmpty()
-        val plan = WidgetLayoutPolicy.mosque(width, height, both, timeline)
+        val plan = WidgetLayoutPolicy.mosque(width, height, both)
         val w = (width - 2 * plan.horizontalInset).coerceAtLeast(1).toFloat()
         val headerWidth = (w - if (plan.refresh) 48f else 0f).coerceAtLeast(1f)
         val baseColors = WidgetColors.resolve(context, appearance.theme)
@@ -56,15 +65,16 @@ internal object TimelineWidgetRenderer {
         val track = if (midnight) context.getColor(R.color.mosque_widget_track) else colors.muted
         val metrics = context.resources.displayMetrics
         val density = metrics.density
+        // Readability is a physical dp floor, NOT a nominal sp floor or a
+        // maximum preference. At small system font scale, raise the nominal
+        // preferred minimum before measuring instead of deleting all rows.
+        fun physical(sp: Float) =
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / density
+        fun minimumSp(dp: Int) = (8..64).firstOrNull { physical(it.toFloat()) >= dp } ?: 64
         fun fit(text: CharSequence, wd: Float, hd: Float, cap: Int, medium: Boolean = false,
             lines: Int = 1, min: Int = 10) =
-            WidgetUpdater.fitSp(context, text, wd, hd, cap, medium, lines, appearance.typography, min)
-        // A lower nominal sp at large system font scale can still be physically
-        // larger than 10dp. Keep the grid when the measured glyphs fit, rather
-        // than dropping it solely because the nominal size had to step down.
-        // fitSp returns 7 as its failure sentinel, so never accept that value.
-        fun legible(sp: Float): Boolean = sp > 7f &&
-            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / density >= 10f
+            WidgetUpdater.fitSp(context, text, wd, hd, cap, medium, lines, appearance.typography, minimumSp(min))
+        fun legible(sp: Float, min: Int = 10): Boolean = sp > 7f && physical(sp) >= min
         fun coloredHeadline(d: MosqueWidgetModel.Display): CharSequence = SpannableString(d.headline).apply {
             val time = d.next?.time(jamaatFocus).orEmpty()
             if (time.isNotEmpty()) setSpan(ForegroundColorSpan(colors.accent),
@@ -78,29 +88,63 @@ internal object TimelineWidgetRenderer {
         // the last refresh date. Compact placements keep the short date.
         val fullStamp = stamp + if (data?.tomorrow == true && healthy) "\n${data.dateLabel} times" else ""
         val compactStamp = stamp + if (data?.tomorrow == true && healthy) " · ${data.dateLabel.substringAfter(' ')} times" else ""
-        var grid = healthy && plan.grid
         val cellWidth = ((w - plan.labelColumn) / 5f).coerceAtLeast(1f)
-        val nameSp = if (healthy) data!!.cells.minOf { fit(it.name, cellWidth - 2, 20f, 12) } else 10f
-        val timeSp = if (healthy) data!!.cells.minOf { cell ->
-            listOfNotNull(if (showBeginning) fit(cell.beginning, cellWidth - 2, 20f, 14) else null,
-                if (jamaatFocus) fit(cell.jamaat, cellWidth - 2, 20f, 14, true) else null).min()
-        } else 10f
-        val rowLabelSp = minOf(fit("Begins", 44f, 20f, 11), fit("Jamaat", 44f, 20f, 11))
-        grid = grid && legible(nameSp) && legible(timeSp) && legible(rowLabelSp)
+        val cells = data?.cells.orEmpty()
+        fun shortName(name: String) = when (name) {
+            "Maghrib" -> "Magh."
+            "Jumu'ah" -> "Jum."
+            else -> name
+        }
+        val columnNames = cells.map { cell ->
+            if (legible(fit(cell.name, cellWidth - 3, 20f, 12))) cell.name else shortName(cell.name)
+        }
+        val nameSp = columnNames.minOfOrNull { fit(it, cellWidth - 3, 20f, 12) } ?: 10f
+        fun timesSp(width: Float, height: Float, cap: Int) = cells.minOfOrNull { cell ->
+            listOfNotNull(if (showBeginning) fit(cell.beginning, width, height, cap, min = 11) else null,
+                if (jamaatFocus) fit(cell.jamaat, width, height, cap, true, min = 11) else null).min()
+        } ?: 11f
+        val timeSp = timesSp(cellWidth - 3, 20f, 16)
+        fun label(text: String, short: String): String =
+            if (legible(fit(text, plan.labelColumn.toFloat(), 20f, 11))) text else short
+        val beginLabel = label("Begins", "Beg.")
+        val jamaatLabel = label("Jamaat", "Jam.")
+        val rowLabelSp = minOf(fit(beginLabel, plan.labelColumn.toFloat(), 20f, 11),
+            fit(jamaatLabel, plan.labelColumn.toFloat(), 20f, 11))
+        val grid = healthy && plan.grid && legible(nameSp) && legible(timeSp, 11) && legible(rowLabelSp)
+
+        // A roomy host MUST have a timetable, even when one of the five
+        // horizontal cells is too narrow. Reflow to a native vertical table
+        // with wide name/time slots; do not throw away the requested data.
+        val rowNameWidth = w * (if (both) .4f else 4f / 7f)
+        val rowTimeWidth = w * (if (both) .3f else 3f / 7f)
+        val verticalNameSp = cells.minOfOrNull { fit(it.name, rowNameWidth - 4, 20f, 14) } ?: 10f
+        val verticalTimeSp = timesSp(rowTimeWidth - 4, 20f, 16)
+        val verticalLabelSp = minOf(fit("Begins", rowTimeWidth - 3, 20f, 11),
+            fit("Jamaat", rowTimeWidth - 3, 20f, 11))
+        val rowTable = healthy && !grid && width >= 180 &&
+            plan.bodyHeight >= plan.headerHeight + 14 + 120 &&
+            legible(verticalNameSp) && legible(verticalTimeSp, 11) && legible(verticalLabelSp)
+        val railNames = cells.map { shortName(it.name) }
+        val railNameSp = railNames.minOfOrNull { fit(it, w / 5 - 2, 20f, 11) } ?: 10f
+        val railCaptions = rowTable && plan.bodyHeight >= plan.headerHeight + 14 + 20 + 120 &&
+            legible(railNameSp)
         val railWidth = (w - if (grid) plan.labelColumn else 0).coerceAtLeast(1f)
         val gapText = if (healthy) data!!.gapLabels.mapIndexed { i, gap ->
             if (i == data.nextIndex && appearance.showCountdown) data.countdown else gap
         } else emptyList()
-        val gapSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
-            (11f * appearance.typography.factor).coerceAtLeast(10f), metrics) / density
+        val gapSize = maxOf(10f, physical(11f * appearance.typography.factor))
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = gapSize; typeface = Typeface.DEFAULT }
-        val gapFits = grid && plan.railHeight == 30 && context.resources.configuration.fontScale < 1.25f &&
+        val full = healthy && plan.full && grid
+        val gapFits = full && plan.railHeight == 30 && context.resources.configuration.fontScale < 1.25f &&
             gapText.indices.all { i ->
                 val length = if (i == 0) railWidth / 10f else railWidth / 5f
                 gapText[i]?.let { labelPaint.measureText(it) <= length - 2 } ?: true
             }
-        val railHeight = if (plan.railHeight == 30 && !gapFits) 14 else plan.railHeight
-        val full = healthy && plan.full
+        val railHeight = when {
+            gapFits -> 30
+            plan.railHeight >= 14 -> 14
+            else -> plan.railHeight
+        }
         val compactSub = healthy && both
         // Fit the three compact text roles inside the same accessible action
         // row. If the system font or a future date needs more room, omit only
@@ -116,7 +160,10 @@ internal object TimelineWidgetRenderer {
         val compactSubSize = fit(subline, headerWidth, 15f, 13)
         val compactContentFits = legible(compactHeroSize) && (!compactSub || legible(compactSubSize)) &&
             (compactStampText.isEmpty() || legible(compactStampSize))
-        val showRail = healthy && timeline && railHeight > 0 && (full || compactContentFits)
+        // A text fit failure must never disable the timeline itself.
+        val showRail = healthy && railHeight > 0
+        val resizeHint = healthy && !grid && !rowTable &&
+            plan.bodyHeight >= plan.headerHeight + railHeight + 18
 
         return RemoteViews(context.packageName, R.layout.widget_timeline).apply {
             fun visible(id: Int, yes: Boolean) = setViewVisibility(id, if (yes) View.VISIBLE else View.GONE)
@@ -141,17 +188,23 @@ internal object TimelineWidgetRenderer {
             visible(R.id.mosque_compact_stamp, !full && compactStampText.isNotEmpty() && compactContentFits)
             visible(R.id.mosque_rail, showRail)
             rails.forEach { visible(it, false) }
-            visible(R.id.mosque_grid, grid && (full || compactContentFits))
+            visible(R.id.mosque_grid, grid || railCaptions)
+            visible(R.id.mosque_label_column, grid)
             visible(R.id.mosque_rail_inset, grid)
+            visible(R.id.mosque_rows, rowTable)
+            visible(R.id.mosque_resize_hint, resizeHint)
+            if (resizeHint) text(R.id.mosque_resize_hint, "Enlarge for all prayer times", colors.muted,
+                fit("Enlarge for all prayer times", w, 18f, 12))
             if (full) {
                 val stampWidth = if (appearance.showMosque) headerWidth * .58f else headerWidth
-                text(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "", colors.ink, 12f)
+                text(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "", colors.ink,
+                    fit(snapshot.mosque, headerWidth * .42f, 30f, 14, min = 11))
                 text(R.id.mosque_full_stamp, fullStamp, colors.muted, fit(fullStamp, stampWidth, 42f, 11, lines = 2))
-                text(R.id.mosque_full_headline, headline, colors.ink, fit(headline, w, 32f, 24, true))
-                text(R.id.mosque_full_subline, subline, colors.muted, fit(subline, w, 18f, 13))
+                text(R.id.mosque_full_headline, headline, colors.ink, fit(headline, w, 32f, 24, true, min = 17))
+                text(R.id.mosque_full_subline, subline, colors.ink, fit(subline, w, 22f, 18, true, min = 13))
             } else if (compactContentFits) {
                 text(R.id.mosque_compact_headline, headline, colors.ink, compactHeroSize)
-                text(R.id.mosque_compact_subline, subline, colors.muted, compactSubSize)
+                text(R.id.mosque_compact_subline, subline, colors.ink, compactSubSize)
                 text(R.id.mosque_compact_stamp, compactStampText, colors.muted, compactStampSize)
                 setContentDescription(R.id.mosque_compact_stamp, fullStamp)
             } else {
@@ -184,32 +237,63 @@ internal object TimelineWidgetRenderer {
                         if (gapFits) gapSize else null, colors, track))
                     setContentDescription(id, desc)
                 }
-                if (grid) {
-                    text(R.id.mosque_begin_labels, "Begins", colors.muted, rowLabelSp)
-                    text(R.id.mosque_jamaat_labels, "Jamaat", colors.muted, rowLabelSp)
-                    visible(R.id.mosque_begin_labels, showBeginning)
-                    visible(R.id.mosque_jamaat_labels, jamaatFocus)
+                fun nameColor(i: Int): Int {
+                    val cell = d.cells[i]
+                    val elapsed = cell.at(jamaatFocus)?.let { !it.isAfter(d.now) } == true
+                    return when {
+                        i == d.nextIndex -> colors.accent
+                        elapsed && appearance.dimPast -> colors.past
+                        else -> colors.ink
+                    }
+                }
+                fun valueColor(i: Int, isJamaat: Boolean): Int = when {
+                    i == d.nextIndex && isJamaat == jamaatFocus -> colors.accent
+                    d.cells[i].at(isJamaat)?.let { !it.isAfter(d.now) } == true && appearance.dimPast -> colors.past
+                    isJamaat -> colors.ink
+                    else -> colors.muted
+                }
+                if (grid || railCaptions) {
+                    text(R.id.mosque_begin_labels, beginLabel, colors.muted, rowLabelSp)
+                    text(R.id.mosque_jamaat_labels, jamaatLabel, colors.muted, rowLabelSp)
+                    setContentDescription(R.id.mosque_begin_labels, "Beginning")
+                    setContentDescription(R.id.mosque_jamaat_labels, "Jamaat")
+                    visible(R.id.mosque_begin_labels, grid && showBeginning)
+                    visible(R.id.mosque_jamaat_labels, grid && jamaatFocus)
                     for (i in columns.indices) {
                         val cell = d.cells[i]
                         val selected = i == d.nextIndex
-                        val elapsed = cell.at(jamaatFocus)?.let { !it.isAfter(d.now) } == true
-                        val nameColor = if (selected) colors.accent else if (elapsed && appearance.dimPast) colors.past else colors.ink
-                        fun valueColor(isJamaat: Boolean): Int = when {
-                            selected && isJamaat == jamaatFocus -> colors.accent
-                            cell.at(isJamaat)?.let { !it.isAfter(d.now) } == true && appearance.dimPast -> colors.past
-                            isJamaat -> colors.ink
-                            else -> colors.muted
-                        }
                         setInt(columns[i], "setBackgroundResource",
-                            if (selected && !timeline) colors.highlightBackground else 0)
-                        text(names[i], cell.name, nameColor, nameSp)
-                        text(begins[i], cell.beginning, valueColor(false), timeSp)
-                        text(jamaats[i], cell.jamaat, valueColor(true), timeSp)
-                        visible(begins[i], showBeginning)
-                        visible(jamaats[i], jamaatFocus)
+                            if (selected && tableStyle && grid) colors.highlightBackground else 0)
+                        text(names[i], if (grid) columnNames[i] else railNames[i], nameColor(i),
+                            if (grid) nameSp else railNameSp)
+                        text(begins[i], cell.beginning, valueColor(i, false), timeSp)
+                        text(jamaats[i], cell.jamaat, valueColor(i, true), timeSp)
+                        visible(begins[i], grid && showBeginning)
+                        visible(jamaats[i], grid && jamaatFocus)
                         setContentDescription(names[i], cell.name + if (selected) ", next $focus" else "")
                         setContentDescription(begins[i], "${cell.name} begins ${cell.beginning}")
                         setContentDescription(jamaats[i], "${cell.name} Jamaat ${cell.jamaat}")
+                    }
+                }
+                if (rowTable) {
+                    text(R.id.mosque_rows_prayer_label, "Prayer", colors.muted, verticalLabelSp)
+                    text(R.id.mosque_rows_begin_label, "Begins", colors.muted, verticalLabelSp)
+                    text(R.id.mosque_rows_jamaat_label, "Jamaat", colors.muted, verticalLabelSp)
+                    visible(R.id.mosque_rows_begin_label, showBeginning)
+                    visible(R.id.mosque_rows_jamaat_label, jamaatFocus)
+                    for (i in rows.indices) {
+                        val cell = d.cells[i]
+                        val selected = i == d.nextIndex
+                        setInt(rows[i], "setBackgroundResource",
+                            if (selected && tableStyle) colors.highlightBackground else 0)
+                        text(rowNames[i], cell.name, nameColor(i), verticalNameSp)
+                        text(rowBegins[i], cell.beginning, valueColor(i, false), verticalTimeSp)
+                        text(rowJamaats[i], cell.jamaat, valueColor(i, true), verticalTimeSp)
+                        visible(rowBegins[i], showBeginning)
+                        visible(rowJamaats[i], jamaatFocus)
+                        setContentDescription(rowNames[i], cell.name + if (selected) ", next $focus" else "")
+                        setContentDescription(rowBegins[i], "${cell.name} begins ${cell.beginning}")
+                        setContentDescription(rowJamaats[i], "${cell.name} Jamaat ${cell.jamaat}")
                     }
                 }
             } else setContentDescription(R.id.widget_body, "${headline}. $fullStamp")
