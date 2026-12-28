@@ -32,7 +32,8 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
     UPCOMING("Next Salah and Jamaat", UpcomingPrayerWidget::class.java, 286, 76),
     SQUARE("Next Jamaat countdown", SquareJamaatWidget::class.java, 144, 160),
     STRIP("Five-prayer Jamaat strip", JamaatStripWidget::class.java, 286, 76),
-    HUB("Salah dashboard", DashboardHubWidget::class.java, 320, 360);
+    HUB("Salah dashboard", DashboardHubWidget::class.java, 320, 360),
+    TIMELINE("My Mosque", PrayerTimelineWidget::class.java, 360, 235);
 
     fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance, widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews =
         when (this) {
@@ -41,6 +42,7 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
             SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance, w, h)
             STRIP -> WidgetUpdater.stripViews(context, snapshot, w, appearance, h)
             HUB -> WidgetUpdater.hubViews(context, snapshot, w, h, appearance, widgetId)
+            TIMELINE -> TimelineWidgetRenderer.views(context, snapshot, w, h, appearance)
         }
 
     companion object {
@@ -72,7 +74,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     manager.getAppWidgetIds(ComponentName(this, DashboardHubWidget::class.java)))
             }
         }
-        appearance = WidgetAppearance.read(this, id)
+        appearance = WidgetAppearance.read(this, id, kind)
         if (savedInstanceState != null) {
             appearance = WidgetAppearance(
                 runCatching { WidgetAppearance.Theme.valueOf(savedInstanceState.getString("theme") ?: "INHERIT") }
@@ -86,7 +88,9 @@ class WidgetConfigActivity : AppCompatActivity() {
                 runCatching { WidgetAppearance.Typography.valueOf(savedInstanceState.getString("typography") ?: "BALANCED") }
                     .getOrDefault(WidgetAppearance.Typography.BALANCED),
                 runCatching { WidgetAppearance.StripContent.valueOf(savedInstanceState.getString("hubDaily") ?: "BOTH") }
-                    .getOrDefault(WidgetAppearance.StripContent.BOTH))
+                    .getOrDefault(WidgetAppearance.StripContent.BOTH),
+                runCatching { WidgetAppearance.TimelineStyle.valueOf(savedInstanceState.getString("timelineStyle") ?: "TIMELINE") }
+                    .getOrDefault(WidgetAppearance.TimelineStyle.TIMELINE))
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this@WidgetConfigActivity)); isFillViewport = true }
         val body = LinearLayout(this).apply {
@@ -136,6 +140,24 @@ class WidgetConfigActivity : AppCompatActivity() {
                 }
             })
             body.addView(text("Hidden sections free space. Smaller placements may use a compact view; resize to restore your selected sections.", 12f))
+        }
+        if (kind == WidgetKind.TIMELINE) {
+            body.addView(text("Style", 18f))
+            val styles = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+            val styleIds = WidgetAppearance.TimelineStyle.entries.associateWith { View.generateViewId() }
+            for ((style, viewId) in styleIds) styles.addView(MaterialRadioButton(this).apply {
+                this.id = viewId
+                text = style.title
+                setTextColor(SalahPalette.onSurface(this@WidgetConfigActivity))
+                minHeight = dp(48)
+            })
+            styles.check(styleIds.getValue(appearance.timelineStyle))
+            styles.setOnCheckedChangeListener { _, checked ->
+                appearance = appearance.copy(timelineStyle = styleIds.entries.firstOrNull { it.value == checked }?.key
+                    ?: appearance.timelineStyle)
+                refreshPreview()
+            }
+            body.addView(styles)
         }
         body.addView(text("Widget preview", 14f))
         // Never embed launcher RemoteViews directly into the activity hierarchy.
@@ -212,12 +234,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         body.addView(text("Text still fits automatically when the widget is resized.", 12f))
         body.addView(text("Content", 18f))
         if (kind != WidgetKind.STRIP) toggle("Show mosque name", appearance.showMosque) { appearance = appearance.copy(showMosque = it) }
-        if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE || kind == WidgetKind.HUB)
+        if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE)
             toggle("Show approximate countdown", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
-        if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP || kind == WidgetKind.HUB)
+        if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE)
             toggle("Dim passed prayers", appearance.dimPast) { appearance = appearance.copy(dimPast = it) }
-        if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB) {
-            body.addView(text("Filmstrip times", 16f))
+        if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE) {
+            body.addView(text(if (kind == WidgetKind.TIMELINE) "Times" else "Filmstrip times", 16f))
             val content = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
             val contentIds = WidgetAppearance.StripContent.entries.associateWith { View.generateViewId() }
             for ((mode, viewId) in contentIds) {
@@ -285,6 +307,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         outState.putInt("hub", appearance.hubModules)
         outState.putString("typography", appearance.typography.name)
         outState.putString("hubDaily", appearance.hubDailyContent.name)
+        outState.putString("timelineStyle", appearance.timelineStyle.name)
     }
 
     companion object {
