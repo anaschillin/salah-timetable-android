@@ -23,10 +23,14 @@
             android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:breakStrategy="simple" android:visibility="gone"/>
         <ImageView android:id="@+id/timeline_begin_rail" android:layout_width="match_parent" android:layout_height="20dp"
             android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
+        <ImageView android:id="@+id/timeline_begin_compact_rail" android:layout_width="match_parent" android:layout_height="7dp"
+            android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
         <TextView android:id="@+id/timeline_jamaat_label" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textColor="@color/widget_ink" android:textStyle="bold" android:textSize="14sp" android:maxLines="1"
             android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:breakStrategy="simple" android:visibility="gone"/>
         <ImageView android:id="@+id/timeline_jamaat_rail" android:layout_width="match_parent" android:layout_height="20dp"
+            android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
+        <ImageView android:id="@+id/timeline_jamaat_compact_rail" android:layout_width="match_parent" android:layout_height="7dp"
             android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
         <LinearLayout android:id="@+id/timeline_values" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">

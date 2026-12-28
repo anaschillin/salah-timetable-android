@@ -100,14 +100,86 @@ class TimelineWidgetVisualTest {
             assertTrue(rail.contentDescription.contains("Jumu'ah 12:45, published time elapsed"))
         }
 
-    @Test fun shortBothShowsBothEventTypesWithoutCrampedRails() =
+    private fun assertCompactBoth(root: ViewGroup) {
+        assertFalse(root.visible(R.id.widget_status))
+        assertTrue(root.visible(R.id.widget_events))
+        assertTrue(root.visible(R.id.timeline_begin_compact_rail))
+        assertTrue(root.visible(R.id.timeline_jamaat_compact_rail))
+        assertFalse(root.visible(R.id.timeline_begin_rail))
+        assertFalse(root.visible(R.id.timeline_jamaat_rail))
+        val begin = root.findViewById<ImageView>(R.id.timeline_begin_compact_rail)
+        val jamaat = root.findViewById<ImageView>(R.id.timeline_jamaat_compact_rail)
+        assertNotNull(begin.drawable)
+        assertNotNull(jamaat.drawable)
+        assertTrue("Intermediate track has positive height", begin.height > 0 && jamaat.height > 0)
+        assertTrue("Beginning header and rail precede Jamaat",
+            root.findViewById<TextView>(R.id.timeline_begin_label).bottom <= begin.top &&
+                begin.bottom <= root.findViewById<TextView>(R.id.timeline_jamaat_label).top &&
+                root.findViewById<TextView>(R.id.timeline_jamaat_label).bottom <= jamaat.top &&
+                jamaat.bottom <= root.findViewById<TextView>(R.id.timeline_stamp).top)
+        assertTrue("Beginning heading remains legible",
+            root.findViewById<TextView>(R.id.timeline_begin_label).textSize >=
+                10 * context.resources.displayMetrics.scaledDensity)
+    }
+
+    @Test fun shortBothRetainsIndependentRailsAndNextEvents() =
         render("timeline-compact-both", 286, 76, snapshot(),
-            WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
-            assertTrue(root.visible(R.id.widget_status))
-            assertFalse(root.visible(R.id.widget_events))
-            assertTrue(root.label(R.id.widget_status).contains("Maghrib 15:57"))
-            assertTrue(root.label(R.id.widget_status).contains("Asr 15:00"))
+            WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT,
+                stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
+            assertCompactBoth(root)
+            assertTrue(root.label(R.id.timeline_begin_label).contains("Maghrib 15:57"))
+            assertTrue(root.label(R.id.timeline_jamaat_label).contains("Asr 15:00"))
+            assertTrue(root.label(R.id.timeline_stamp).contains("14:55"))
+            val begin = root.findViewById<ImageView>(R.id.timeline_begin_compact_rail)
+            val jamaat = root.findViewById<ImageView>(R.id.timeline_jamaat_compact_rail)
+            assertTrue(begin.contentDescription.contains("Maghrib 15:57, next published event"))
+            assertTrue(jamaat.contentDescription.contains("Asr 15:00, next published event"))
         }
+
+    @Test fun fourByTwoRestoresFullRails() =
+        render("timeline-four-by-two-both", 286, 130, snapshot(),
+            WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
+            assertTrue(root.visible(R.id.timeline_begin_rail))
+            assertTrue(root.visible(R.id.timeline_jamaat_rail))
+            assertFalse(root.visible(R.id.timeline_begin_compact_rail))
+            assertFalse(root.visible(R.id.timeline_jamaat_compact_rail))
+        }
+
+    @Test fun shortBothPreservesFutureDatesAndTwelveHourTimes() =
+        render("timeline-compact-both-tomorrow", 286, 76,
+            snapshot(false, "2026-12-25T20:00:00Z"),
+            WidgetAppearance(theme = WidgetAppearance.Theme.LIGHT,
+                stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
+            assertCompactBoth(root)
+            assertTrue(root.label(R.id.timeline_begin_label).contains("6:09 am · Sat 26 Dec"))
+            assertTrue(root.label(R.id.timeline_jamaat_label).contains("7:00 am · Sat 26 Dec"))
+            assertTrue(root.label(R.id.timeline_stamp).contains("Fri 25 Dec"))
+        }
+
+    @Test fun sameHostReapplyRestoresSelectedModeWithoutDuplicateRails() {
+        val both = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
+        val snap = snapshot()
+        val root = TimelineWidgetRenderer.views(context, snap, 330, 256, both)
+            .apply(context, FrameLayout(context)) as ViewGroup
+        assertTrue(root.visible(R.id.timeline_begin_rail))
+        assertTrue(root.visible(R.id.timeline_values))
+        TimelineWidgetRenderer.views(context, snap, 286, 76, both).reapply(context, root)
+        assertTrue(root.visible(R.id.timeline_begin_compact_rail))
+        assertTrue(root.visible(R.id.timeline_jamaat_compact_rail))
+        assertFalse(root.visible(R.id.timeline_begin_rail))
+        assertFalse(root.visible(R.id.timeline_values))
+        TimelineWidgetRenderer.views(context, snap, 286, 76,
+            both.copy(stripContent = WidgetAppearance.StripContent.JAMAAT)).reapply(context, root)
+        assertFalse(root.visible(R.id.timeline_begin_label))
+        assertFalse(root.visible(R.id.timeline_begin_compact_rail))
+        assertFalse(root.visible(R.id.timeline_jamaat_compact_rail))
+        assertTrue(root.visible(R.id.timeline_jamaat_rail))
+        TimelineWidgetRenderer.views(context, snap, 330, 256, both).reapply(context, root)
+        assertTrue(root.visible(R.id.timeline_begin_rail))
+        assertTrue(root.visible(R.id.timeline_jamaat_rail))
+        assertTrue(root.visible(R.id.timeline_values))
+        assertFalse(root.visible(R.id.timeline_begin_compact_rail))
+    }
 
     @Test fun expandedBothShowsIndependentRailsAndExactValues() =
         render("timeline-expanded-both", 330, 256, snapshot(),
@@ -152,11 +224,20 @@ class TimelineWidgetVisualTest {
             assertTrue(root.label(R.id.widget_status).contains("Import"))
         }
 
-    @Test fun compactFontScaleAndNarrowHostsUseExplicitFallback() =
+    @Test fun minimumBothStillHasTwoRails() =
         render("timeline-narrow-both", 200, 64, snapshot(),
             WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
+            assertCompactBoth(root)
+            assertTrue(root.label(R.id.timeline_begin_label).contains("Maghrib 15:57"))
+            assertTrue(root.label(R.id.timeline_jamaat_label).contains("Asr 15:00"))
+        }
+
+    @Test fun extremeBoundsMayUseExplicitTextFallback() =
+        render("timeline-extreme-both", 180, 56, snapshot(),
+            WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)) { root ->
             assertTrue(root.visible(R.id.widget_status))
-            assertTrue(root.label(R.id.widget_status).contains("Maghrib 15:57"))
-            assertTrue(root.label(R.id.widget_status).contains("Asr 15:00"))
+            assertFalse(root.visible(R.id.widget_events))
+            assertTrue(root.findViewById<TextView>(R.id.widget_status).contentDescription.contains("Maghrib 15:57"))
+            assertTrue(root.findViewById<TextView>(R.id.widget_status).contentDescription.contains("Asr 15:00"))
         }
 }

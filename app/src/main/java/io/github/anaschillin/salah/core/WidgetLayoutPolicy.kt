@@ -60,11 +60,12 @@ object WidgetLayoutPolicy {
             heightDp >= 112)
     }
 
-    /** Timeline slots: a short host gets one rail, or both next-event labels
-     * when two rails cannot fit. Extra height first reveals exact named times. */
-    data class Timeline(val rails: Boolean, val refresh: Boolean, val mosque: Boolean,
+    /** Keep both chronological rails in ordinary 4×1 hosts with a dedicated
+     * slim paired representation. Full-height rails and exact named values
+     * return on growth; only genuinely constrained hosts use a text fallback. */
+    data class Timeline(val rails: Boolean, val compactRails: Boolean, val refresh: Boolean, val mosque: Boolean,
         val bodyHeight: Float, val labelHeight: Float, val stampHeight: Float,
-        val valuesHeight: Float, val showValues: Boolean)
+        val valuesHeight: Float, val showValues: Boolean, val verticalInset: Int)
 
     fun timeline(widthDp: Int, heightDp: Int, both: Boolean, showMosque: Boolean,
         fontScale: Float = 1f): Timeline {
@@ -74,16 +75,28 @@ object WidgetLayoutPolicy {
         val refresh = width >= 270 && height >= 200
         val mosque = showMosque && width >= 240 && height >= 128
         val header = if (refresh) 48f else if (mosque) 18f * scale else 0f
-        val body = (height - 2 * WidgetSizing.insetVertical(height) - header).coerceAtLeast(0f)
+        val inset = WidgetSizing.insetVertical(height)
+        val body = (height - 2 * inset - header).coerceAtLeast(0f)
         val count = if (both) 2 else 1
         val label = (if (height >= 160) 22f else 18f) * scale
         val stamp = 16f * scale
-        val rail = 20f
-        val needed = count * (label + rail) + stamp
+        val needed = count * (label + 20f) + stamp
         val rails = width >= 240 && body >= needed
         val values = (body - needed).coerceAtLeast(0f)
-        return Timeline(rails, refresh, mosque, body, label, stamp, values,
-            rails && width >= 270 && values >= (if (both) 54 else 38) * scale)
+        if (rails || !both) return Timeline(rails, false, refresh, mosque, body, label, stamp, values,
+            rails && width >= 270 && values >= (if (both) 54 else 38) * scale, inset)
+
+        // Two 7dp tracks, directly below their own headings. Recover four
+        // vertical dp at the 64dp minimum; retain standard horizontal padding.
+        // No additional header or exact schedule is packed into these bounds.
+        val compactInset = if (height < 72) 4 else if (height < 80) 6 else inset
+        val compactBody = (height - 2 * compactInset - header).coerceAtLeast(0f)
+        val compactStamp = 14f * scale
+        val compactLabel = ((compactBody - 14f - compactStamp) / 2f).coerceAtLeast(0f)
+        val compact = width >= 200 && height >= 64 && compactLabel >= 14f * scale
+        return if (compact) Timeline(true, true, refresh, mosque, compactBody,
+            minOf(compactLabel, 18f * scale), compactStamp, 0f, false, compactInset)
+        else Timeline(false, false, refresh, mosque, body, label, stamp, 0f, false, inset)
     }
 
     /**

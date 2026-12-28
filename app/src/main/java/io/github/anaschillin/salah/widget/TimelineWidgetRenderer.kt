@@ -31,9 +31,13 @@ internal object TimelineWidgetRenderer {
         val countdown: String?,
         val label: Int,
         val rail: Int,
+        val compactRail: Int,
     ) {
-        fun heading(): String = event?.let {
-            "Next $type · ${it.name} ${it.time}" + (it.date?.let { date -> " · $date" } ?: "")
+        fun heading(compact: Boolean = false): String = event?.let {
+            val kind = if (compact) {
+                if (type == "beginning") "Begins" else "Jamaat"
+            } else "Next $type"
+            "$kind · ${it.name} ${it.time}" + (it.date?.let { date -> " · $date" } ?: "")
         } ?: "No next $type"
         fun described(stamp: String, estimate: Boolean): String =
             heading() + if (estimate && countdown != null) ", approximate countdown $countdown as of $stamp" else ""
@@ -50,9 +54,9 @@ internal object TimelineWidgetRenderer {
         val data = snapshot.timeline
         val colors = WidgetColors.resolve(context, appearance.theme)
         val beginning = Lane(data?.day?.beginning, "beginning", snapshot.salahDisplay,
-            snapshot.salahCountdown, R.id.timeline_begin_label, R.id.timeline_begin_rail)
+            snapshot.salahCountdown, R.id.timeline_begin_label, R.id.timeline_begin_rail, R.id.timeline_begin_compact_rail)
         val jamaat = Lane(data?.day?.jamaat, "Jamaat", snapshot.jamaatDisplay,
-            snapshot.jamaatCountdown, R.id.timeline_jamaat_label, R.id.timeline_jamaat_rail)
+            snapshot.jamaatCountdown, R.id.timeline_jamaat_label, R.id.timeline_jamaat_rail, R.id.timeline_jamaat_compact_rail)
         val lanes = when (appearance.stripContent) {
             WidgetAppearance.StripContent.BEGINNING -> listOf(beginning)
             WidgetAppearance.StripContent.JAMAAT -> listOf(jamaat)
@@ -75,17 +79,18 @@ internal object TimelineWidgetRenderer {
             ". Day progress as of ${snapshot.updated}; ring marks next published time, triangle marks sample time."
 
         val cap = WidgetSizing.grow(15, 20, plan.labelHeight, 18f, 3f)
+        val minHeading = if (plan.compactRails) 10 else 12
         val headings = lanes.map { lane ->
-            val normal = lane.heading()
+            val normal = lane.heading(plan.compactRails)
             val withEstimate = if (appearance.showCountdown && lane.countdown != null)
                 "$normal · ~${lane.countdown}" else normal
             // Preserve the primary time's text size rather than shrink it to
             // accommodate an optional countdown.
-            val normalSize = fitted(normal, innerWidth, plan.labelHeight, cap, true)
-            val withSize = fitted(withEstimate, innerWidth, plan.labelHeight, cap, true)
-            if (withSize >= 12f && withSize >= normalSize - 1f) withEstimate else normal
+            val normalSize = fitted(normal, innerWidth, plan.labelHeight, cap, true, minimum = minHeading)
+            val withSize = fitted(withEstimate, innerWidth, plan.labelHeight, cap, true, minimum = minHeading)
+            if (withSize >= minHeading && withSize >= normalSize - 1f) withEstimate else normal
         }
-        val heroSize = headings.minOf { fitted(it, innerWidth, plan.labelHeight, cap, true) }
+        val heroSize = headings.minOf { fitted(it, innerWidth, plan.labelHeight, cap, true, minimum = minHeading) }
         val gaps = lanes.sumOf { lane -> lane.model?.points.orEmpty().count { it.fraction == null } }
         val stamp = "As of ${snapshot.updated}"
         val stampWithGaps = if (gaps > 0) "$stamp · $gaps unplotted" else stamp
@@ -94,15 +99,15 @@ internal object TimelineWidgetRenderer {
         val stampSize = fitted(stampText, innerWidth, plan.stampHeight, 11, minimum = 10)
         val showRails = plan.rails && data != null && !snapshot.stale && snapshot.status.isEmpty() &&
             lanes.any { lane -> lane.model?.points.orEmpty().any { it.fraction != null } } &&
-            heroSize >= 12f && stampSize >= 10f
+            heroSize >= minHeading && stampSize >= 10f
 
         return RemoteViews(context.packageName, R.layout.widget_timeline).apply {
             fun visible(id: Int, yes: Boolean) = setViewVisibility(id, if (yes) View.VISIBLE else View.GONE)
             fun font(id: Int, size: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
             val density = context.resources.displayMetrics.density
             setViewPadding(R.id.widget_body, (12 * density).toInt(),
-                (WidgetSizing.insetVertical(height) * density).toInt(), (12 * density).toInt(),
-                (WidgetSizing.insetVertical(height) * density).toInt())
+                (plan.verticalInset * density).toInt(), (12 * density).toInt(),
+                (plan.verticalInset * density).toInt())
             setInt(R.id.widget_body, "setBackgroundResource", colors.background)
             visible(R.id.timeline_header, plan.mosque || plan.refresh)
             visible(R.id.widget_mosque, plan.mosque)
@@ -113,6 +118,14 @@ internal object TimelineWidgetRenderer {
             setTextColor(R.id.widget_refresh, colors.accent)
             visible(R.id.widget_events, showRails)
             visible(R.id.widget_status, !showRails)
+            // Reset each alternative explicitly; RemoteViews can be reapplied to
+            // an existing host view after a mode change or resizing.
+            for (lane in listOf(beginning, jamaat)) {
+                visible(lane.label, false)
+                visible(lane.rail, false)
+                visible(lane.compactRail, false)
+            }
+            visible(R.id.timeline_values, false)
             if (showRails) {
                 for ((index, lane) in lanes.withIndex()) {
                     visible(lane.label, true)
@@ -122,11 +135,12 @@ internal object TimelineWidgetRenderer {
                     setContentDescription(lane.label, lane.described(snapshot.updated, appearance.showCountdown))
                     val model = requireNotNull(lane.model)
                     val plottable = model.points.any { it.fraction != null }
-                    visible(lane.rail, plottable)
+                    val rail = if (plan.compactRails) lane.compactRail else lane.rail
+                    visible(rail, plottable)
                     if (plottable) {
-                        setImageViewBitmap(lane.rail, railBitmap(innerWidth, data!!.nowFraction,
-                            model.points, colors, appearance.dimPast))
-                        setContentDescription(lane.rail, description(lane))
+                        setImageViewBitmap(rail, railBitmap(innerWidth, data!!.nowFraction,
+                            model.points, colors, appearance.dimPast, plan.compactRails))
+                        setContentDescription(rail, description(lane))
                     }
                 }
                 setTextViewText(R.id.timeline_stamp, stampText)
@@ -199,19 +213,22 @@ internal object TimelineWidgetRenderer {
      * modern size mappings. Geometry uses the real host's aspect ratio, so
      * the launcher stretches it to the intended physical marker dimensions. */
     private fun railBitmap(widthDp: Float, now: Float?, points: List<PrayerTimeline.Point>,
-        colors: WidgetColors, dimPast: Boolean): Bitmap {
+        colors: WidgetColors, dimPast: Boolean, compact: Boolean): Bitmap {
         val width = (widthDp * 2).toInt().coerceIn(24, 640)
-        val height = 40
+        val heightDp = if (compact) 7f else 20f
+        val height = (heightDp * 2).toInt()
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        c.scale(width / widthDp, height / 20f)
+        c.scale(width / widthDp, height / heightDp)
         val left = 7f
         val right = (widthDp - left).coerceAtLeast(left)
-        val middle = 12.5f
+        val middle = if (compact) 4.2f else 12.5f
+        val nextRadius = if (compact) 2.2f else 4.8f
+        val dotRadius = if (compact) 1.4f else 2.8f
         fun x(f: Float) = left + (right - left) * f
         paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = 1.5f
+        paint.strokeWidth = if (compact) 1f else 1.5f
         paint.style = Paint.Style.STROKE
         paint.color = colors.muted
         c.drawLine(left, middle, right, middle, paint)
@@ -225,22 +242,24 @@ internal object TimelineWidgetRenderer {
             paint.style = Paint.Style.FILL
             if (p.state == PrayerTimeline.State.NEXT) {
                 paint.color = colors.backgroundColor
-                c.drawCircle(at, middle, 5.5f, paint)
+                c.drawCircle(at, middle, nextRadius + if (compact) 0.5f else 0.7f, paint)
                 paint.style = Paint.Style.STROKE
                 paint.color = colors.accent
-                c.drawCircle(at, middle, 4.8f, paint)
+                c.drawCircle(at, middle, nextRadius, paint)
             } else {
                 paint.color = if (p.state == PrayerTimeline.State.ELAPSED && dimPast) colors.past else colors.ink
-                c.drawCircle(at, middle, 2.8f, paint)
+                c.drawCircle(at, middle, dotRadius, paint)
             }
         }
         now?.let {
             paint.style = Paint.Style.FILL
             paint.color = colors.accent
             val pointer = Path().apply {
-                moveTo(x(it) - 3.5f, 0.5f)
-                lineTo(x(it) + 3.5f, 0.5f)
-                lineTo(x(it), 6f)
+                val half = if (compact) 1.8f else 3.5f
+                val top = if (compact) 0.1f else 0.5f
+                moveTo(x(it) - half, top)
+                lineTo(x(it) + half, top)
+                lineTo(x(it), if (compact) 2.3f else 6f)
                 close()
             }
             c.drawPath(pointer, paint)
