@@ -1,0 +1,8 @@
+<resources>
+    <!-- Owner's My Mosque palette, scoped to this widget's Midnight style. -->
+    <color name="mosque_widget_ink">#F4F1EA</color>
+    <color name="mosque_widget_muted">#A9B2C0</color>
+    <color name="mosque_widget_gold">#E0C68A</color>
+    <color name="mosque_widget_track">#4A566B</color>
+    <color name="mosque_widget_selection">#3A3628</color>
+</resources>

@@ -44,22 +44,24 @@ internal data class WidgetAppearance(
     companion object {
         private const val PREFS = "widget_appearance"
         private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        fun read(context: Context, id: Int): WidgetAppearance {
-            if (id <= 0) return WidgetAppearance()
+        fun read(context: Context, id: Int, kind: WidgetKind? = null): WidgetAppearance {
+            val defaults = if (kind == WidgetKind.TIMELINE) WidgetAppearance(
+                theme = Theme.MIDNIGHT, stripContent = StripContent.BOTH) else WidgetAppearance()
+            if (id <= 0) return defaults
             val p = prefs(context)
             return runCatching {
                 WidgetAppearance(
-                    runCatching { Theme.valueOf(p.getString("${id}_theme", "INHERIT") ?: "INHERIT") }.getOrDefault(Theme.SYSTEM),
+                    runCatching { Theme.valueOf(p.getString("${id}_theme", defaults.theme.name) ?: defaults.theme.name) }.getOrDefault(Theme.SYSTEM),
                     p.getBoolean("${id}_mosque", true),
                     p.getBoolean("${id}_countdown", true),
                     p.getBoolean("${id}_dim", true),
-                    runCatching { StripContent.valueOf(p.getString("${id}_strip", "JAMAAT") ?: "JAMAAT") }.getOrDefault(StripContent.JAMAAT),
+                    runCatching { StripContent.valueOf(p.getString("${id}_strip", defaults.stripContent.name) ?: defaults.stripContent.name) }.getOrDefault(defaults.stripContent),
                     p.getInt("${id}_hub", 15) and 15,
                     runCatching { Typography.valueOf(p.getString("${id}_typography", "BALANCED") ?: "BALANCED") }
                         .getOrDefault(Typography.BALANCED),
                     runCatching { StripContent.valueOf(p.getString("${id}_hub_daily", "BOTH") ?: "BOTH") }
                         .getOrDefault(StripContent.BOTH))
-            }.getOrDefault(WidgetAppearance())
+            }.getOrDefault(defaults)
         }
         fun save(context: Context, id: Int, appearance: WidgetAppearance) {
             if (id <= 0) return
@@ -68,11 +70,13 @@ internal data class WidgetAppearance(
                 .putBoolean("${id}_countdown", appearance.showCountdown)
                 .putBoolean("${id}_dim", appearance.dimPast).putString("${id}_strip", appearance.stripContent.name).putInt("${id}_hub", appearance.hubModules and 15)
                 .putString("${id}_typography", appearance.typography.name)
-                .putString("${id}_hub_daily", appearance.hubDailyContent.name).apply()
+                .putString("${id}_hub_daily", appearance.hubDailyContent.name)
+                // Retire the obsolete style choice without changing any other setting.
+                .remove("${id}_timeline_style").apply()
         }
         fun remove(context: Context, ids: IntArray) {
             prefs(context).edit().apply {
-                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip", "hub", "typography", "hub_daily")) remove("${id}_$key")
+                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip", "hub", "typography", "hub_daily", "timeline_style")) remove("${id}_$key")
             }.apply()
         }
         // Keep this ledger separate from appearance: clearing approved timetable
