@@ -5,4 +5,12 @@
     <string name="preview_update_close">Close</string>
     <string name="preview_update_disable">Disable updates</string>
     <string name="preview_update_start_failed">Could not start update check. Try again.</string>
+    <string name="preview_update_available_title">Update available</string>
+    <string name="preview_update_available_message">Installed: %1$s\nNew version: %2$s\n\nThe update is downloaded and verified. Install it now? Android will ask you to confirm. Your saved timetable and settings will be retained.</string>
+    <string name="preview_update_install">Install update</string>
+    <string name="preview_update_later">Later</string>
+    <string name="preview_update_options">Options</string>
+    <string name="preview_update_permission_needed">Android may first ask you to allow installation from Salah Timetable Preview.</string>
+    <string name="preview_update_permission_denied">Installation not allowed. Open App updates to try again.</string>
+    <string name="preview_update_changed">Update changed or is no longer ready. Open App updates and check again.</string>
 </resources>

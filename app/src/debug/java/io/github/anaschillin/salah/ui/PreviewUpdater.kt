@@ -25,6 +25,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Lifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.anaschillin.salah.R
 import org.json.JSONArray
@@ -56,6 +57,51 @@ object PreviewUpdater {
     private var generation = 0L
     // All flight operations run under lock alongside the existing generation gate.
     private val flight = CheckFlight()
+    private const val READY = "Verified update ready to install"
+    // Main-thread UI state only. Never retain an Activity from the background worker.
+    private var activeDialog = WeakReference<AlertDialog>(null)
+    private var manualActivity = WeakReference<Activity>(null)
+    private var installPermission: PendingPermission? = null
+
+    internal data class UpdateOffer(val installed: String, val available: String, val digest: String)
+    private data class PendingPermission(val activity: WeakReference<Activity>, val offer: UpdateOffer, val epoch: Long)
+
+    /** Only a newer, verified, still-present APK is eligible for an install offer. */
+    internal fun readyOffer(installed: String, available: String?, digest: String?,
+        enabled: Boolean, verified: Boolean, fileExists: Boolean): UpdateOffer? {
+        if (!enabled || !verified || !fileExists) return null
+        val old = version(installed) ?: return null
+        val name = available ?: return null
+        val next = version(name) ?: return null
+        if (compare(next, old) <= 0 || digest == null || !digest.matches(Regex("[0-9a-f]{64}"))) return null
+        return UpdateOffer(installed, name, digest)
+    }
+
+    private fun readyOffer(c: Context): UpdateOffer? = synchronized(lock) {
+        val p = prefs(c)
+        if (!enabled(c) || flight.checking) return@synchronized null
+        readyOffer(installed(c).versionName.orEmpty(), p.getString("readyVersion", null),
+            p.getString("digest", null), enabled(c), p.getString("status", null) == READY, ready(c).isFile)
+    }
+
+    private fun resumed(a: Activity): Boolean =
+        !a.isFinishing && !a.isDestroyed &&
+            ((a as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true)
+
+    private fun track(a: Activity, dialog: AlertDialog): AlertDialog {
+        val owner = a as? LifecycleOwner
+        val observer = object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) { dialog.dismiss() }
+        }
+        dialog.setOnDismissListener {
+            owner?.lifecycle?.removeObserver(observer)
+            if (activeDialog.get() === dialog) activeDialog.clear()
+        }
+        activeDialog = WeakReference(dialog)
+        dialog.show()
+        owner?.lifecycle?.addObserver(observer)
+        return dialog
+    }
 
     /** The manual UI can observe a running check without starting another request.
      * Completion drains exactly once and is delivered outside the updater lock. */
@@ -241,19 +287,20 @@ object PreviewUpdater {
         kotlin.check(version(archive.versionName ?: "") != null)
         return archive
     }
-    internal fun check(c: Context, force: Boolean = false, done: () -> Unit = {}) {
+    internal fun check(c: Context, force: Boolean = false, observeActive: Boolean = false, done: () -> Unit = {}) {
         val app = c.applicationContext
         val epoch: Long
         synchronized(lock) {
             val p = prefs(app)
             val elapsed = System.currentTimeMillis() - p.getLong("last", 0L)
-            if (!enabled(app) || (!force && elapsed in 0 until PERIOD)) { done(); return }
+            if (!enabled(app)) { done(); return }
             if (flight.checking) {
-                // Manual requests join the real in-flight operation; automatic
-                // refreshes and jobs retain the existing skip behavior.
-                if (force) flight.join(done) else done()
+                // Foreground and manual UI can join the same download without
+                // forcing another request; scheduled jobs still skip it.
+                if (force || observeActive) flight.join(done) else done()
                 return
             }
+            if (!force && elapsed in 0 until PERIOD) { done(); return }
             epoch = generation
             p.edit().putLong("last", System.currentTimeMillis()).putString("status", "Checking for updates…").apply()
             flight.start(done)
@@ -291,14 +338,15 @@ object PreviewUpdater {
                             destination.delete()
                             kotlin.check(temporary.renameTo(destination))
                             prefs(app).edit().putString("digest", digest).putString("readyVersion", downloaded.versionName)
-                                .putString("status", "Verified update ready to install").apply()
+                                .putString("status", READY).apply()
                         }
                     } else {
                         val downloaded = verify(app, ready(app), digest)
                         kotlin.check(version(downloaded.versionName ?: "") == next.version)
                         synchronized(lock) {
                             assertEnabled(app, epoch)
-                            prefs(app).edit().putString("status", "Verified update ready to install").apply()
+                            prefs(app).edit().putString("readyVersion", downloaded.versionName)
+                                .putString("status", READY).apply()
                         }
                     }
                 }
@@ -314,45 +362,111 @@ object PreviewUpdater {
             }
         }
     }
-    private fun notifyReady(a: Activity) {
-        if (a.isFinishing || a.isDestroyed || !enabled(a) || !ready(a).isFile) return
-        val p = prefs(a)
-        val v = p.getString("readyVersion", "") ?: ""
-        if (v.isEmpty() || v == installed(a).versionName || p.getString("notified", "") == v) return
-        p.edit().putString("notified", v).apply()
-        Toast.makeText(a, "Preview $v downloaded. Open App updates to install.", Toast.LENGTH_LONG).show()
+    /** Auto-offer once per verified version; manual entry can always reopen it. */
+    internal fun maybeOffer(a: Activity): AlertDialog? {
+        if (!resumed(a) || manualActivity.get() === a || activeDialog.get()?.isShowing == true) return null
+        val offer = readyOffer(a) ?: return null
+        if (prefs(a).getString("offeredVersion", null) == offer.available) return null
+        return showOffer(a, offer)
     }
+
     fun onStart(a: Activity) {
+        if (manualActivity.get() === a) manualActivity.clear()
         if (!enabled(a)) return
         schedule(a)
-        runCatching { notifyReady(a) }
-        check(a) { a.runOnUiThread { runCatching { notifyReady(a) } } }
+        val ref = WeakReference(a)
+        check(a, observeActive = true) {
+            Handler(Looper.getMainLooper()).post { ref.get()?.let { runCatching { maybeOffer(it) } } }
+        }
     }
-    private fun install(a: Activity) {
+
+    fun onResume(a: Activity) {
+        // The lifecycle reaches RESUMED after Activity.onResume returns.
+        Handler(Looper.getMainLooper()).post {
+            if (!resumed(a)) return@post
+            val pending = installPermission
+            if (pending != null && pending.activity.get() === a) {
+                installPermission = null
+                when {
+                    !a.packageManager.canRequestPackageInstalls() ->
+                        Toast.makeText(a, R.string.preview_update_permission_denied, Toast.LENGTH_LONG).show()
+                    synchronized(lock) { generation == pending.epoch } -> install(a, pending.offer)
+                    else -> Toast.makeText(a, R.string.preview_update_changed, Toast.LENGTH_LONG).show()
+                }
+            } else {
+                if (pending != null && pending.activity.get()?.isDestroyed != false) installPermission = null
+                runCatching { maybeOffer(a) }
+            }
+        }
+    }
+
+    private fun showOffer(a: Activity, offer: UpdateOffer): AlertDialog {
+        return showInstallOffer(a, offer, { install(a, offer) }, { showMenu(a) }).also {
+            // Persist only after the dialog is actually shown, not when a worker
+            // finishes in the background. Later/Back leaves the APK available.
+            prefs(a).edit().putString("offeredVersion", offer.available).apply()
+        }
+    }
+
+    /** Single Material dialog shared by automatic and manual update results. */
+    internal fun showInstallOffer(a: Activity, offer: UpdateOffer,
+        onInstall: () -> Unit, onOptions: () -> Unit): AlertDialog {
+        val message = a.getString(R.string.preview_update_available_message, offer.installed, offer.available) +
+            if (a.packageManager.canRequestPackageInstalls()) "" else
+                "\n\n" + a.getString(R.string.preview_update_permission_needed)
+        return track(a, MaterialAlertDialogBuilder(a)
+            .setTitle(R.string.preview_update_available_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.preview_update_install) { _, _ -> onInstall() }
+            .setNegativeButton(R.string.preview_update_later, null)
+            .setNeutralButton(R.string.preview_update_options) { _, _ -> onOptions() }
+            .create())
+    }
+
+    private fun install(a: Activity, offer: UpdateOffer) {
+        if (!resumed(a) || readyOffer(a) != offer) {
+            Toast.makeText(a, R.string.preview_update_changed, Toast.LENGTH_LONG).show()
+            return
+        }
         if (!a.packageManager.canRequestPackageInstalls()) {
-            MaterialAlertDialogBuilder(a).setTitle("Allow Android package installation")
-                .setMessage("Android must allow installation from Salah Timetable Preview. Return to App updates and tap Install again. Android will still ask you to confirm.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Open settings") { _, _ ->
-                    runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) }
-                }.show()
+            // The user has already tapped Install. If Android grants the setting,
+            // resume the same offer once, without a second app confirmation.
+            installPermission = PendingPermission(WeakReference(a), offer, synchronized(lock) { generation })
+            runCatching { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}"))) }
+                .onFailure {
+                    installPermission = null
+                    Toast.makeText(a, R.string.preview_update_permission_denied, Toast.LENGTH_LONG).show()
+                }
             return
         }
         val app = a.applicationContext
+        val epoch = synchronized(lock) { generation }
+        val activityRef = WeakReference(a)
         worker.execute {
             val result = runCatching {
                 synchronized(lock) {
-                    kotlin.check(enabled(app))
-                    verify(app, ready(app), prefs(app).getString("digest", "") ?: "")
+                    assertEnabled(app, epoch)
+                    kotlin.check(readyOffer(app) == offer)
+                    val archive = verify(app, ready(app), offer.digest)
+                    kotlin.check(archive.versionName == offer.available)
                     FileProvider.getUriForFile(app, "${app.packageName}.updates", ready(app))
                 }
             }
-            a.runOnUiThread {
-                if (a.isFinishing || a.isDestroyed || !enabled(a)) return@runOnUiThread
+            Handler(Looper.getMainLooper()).post {
+                val activity = activityRef.get() ?: return@post
+                if (!resumed(activity) || !activity.packageManager.canRequestPackageInstalls()) return@post
                 result.onSuccess { uri ->
-                    runCatching { a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    // Revocation, another check or a changed package invalidates
+                    // the specific update the user consented to.
+                    val valid = synchronized(lock) { generation == epoch && readyOffer(app) == offer }
+                    if (!valid) {
+                        Toast.makeText(activity, R.string.preview_update_changed, Toast.LENGTH_LONG).show()
+                        return@onSuccess
+                    }
+                    runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                        .onFailure { Toast.makeText(a, "Unable to open Android installer.", Toast.LENGTH_LONG).show() }
-                }.onFailure { Toast.makeText(a, "Update could not be verified. Check again.", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(activity, "Unable to open Android installer.", Toast.LENGTH_LONG).show() }
+                }.onFailure { Toast.makeText(activity, "Update could not be verified. Check again.", Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -364,7 +478,7 @@ object PreviewUpdater {
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
             setSingleLine()
         }
-        MaterialAlertDialogBuilder(a).setTitle("Enable automatic Preview updates")
+        track(a, MaterialAlertDialogBuilder(a).setTitle("Enable automatic Preview updates")
             .setMessage("Create a fine-grained GitHub token limited to this repository with Contents: Read-only. Enter it only here, not in chat. Checks/downloads use GitHub; no mosque data leaves the device. The Preview signing key is public: trust only this repository. Installation always requires Android confirmation.")
             .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Enable") { _, _ ->
                 val value = input.text.toString().trim()
@@ -373,10 +487,11 @@ object PreviewUpdater {
                     Toast.makeText(a, "Automatic checks enabled.", Toast.LENGTH_SHORT).show()
                     startManualCheck(a)
                 }.onFailure { Toast.makeText(a, "Could not save token securely. Verify the token format.", Toast.LENGTH_LONG).show() }
-            }.show()
+            }.create())
     }
     private fun startManualCheck(a: Activity) {
-        showCheckProgress(a, { done -> check(a, true, done) })
+        manualActivity = WeakReference(a)
+        showCheckProgress(a, { done -> check(a, force = true, done = done) })
     }
 
     /** Main-thread dialog. Closing it hides only the UI, not the opt-in download.
@@ -390,21 +505,10 @@ object PreviewUpdater {
         // Revocation must remain available even while a long download is in progress.
         if (enabled(a)) builder.setNeutralButton(R.string.preview_update_disable) { _, _ ->
             disable(a)
-            show(a)
+            showMenu(a)
         }
-        val dialog = builder.create()
-
-        // MainActivity is a LifecycleOwner. Dismiss when it is destroyed (e.g.
-        // rotation), so an application-scoped check cannot leak its window.
-        val owner = a as? LifecycleOwner
-        val observer = object : DefaultLifecycleObserver {
-            override fun onDestroy(owner: LifecycleOwner) {
-                dialog.dismiss()
-            }
-        }
-        dialog.setOnDismissListener { owner?.lifecycle?.removeObserver(observer) }
-        dialog.show()
-        owner?.lifecycle?.addObserver(observer)
+        manualActivity = WeakReference(a)
+        val dialog = track(a, builder.create())
 
         val activityRef = WeakReference(a)
         val dialogRef = WeakReference(dialog)
@@ -413,10 +517,9 @@ object PreviewUpdater {
             handler.post {
                 val activity = activityRef.get()
                 val progress = dialogRef.get()
-                if (activity != null && !activity.isDestroyed && !activity.isFinishing &&
-                    progress?.isShowing == true) {
+                if (activity != null && progress?.isShowing == true) {
                     progress.dismiss()
-                    onComplete(activity)
+                    if (resumed(activity)) onComplete(activity)
                 }
             }
         }
@@ -428,8 +531,8 @@ object PreviewUpdater {
     }
 
     fun show(a: Activity): Boolean {
-        val p = prefs(a)
-        val current = installed(a)
+        manualActivity = WeakReference(a)
+        if (activeDialog.get()?.isShowing == true) return true
         val active = enabled(a)
         if (active && synchronized(lock) { flight.checking }) {
             // Reopen the same operation. If it finished between this snapshot
@@ -439,25 +542,41 @@ object PreviewUpdater {
             })
             return true
         }
+        val offer = readyOffer(a)
+        if (offer != null) showOffer(a, offer) else showMenu(a)
+        return true
+    }
+
+    private fun showMenu(a: Activity): AlertDialog {
+        manualActivity = WeakReference(a)
+        val p = prefs(a)
+        val current = installed(a)
+        val active = enabled(a)
+        val offer = readyOffer(a)
         val status = p.getString("status", "Enabled").orEmpty().let {
             // A process can die during a check. Never present an old checking
             // string as live progress when there is no worker in this process.
-            if (it == "Checking for updates…") "Previous check interrupted. Check again." else it
+            when {
+                it == "Checking for updates…" -> "Previous check interrupted. Check again."
+                it == READY && offer == null && p.getString("readyVersion", null) == current.versionName ->
+                    "Downloaded version is already installed"
+                it == READY && offer == null -> "Downloaded update is no longer available. Check again."
+                else -> it
+            }
         }
         val options = mutableListOf<Pair<String, () -> Unit>>()
         if (active) {
             options.add("Check now" to { startManualCheck(a) })
-            if (ready(a).isFile && p.getString("readyVersion", "") != current.versionName) options.add("Install downloaded update" to { install(a) })
-            options.add("Disable automatic updates and remove token" to { disable(a); show(a) })
+            offer?.let { available -> options.add("Install downloaded update" to { showOffer(a, available) }) }
+            options.add("Disable automatic updates and remove token" to { disable(a); showMenu(a) })
         } else options.add("Enable automatic checks and downloads" to { configure(a) })
         options.add("Open GitHub releases in browser" to {
             runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/anaschillin/salah-timetable-android/releases"))) }
         })
-        MaterialAlertDialogBuilder(a).setTitle("App updates — ${current.versionName}\n" + if (active) status else "Automatic updates off")
+        return track(a, MaterialAlertDialogBuilder(a).setTitle("App updates — ${current.versionName}\n" + if (active) status else "Automatic updates off")
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
             .setNegativeButton("Close", null)
-            .show()
-        return true
+            .create())
     }
 }
 

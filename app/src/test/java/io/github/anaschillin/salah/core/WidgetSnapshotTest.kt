@@ -114,4 +114,25 @@ class WidgetSnapshotTest {
         assertEquals(WidgetSnapshot.RowState.PAST, snap.rows.last().state)
         assertTrue(WidgetSnapshot.create(null, null, null, now, true, loadFailed = true).stale)
     }
+    @Test fun mosqueWidgetUsesIndependentFocusAndQuarterHourRefresh() {
+        val times = mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 8),
+            PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0), PrayerField.ASR_BEGIN to LocalTime.of(14, 9),
+            PrayerField.ASR_JAMAAT to LocalTime.of(15, 0), PrayerField.MAGHRIB_BEGIN to LocalTime.of(15, 55),
+            PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
+        val full = Timetable(listOf(DayRow(date, times), DayRow(date.plusDays(1), times)), "timeline")
+        val now = Instant.parse("2026-12-24T14:55:00Z")
+        val snap = WidgetSnapshot.create(full, "Test", zone, now, false)
+        val model = requireNotNull(snap.mosqueWidget)
+        assertEquals("Maghrib", model.beginning.next?.name)
+        assertEquals("Asr", model.jamaat.next?.name)
+        assertEquals(Instant.parse("2026-12-24T15:00:00Z"), snap.nextRefresh(now, false, false, true))
+        val early = Instant.parse("2026-12-24T09:00:00Z")
+        val earlySnap = WidgetSnapshot.create(full, "Test", zone, early, true)
+        assertEquals(Instant.parse("2026-12-24T09:15:00Z"), earlySnap.nextRefresh(early, false, false, true))
+        assertEquals(earlySnap.nextBoundary, earlySnap.nextRefresh(early, false, false, false))
+        val later = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T20:00:00Z"), true)
+        assertTrue(later.mosqueWidget!!.jamaat.tomorrow)
+        assertEquals("Fajr", later.mosqueWidget!!.jamaat.next?.name)
+        assertNull(WidgetSnapshot.create(null, null, null, now, true, loadFailed = true).mosqueWidget)
+    }
 }

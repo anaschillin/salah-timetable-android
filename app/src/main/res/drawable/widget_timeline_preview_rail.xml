@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="284dp" android:height="30dp" android:viewportWidth="284" android:viewportHeight="30">
+    <path android:strokeColor="@color/mosque_widget_track" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M0,22 L255.6,22"/>
+    <path android:strokeColor="@color/mosque_widget_gold" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M0,22 L4,22"/>
+    <path android:fillColor="@color/mosque_widget_gold" android:pathData="M4,22 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/>
+    <path android:fillColor="@color/mosque_widget_ink" android:pathData="M85.2,22 m-2.8,0 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0 M142,22 m-2.8,0 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0 M198.8,22 m-2.8,0 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0 M255.6,22 m-2.8,0 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0"/>
+    <path android:strokeColor="@color/mosque_widget_gold" android:strokeWidth="1.5" android:fillColor="@color/palette_midnight_background" android:pathData="M28.4,22 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"/>
+</vector>
