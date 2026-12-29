@@ -10,6 +10,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.RemoteViews
 import io.github.anaschillin.salah.R
@@ -113,13 +114,15 @@ internal object TimelineWidgetRenderer {
         // Table rows now share the remaining height after the metadata and
         // rail. Measure against the conservative (largest possible rail)
         // budget so actual text never relies on the optional gap labels.
-        val tableRows = WidgetLayoutPolicy.mosqueGridRows(plan.bodyHeight - plan.headerHeight - plan.railHeight, both)
+        val medium = height in 130..219
+        val tableRows = WidgetLayoutPolicy.mosqueGridRows(
+            plan.bodyHeight - plan.headerHeight - plan.railHeight, both, medium)
         val nameHeight = tableRows.name
         val timeHeight = tableRows.time
         val nameCap = if (nameHeight >= 20f) 16 else 14
-        val timeCap = if (both) 20 else 25
+        val timeCap = if (medium) (if (both) 22 else 27) else if (both) 20 else 25
         val nameMin = if (nameHeight >= 18f) 12 else 10
-        val timeMin = if (timeHeight >= 24f && cellWidth >= 45f) 15 else 12
+        val timeMin = if (timeHeight >= 24f && cellWidth >= 45f) (if (medium) 16 else 15) else 12
         val columnNames = cells.map { cell ->
             if (legible(fit(cell.name, cellWidth - 3, nameHeight, nameCap, min = nameMin))) cell.name else shortName(cell.name)
         }
@@ -200,6 +203,16 @@ internal object TimelineWidgetRenderer {
             setViewPadding(R.id.widget_body, (plan.horizontalInset * density).toInt(),
                 (plan.verticalInset * density).toInt(), (plan.horizontalInset * density).toInt(),
                 (plan.verticalInset * density).toInt())
+            // Only the roomy medium grid needs the top-biased metadata. Reset
+            // all mutable properties on reapply so full/fallback stays centred.
+            val topAligned = medium && grid
+            val headerGravity = if (topAligned) Gravity.TOP else Gravity.CENTER_VERTICAL
+            setInt(R.id.widget_body, "setGravity", headerGravity or Gravity.START)
+            setInt(R.id.mosque_header, "setGravity", headerGravity or Gravity.START)
+            setInt(R.id.mosque_full_header, "setGravity", headerGravity or Gravity.START)
+            setViewPadding(R.id.mosque_full_header, 0, if (topAligned) (6 * density).toInt() else 0, 0, 0)
+            setInt(R.id.widget_refresh, "setGravity", (if (topAligned) Gravity.TOP else Gravity.CENTER_VERTICAL) or Gravity.CENTER_HORIZONTAL)
+            setViewPadding(R.id.widget_refresh, 0, if (topAligned) (4 * density).toInt() else 0, 0, 0)
             visible(R.id.widget_refresh, plan.refresh)
             setTextColor(R.id.widget_refresh, colors.accent)
             visible(R.id.mosque_full_header, tableVisible)
@@ -225,7 +238,7 @@ internal object TimelineWidgetRenderer {
                 val visibleStamp = candidateStamps.firstOrNull { legible(fit(it, stampWidth, 42f, 12, lines = 2, min = 10)) }
                     ?: candidateStamps.last()
                 text(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "", colors.ink,
-                    fit(snapshot.mosque, headerWidth * .42f, 30f, 15, min = 12))
+                    fit(snapshot.mosque, headerWidth * .42f, 30f, if (topAligned) 16 else 15, min = if (topAligned) 13 else 12))
                 visible(R.id.widget_mosque, appearance.showMosque)
                 text(R.id.mosque_full_stamp, visibleStamp, colors.muted,
                     fit(visibleStamp, stampWidth, 42f, 12, lines = 2, min = 10))
@@ -262,7 +275,7 @@ internal object TimelineWidgetRenderer {
                     val id = when (railHeight) { 24 -> R.id.mosque_rail_full; 14 -> R.id.mosque_rail_short; else -> R.id.mosque_rail_tiny }
                     visible(id, true)
                     setImageViewBitmap(id, railBitmap(railWidth, railHeight, d, gapText,
-                        if (gapFits) gapSize else null, colors, track))
+                        if (gapFits) gapSize else null, colors, track, prominent = medium && grid))
                     setContentDescription(id, desc)
                 }
                 fun nameColor(i: Int): Int {
@@ -356,7 +369,12 @@ internal object TimelineWidgetRenderer {
         val tableRows = WidgetLayoutPolicy.mosqueShortRows(height, both)
         val nameHeight = tableRows.name
         val timeHeight = tableRows.time
-        val cellWidth = (contentWidth - 32) / 5f
+        val shareRefresh = !both && refresh
+        val labelWidth = if (shareRefresh) 48f else 32f
+        val labelHeight = if (shareRefresh) 14f else timeHeight
+        val contextHeight = if (shareRefresh) 14f else nameHeight
+        val railWidth = (contentWidth - if (shareRefresh) 0 else 32).coerceAtLeast(1f)
+        val cellWidth = railWidth / 5f
         fun physical(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density
         fun fit(text: String, w: Float, h: Float, max: Int, min: Int = 10, bold: Boolean = false, lines: Int = 1): Float {
             val floor = (4..64).firstOrNull { physical(it.toFloat()) >= min } ?: 64
@@ -379,19 +397,21 @@ internal object TimelineWidgetRenderer {
             if (beginning) fit(cell.beginning, cellWidth - 2, timeHeight, timeCap, preferredTime, !both) else null,
             if (jamaat) fit(cell.jamaat, cellWidth - 2, timeHeight, timeCap, preferredTime, true) else null
         ).min() } ?: 7f
-        val rowLabelSp = minOf(fit("Beg.", 32f, timeHeight, 12), fit("Jam.", 32f, timeHeight, 12))
+        val rowLabelSp = minOf(fit("Beg.", labelWidth, labelHeight, 12), fit("Jam.", labelWidth, labelHeight, 12))
         val dateLabel = data?.takeIf { it.tomorrow }?.dateLabel?.substringAfter(' ').orEmpty()
         val contextText = when {
-            dateLabel.isNotEmpty() -> if (legible(fit(dateLabel, 32f, nameHeight, 11))) dateLabel
+            dateLabel.isNotEmpty() -> if (legible(fit(dateLabel, labelWidth, contextHeight, 11))) dateLabel
                 else data!!.date.let { "${it.dayOfMonth}/${it.monthValue}" }
             appearance.showCountdown -> data?.countdown.orEmpty()
             else -> ""
         }
-        val contextSp = fit(contextText, 32f, nameHeight, 11)
+        val contextSp = fit(contextText, labelWidth, contextHeight, 11)
         val grid = data != null && width >= 240 && nameHeight >= 11 && timeHeight >= 13 &&
             legible(nameSp) && legible(timeSp, minimumTime) && legible(rowLabelSp) &&
             (dateLabel.isEmpty() || legible(contextSp))
-        return RemoteViews(context.packageName, R.layout.widget_timeline_short).apply {
+        val combinedAction = grid && shareRefresh
+        return RemoteViews(context.packageName, if (combinedAction) R.layout.widget_timeline_short_single
+            else R.layout.widget_timeline_short).apply {
             fun visible(id: Int, yes: Boolean) = setViewVisibility(id, if (yes) View.VISIBLE else View.GONE)
             fun text(id: Int, value: CharSequence, color: Int, size: Float) {
                 setTextViewText(id, value); setTextColor(id, color)
@@ -399,9 +419,17 @@ internal object TimelineWidgetRenderer {
             }
             setInt(R.id.widget_body, "setBackgroundResource", colors.background)
             visible(R.id.widget_refresh, refresh)
-            setTextColor(R.id.widget_refresh, colors.accent)
+            if (combinedAction) {
+                text(R.id.mosque_short_refresh_icon, "↻", colors.accent,
+                    fit("↻", 48f, 20f, 18).coerceAtLeast(4f))
+                val modeText = if (jamaat) "Jamaat" else "Beginning"
+                setContentDescription(R.id.widget_refresh, "Refresh prayer widget · $modeText" +
+                    (if (contextText.isNotEmpty()) " · $contextText" else ""))
+            } else {
+                setTextColor(R.id.widget_refresh, colors.accent)
+                visible(R.id.mosque_short_summary, !grid)
+            }
             visible(R.id.mosque_short_strip, grid)
-            visible(R.id.mosque_short_summary, !grid)
             if (grid) {
                 val d = data!!
                 val focus = if (jamaat) "Jamaat" else "Beginning"
@@ -413,12 +441,14 @@ internal object TimelineWidgetRenderer {
                 val desc = "${d.dateLabel}. As of ${d.sampleTime}. Next $focus: ${d.headline}. " +
                     (if (appearance.showCountdown) "Estimated time left ${d.countdown}. " else "") + detail
                 setContentDescription(R.id.widget_body, desc)
-                setImageViewBitmap(R.id.mosque_rail_tiny, railBitmap((contentWidth - 32).coerceAtLeast(1f),
+                setImageViewBitmap(R.id.mosque_rail_tiny, railBitmap(railWidth,
                     10, d, emptyList(), null, colors, track))
                 setContentDescription(R.id.mosque_rail_tiny, desc)
-                rowHeight(R.id.mosque_short_context, nameHeight, metrics.density)
-                rowHeight(R.id.mosque_begin_labels, timeHeight, metrics.density)
-                rowHeight(R.id.mosque_jamaat_labels, timeHeight, metrics.density)
+                if (!combinedAction) {
+                    rowHeight(R.id.mosque_short_context, nameHeight, metrics.density)
+                    rowHeight(R.id.mosque_begin_labels, timeHeight, metrics.density)
+                    rowHeight(R.id.mosque_jamaat_labels, timeHeight, metrics.density)
+                }
                 text(R.id.mosque_short_context, contextText.takeIf { legible(contextSp) }.orEmpty(), colors.accent, contextSp.takeIf { it > 0f } ?: 1f)
                 setContentDescription(R.id.mosque_short_context, if (d.tomorrow) d.dateLabel else contextText)
                 text(R.id.mosque_begin_labels, "Beg.", colors.muted, rowLabelSp)
@@ -483,7 +513,7 @@ internal object TimelineWidgetRenderer {
     /** Draw centers from the very same equal column geometry as the native
      * LinearLayouts. The bounded image is scaled to the real host width. */
     private fun railBitmap(widthDp: Float, heightDp: Int, data: MosqueWidgetModel.Display,
-        gaps: List<String?>, gapSize: Float?, colors: WidgetColors, track: Int): Bitmap {
+        gaps: List<String?>, gapSize: Float?, colors: WidgetColors, track: Int, prominent: Boolean = false): Bitmap {
         val width = (widthDp * 2).toInt().coerceIn(24, 640)
         val height = heightDp * 2
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -493,11 +523,11 @@ internal object TimelineWidgetRenderer {
         val step = widthDp / 5f
         fun x(i: Int) = (i + .5f) * step
         val slim = heightDp <= 10
-        val middle = if (gapSize != null) heightDp - 5f else heightDp / 2f
-        val radius = if (slim) 3f else 4.5f
-        val dot = if (slim) 2f else 2.8f
+        val middle = if (gapSize != null) heightDp - (if (prominent) 6.5f else 5f) else heightDp / 2f
+        val radius = if (slim) 3f else if (prominent) 5f else 4.5f
+        val dot = if (slim) 2f else if (prominent) 3.4f else 2.8f
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.5f
+        paint.strokeWidth = if (prominent) 2f else 1.5f
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = track
         val left = if (slim) 2f else 3.5f

@@ -442,15 +442,71 @@ class TimelineWidgetVisualTest {
                 assertTrue("highlight has bottom breathing room", root.height - cell.bottom >= 5 * density)
                 assertTrue("no oversized shaded column", cell.height() <= 47 * density)
                 assertTrue("time text is readable", root.dp(timeId) >= if (isBoth) 12f else 16f)
-                if (!isBoth) assertTrue("the only time dominates its name", root.dp(timeId) > root.dp(R.id.mosque_name_0))
+                val action = root.rect(R.id.widget_refresh)
+                assertTrue("refresh is actionable", root.findViewById<View>(R.id.widget_refresh).isClickable)
+                if (!isBoth) {
+                    assertTrue("the only time dominates its name", root.dp(timeId) > root.dp(R.id.mosque_name_0))
+                    assertEquals("reuse side metadata space for refresh", root.paddingLeft, action.left)
+                    assertTrue("five columns reclaim the separate label gutter", cell.width() >= 58 * density)
+                    assertTrue("refresh never overlaps prayer columns", action.right <= cell.left)
+                    assertTrue("countdown remains visible", root.label(R.id.mosque_short_context).isNotEmpty())
+                    assertTrue("mode remains visible", root.visible(if (mode == WidgetAppearance.StripContent.BEGINNING)
+                        R.id.mosque_begin_labels else R.id.mosque_jamaat_labels))
+                    assertTrue(root.visible(R.id.mosque_short_refresh_icon))
+                } else {
+                    assertEquals("Both keeps existing right action", root.width - root.paddingRight, action.right)
+                    assertTrue("Both keeps the separate label gutter", cell.width() < 58 * density)
+                }
             }
             render("mosque-oneui-4x2-${mode.name}", 360, 150, current, appearance,
                 actualWidth = 360, actualHeight = 162) { root ->
                 assertTimes(root, current, appearance)
                 val cell = root.rect(R.id.mosque_column_0)
                 assertTrue("compact bounded highlight", cell.height() <= (if (isBoth) 94 else 70) * density)
-                assertTrue("time text grows in wider 4x2", root.dp(timeId) >= if (isBoth) 15f else 17f)
+                assertTrue("time text grows in wider 4x2", root.dp(timeId) >= if (isBoth) 16f else 18f)
+                assertTrue("header is near the top", root.rect(R.id.widget_mosque).top <= 18 * density)
                 assertTrue("highlight has bottom breathing room", root.height - cell.bottom >= 8 * density)
+            }
+        }
+    }
+
+    @Test fun singleModeCompactActionRetainsTomorrowDateAndTwelveHourTime() {
+        for (mode in listOf(WidgetAppearance.StripContent.BEGINNING, WidgetAppearance.StripContent.JAMAAT)) {
+            val appearance = both.copy(stripContent = mode, showCountdown = false)
+            val next = snapshot(at = "2026-12-28T18:16:00Z", use24 = false)
+            render("mosque-4x1-single-tomorrow-12h-${mode.name}", 360, 64, next, appearance, actualHeight = 74) { root ->
+                assertTimes(root, next, appearance)
+                assertTrue(root.visible(R.id.mosque_short_refresh_icon))
+                assertTrue(root.label(R.id.mosque_short_context) in listOf("29 Dec", "29/12"))
+                assertTrue(root.findViewById<View>(R.id.widget_refresh).contentDescription.contains("Refresh"))
+                assertTrue(root.findViewById<View>(R.id.widget_refresh).isClickable)
+            }
+        }
+    }
+
+    @Test fun mediumExactResponsiveVariantUsesMoreHeightAndAlignsHeader() {
+        val current = snapshot(at = "2026-12-28T12:50:00Z")
+        val options = android.os.Bundle().apply {
+            putParcelableArrayList(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(android.util.SizeF(360f, 235f)))
+        }
+        for (mode in WidgetAppearance.StripContent.entries) {
+            val appearance = both.copy(stripContent = mode)
+            val sized = WidgetUpdater.sizedViews(context, WidgetKind.TIMELINE, current, options, appearance)
+            val selected = android.widget.RemoteViews::class.java.getDeclaredMethod("getRemoteViewsToApply",
+                android.content.Context::class.java, android.util.SizeF::class.java)
+                .invoke(sized, context, android.util.SizeF(360f, 162f)) as android.widget.RemoteViews
+            render("mosque-oneui-4x2-exact-${mode.name}", 360, 162, current, appearance, views = selected) { root ->
+                assertTimes(root, current, appearance)
+                val title = root.findViewById<View>(R.id.widget_mosque)
+                val grid = root.findViewById<View>(R.id.mosque_grid)
+                val density = context.resources.displayMetrics.density
+                val titleBounds = Rect(0, 0, title.width, title.height).also {
+                    root.offsetDescendantRectToMyCoords(title, it)
+                }
+                assertTrue("medium metadata stays at top", titleBounds.top <= 18 * density)
+                assertTrue("grid stays within bottom inset", grid.bottom <= root.height - root.paddingBottom)
+                assertTrue("medium uses available height", root.height - grid.bottom <= 32 * density)
             }
         }
     }

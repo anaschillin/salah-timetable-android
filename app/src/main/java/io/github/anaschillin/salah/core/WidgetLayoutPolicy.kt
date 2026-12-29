@@ -67,7 +67,7 @@ object WidgetLayoutPolicy {
     // Exact reported sizes can supplement this set; the host can still pick
     // a smaller configuration when actual bounds differ or it is resized.
     val mosqueBreakpoints = listOf(
-        180 to 52, 240 to 56, 286 to 56, 286 to 64, 320 to 64, 360 to 64, 320 to 76, 360 to 76,
+        180 to 52, 240 to 56, 286 to 56, 286 to 64, 320 to 64, 360 to 64, 320 to 150, 360 to 162,
         286 to 130, 320 to 130, 286 to 150, 360 to 150, 200 to 220, 286 to 235, 360 to 235
     )
 
@@ -85,9 +85,10 @@ object WidgetLayoutPolicy {
         return MosqueRows(name, (table - name) / if (both) 2f else 1f)
     }
 
-    fun mosqueGridRows(available: Float, both: Boolean): MosqueRows {
+    fun mosqueGridRows(available: Float, both: Boolean, medium: Boolean = false): MosqueRows {
         val table = minOf(available, if (both) 94f else 70f).coerceAtLeast(0f)
-        val name = minOf(if (both) 26f else 28f, table * if (both) .30f else .40f)
+        val name = if (medium) minOf(20f, table * if (both) .255f else .32f)
+            else minOf(if (both) 26f else 28f, table * if (both) .30f else .40f)
         return MosqueRows(name, (table - name) / if (both) 2f else 1f)
     }
 

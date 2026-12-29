@@ -100,6 +100,8 @@ class WidgetLayoutPolicyTest {
         assertFalse(WidgetLayoutPolicy.mosqueShort(130))
         assertTrue(WidgetLayoutPolicy.mosqueBreakpoints.any { (w, h) -> w <= 286 && h <= 64 })
         assertTrue(WidgetLayoutPolicy.mosqueBreakpoints.any { (w, h) -> w == 360 && h == 150 })
+        assertTrue(WidgetLayoutPolicy.mosqueBreakpoints.any { (w, h) -> w == 320 && h == 150 })
+        assertTrue(WidgetLayoutPolicy.mosqueBreakpoints.any { (w, h) -> w == 360 && h == 162 })
         assertTrue(WidgetLayoutPolicy.mosqueBreakpoints.size < 16)
         val shortBoth = WidgetLayoutPolicy.mosqueShortRows(64, true)
         val shortSingle = WidgetLayoutPolicy.mosqueShortRows(64, false)
@@ -109,5 +111,11 @@ class WidgetLayoutPolicyTest {
         val roomy = WidgetLayoutPolicy.mosqueGridRows(200f, true)
         assertTrue(roomy.height(true) <= 94f)
         assertTrue(roomy.time > roomy.name)
+        for (both in listOf(true, false)) {
+            val medium = WidgetLayoutPolicy.mosqueGridRows(74f, both, medium = true)
+            val regular = WidgetLayoutPolicy.mosqueGridRows(74f, both)
+            assertTrue(medium.time > regular.time)
+            assertTrue(medium.height(both) <= 74f)
+        }
     }
 }
