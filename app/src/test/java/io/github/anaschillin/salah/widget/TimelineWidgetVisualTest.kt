@@ -509,6 +509,7 @@ class TimelineWidgetVisualTest {
             val selected = android.widget.RemoteViews::class.java.getDeclaredMethod("getRemoteViewsToApply",
                 android.content.Context::class.java, android.util.SizeF::class.java)
                 .invoke(sized, context, android.util.SizeF(360f, 162f)) as android.widget.RemoteViews
+            assertEquals(R.layout.widget_timeline_medium, selected.layoutId)
             render("mosque-oneui-4x2-exact-${mode.name}", 360, 162, current, appearance, views = selected) { root ->
                 assertTimes(root, current, appearance)
                 val title = root.findViewById<View>(R.id.widget_mosque)
@@ -521,6 +522,62 @@ class TimelineWidgetVisualTest {
                 assertTrue("grid stays within bottom inset", grid.bottom <= root.height - root.paddingBottom)
                 assertTrue("medium uses available height", root.height - grid.bottom <= 32 * density)
             }
+        }
+    }
+
+    @Test fun frameworkKeepsPortraitAndLandscapeSizesAndFitsPaddedHost() {
+        val current = snapshot(at = "2026-12-28T12:50:00Z")
+        val portrait = android.util.SizeF(392f, 176f)
+        val landscape = android.util.SizeF(720f, 106f)
+        val options = android.os.Bundle().apply {
+            putParcelableArrayList(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(portrait, landscape))
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 392)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 176)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 720)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 106)
+        }
+        assertEquals(portrait, TimelineHostSizing.previewTarget(options, false, portrait))
+        assertEquals(landscape, TimelineHostSizing.previewTarget(options, true, portrait))
+        val variants = TimelineHostSizing.variants(options)
+        assertTrue(variants.containsAll(listOf(portrait, landscape, android.util.SizeF(376f, 160f))))
+        assertTrue(variants.size <= 16)
+        assertEquals(440 to 230, WidgetConfigPreview.timelineBounds(context, 440, 230))
+        for ((w, h) in listOf(392 to 176, 376 to 160, 720 to 106)) {
+            val responsive = WidgetUpdater.sizedViews(context, WidgetKind.TIMELINE, current, options, both)
+            val selected = android.widget.RemoteViews::class.java.getDeclaredMethod("getRemoteViewsToApply",
+                android.content.Context::class.java, android.util.SizeF::class.java)
+                .invoke(responsive, context, android.util.SizeF(w.toFloat(), h.toFloat())) as android.widget.RemoteViews
+            if (h >= 130) assertEquals(R.layout.widget_timeline_medium, selected.layoutId)
+            render("mosque-host-${w}x$h", w, h, current, both, views = selected) { root ->
+                assertTimes(root, current, both)
+                val density = context.resources.displayMetrics.density
+                if (h >= 130) {
+                    val title = root.findViewById<View>(R.id.widget_mosque)
+                    val bounds = Rect(0, 0, title.width, title.height).also {
+                        root.offsetDescendantRectToMyCoords(title, it)
+                    }
+                    assertTrue("medium title remains at top", bounds.top <= 18 * density)
+                    assertTrue("roomier host uses readable time type",
+                        root.findViewById<TextView>(R.id.mosque_jamaat_0).textSize / density >= 18f)
+                }
+            }
+        }
+    }
+
+    @Test fun wideTallReportedHostUsesMediumInsteadOfCentredFullTemplate() {
+        val current = snapshot(at = "2026-12-28T12:50:00Z")
+        val medium = TimelineWidgetRenderer.views(context, current, 440, 230, both)
+        assertEquals(R.layout.widget_timeline_medium, medium.layoutId)
+        assertEquals(R.layout.widget_timeline,
+            TimelineWidgetRenderer.views(context, current, 360, 235, both).layoutId)
+        render("mosque-wide-medium-440x230", 440, 230, current, both, views = medium) { root ->
+            assertTimes(root, current, both)
+            val title = root.findViewById<View>(R.id.widget_mosque)
+            val bounds = Rect(0, 0, title.width, title.height).also {
+                root.offsetDescendantRectToMyCoords(title, it)
+            }
+            assertTrue(bounds.top <= 18 * context.resources.displayMetrics.density)
         }
     }
 

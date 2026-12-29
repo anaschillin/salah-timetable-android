@@ -114,9 +114,9 @@ internal object TimelineWidgetRenderer {
         // Table rows now share the remaining height after the metadata and
         // rail. Measure against the conservative (largest possible rail)
         // budget so actual text never relies on the optional gap labels.
-        val medium = height in 130..219
+        val medium = WidgetLayoutPolicy.mosqueMedium(width, height)
         val tableRows = WidgetLayoutPolicy.mosqueGridRows(
-            plan.bodyHeight - plan.headerHeight - plan.railHeight, both, medium)
+            plan.bodyHeight - plan.headerHeight - plan.railHeight, both, medium, wideMedium = medium && height >= 220)
         val nameHeight = tableRows.name
         val timeHeight = tableRows.time
         val nameCap = if (nameHeight >= 20f) 16 else 14
@@ -193,7 +193,12 @@ internal object TimelineWidgetRenderer {
         val showRail = healthy && (grid || railCaptions) && railHeight > 0
         val resizeHint = healthy && !tableVisible && plan.bodyHeight >= plan.headerHeight + 18
 
-        return RemoteViews(context.packageName, R.layout.widget_timeline).apply {
+        val topAligned = medium && grid
+        // A distinct native layout ID means a host switching between a tall
+        // and a medium size inflates the appropriate root rather than relying
+        // on mutable gravity being reapplied to a recycled full-size view.
+        return RemoteViews(context.packageName,
+            if (topAligned) R.layout.widget_timeline_medium else R.layout.widget_timeline).apply {
             fun visible(id: Int, yes: Boolean) = setViewVisibility(id, if (yes) View.VISIBLE else View.GONE)
             fun font(id: Int, sp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp)
             fun text(id: Int, value: CharSequence, color: Int, size: Float) {
@@ -205,14 +210,11 @@ internal object TimelineWidgetRenderer {
                 (plan.verticalInset * density).toInt())
             // Only the roomy medium grid needs the top-biased metadata. Reset
             // all mutable properties on reapply so full/fallback stays centred.
-            val topAligned = medium && grid
             // Tomorrow can have a two-line timestamp/date. Its header uses
             // the full accessible action height, not an extra top inset that
             // can clip the second line inside a weighted native LinearLayout.
             val compactHeaderInset = topAligned && data?.tomorrow != true
             val headerGravity = if (compactHeaderInset) Gravity.TOP else Gravity.CENTER_VERTICAL
-            setInt(R.id.widget_body, "setGravity",
-                (if (topAligned) Gravity.TOP else Gravity.CENTER_VERTICAL) or Gravity.START)
             setInt(R.id.mosque_header, "setGravity", headerGravity or Gravity.START)
             setInt(R.id.mosque_full_header, "setGravity", headerGravity or Gravity.START)
             setViewPadding(R.id.mosque_full_header, 0, if (compactHeaderInset) (6 * density).toInt() else 0, 0, 0)

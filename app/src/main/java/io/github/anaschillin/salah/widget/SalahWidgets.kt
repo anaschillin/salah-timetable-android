@@ -160,12 +160,9 @@ object WidgetUpdater {
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                 .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }.distinct().take(16)
             if (kind == WidgetKind.TIMELINE) {
-                // A launcher can resize the host before reporting fresh
-                // options. Supply valid lower-bound responsive alternatives
-                // as well as the largest exact reported sizes, so the host
-                // can choose a short layout instead of clipping a tall one.
-                val base = WidgetLayoutPolicy.mosqueBreakpoints.map { (w, h) -> SizeF(w.toFloat(), h.toFloat()) }
-                val variants = (base + sizes.sortedByDescending { it.width * it.height }).distinct().take(16)
+                // Preserve genuine paired portrait/landscape sizes before
+                // supplementing them with conservative responsive alternatives.
+                val variants = TimelineHostSizing.variants(options)
                 return RemoteViews(variants.associateWith {
                     kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance, widgetId)
                 })

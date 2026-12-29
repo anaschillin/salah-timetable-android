@@ -129,6 +129,10 @@ class WidgetConfigStartupTest {
                     }
                 }
                 if (kind == WidgetKind.TIMELINE) {
+                    assertTrue(views.filterIsInstance<TextView>().any {
+                        it.text.toString().contains("No exact launcher sizes") &&
+                            it.text.toString().contains("font scale")
+                    })
                     assertFalse(views.filterIsInstance<MaterialRadioButton>().any {
                         it.text.toString() in listOf("Timeline", "Table")
                     })

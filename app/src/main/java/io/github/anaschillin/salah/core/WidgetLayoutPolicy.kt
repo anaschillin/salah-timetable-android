@@ -63,12 +63,19 @@ object WidgetLayoutPolicy {
     /** Short hosts prioritise the chronological grid, not a large hero. */
     fun mosqueShort(heightDp: Int) = heightDp in 1..129
 
+    /** Short and wide is determined from shape as well as absolute height.
+     * A display with a larger dp working area can report 4x2 as >220dp high. */
+    fun mosqueMedium(widthDp: Int, heightDp: Int): Boolean =
+        heightDp in 130..219 || (heightDp in 220..300 && widthDp >= 400 && heightDp * 100 <= widthDp * 55)
+
     // Conservative lower bounds for host-side selection on Android 12+.
     // Exact reported sizes can supplement this set; the host can still pick
     // a smaller configuration when actual bounds differ or it is resized.
     val mosqueBreakpoints = listOf(
-        180 to 52, 240 to 56, 286 to 56, 286 to 64, 320 to 64, 360 to 64, 320 to 150, 360 to 162,
-        286 to 130, 320 to 130, 286 to 150, 360 to 150, 200 to 220, 286 to 235, 360 to 235
+        // Essential fallbacks precede the finer intermediate widths/heights.
+        180 to 52, 240 to 56, 286 to 64, 360 to 64, 286 to 130, 360 to 150,
+        360 to 162, 200 to 220, 360 to 235, 320 to 64, 320 to 150, 286 to 235,
+        286 to 56, 320 to 130, 286 to 150
     )
 
     /** Bounded intrinsic rows: reserve useful text height, not empty vertical cells.
@@ -85,8 +92,10 @@ object WidgetLayoutPolicy {
         return MosqueRows(name, (table - name) / if (both) 2f else 1f)
     }
 
-    fun mosqueGridRows(available: Float, both: Boolean, medium: Boolean = false): MosqueRows {
-        val table = minOf(available, if (both) 94f else 70f).coerceAtLeast(0f)
+    fun mosqueGridRows(available: Float, both: Boolean, medium: Boolean = false,
+        wideMedium: Boolean = false): MosqueRows {
+        val cap = if (wideMedium) (if (both) 112f else 88f) else if (both) 94f else 70f
+        val table = minOf(available, cap).coerceAtLeast(0f)
         val name = if (medium) minOf(20f, table * if (both) .255f else .32f)
             else minOf(if (both) 26f else 28f, table * if (both) .30f else .40f)
         return MosqueRows(name, (table - name) / if (both) 2f else 1f)
@@ -101,7 +110,7 @@ object WidgetLayoutPolicy {
         val width = widthDp.takeIf { it > 0 } ?: 360
         val height = heightDp.takeIf { it > 0 } ?: 235
         val gridHeight = (if (both) 3 else 2) * 20
-        val full = width >= 260 && height >= 220
+        val full = width >= 260 && height >= 220 && !mosqueMedium(width, height)
         val horizontal = if (full && width >= 340) 16 else 12
         val vertical = if (height >= 150) 8 else 4
         val body = (height - 2 * vertical).coerceAtLeast(0).toFloat()

@@ -152,17 +152,43 @@ class WidgetConfigActivity : AppCompatActivity() {
                 .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }
         else emptyList()
         val selectedSize = sizes.maxByOrNull { if (landscape) it.width else it.height }
-        val width = selectedSize?.width?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+        val timelineTarget = if (kind == WidgetKind.TIMELINE)
+            TimelineHostSizing.previewTarget(options, landscape, android.util.SizeF(kind.width.toFloat(), kind.height.toFloat()))
+        else null
+        val width = timelineTarget?.width?.toInt() ?: selectedSize?.width?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
             else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 }
             ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: kind.width
-        val height = selectedSize?.height?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+        val height = timelineTarget?.height?.toInt() ?: selectedSize?.height?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
             else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }
             ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
-        val previewWidth = minOf(width, maxWidth.coerceAtLeast(100), 420)
-        val previewHeight = height.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
+        val bounds = timelineTarget?.let { WidgetConfigPreview.timelineBounds(this, width, height) }
+        val renderWidth = bounds?.first ?: minOf(width, maxWidth.coerceAtLeast(100), 420)
+        val renderHeight = bounds?.second ?: height.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
+        // Render at the actual host's dp budget, then uniformly scale only the
+        // resulting picture to fit this screen. Never reflow to the preview box.
+        val previewWidth: Int
+        val previewHeight: Int
+        if (timelineTarget != null) {
+            val scale = minOf(1f, minOf(maxWidth.coerceAtLeast(100), 420).toFloat() / renderWidth, 320f / renderHeight)
+            previewWidth = (renderWidth * scale).toInt().coerceAtLeast(1)
+            previewHeight = (renderHeight * scale).toInt().coerceAtLeast(1)
+            body.addView(text(TimelineHostSizing.description(options, landscape, renderWidth, renderHeight,
+                resources.configuration.fontScale, timelineTarget), 12f).apply {
+                setTextColor(SalahPalette.muted(this@WidgetConfigActivity))
+                setTextIsSelectable(true)
+            })
+        } else {
+            previewWidth = renderWidth
+            previewHeight = renderHeight
+        }
         val preview = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Widget appearance preview"
+            if (timelineTarget != null) foreground = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.TRANSPARENT)
+                setStroke(dp(1).coerceAtLeast(1), SalahPalette.outline(this@WidgetConfigActivity))
+                cornerRadius = dp(24).toFloat()
+            }
         }
         val previewUnavailable = text("Preview unavailable. You can still change and save the widget settings.", 14f)
         previewUnavailable.visibility = View.GONE
@@ -171,7 +197,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         val snapshot = runCatching { WidgetUpdater.loadSnapshot(applicationContext, trackRefresh = false) }
             .getOrElse { WidgetSnapshot.create(null, null, null, java.time.Instant.now(), true, loadFailed = true) }
         fun render() {
-            val bitmap = WidgetConfigPreview.render(applicationContext, kind, snapshot, previewWidth, previewHeight, appearance)
+            val bitmap = WidgetConfigPreview.render(applicationContext, kind, snapshot, renderWidth, renderHeight, appearance)
             preview.setImageBitmap(bitmap)
             preview.visibility = if (bitmap == null) View.GONE else View.VISIBLE
             previewUnavailable.visibility = if (bitmap == null) View.VISIBLE else View.GONE
@@ -313,10 +339,19 @@ class WidgetConfigActivity : AppCompatActivity() {
 
 /** A screenshot of the same RemoteViews the launcher receives, not an interactive widget. */
 internal object WidgetConfigPreview {
+    fun timelineBounds(context: Context, widthDp: Int, heightDp: Int): Pair<Int, Int> {
+        val width = widthDp.coerceIn(1, 1600)
+        val height = heightDp.coerceIn(1, 1600)
+        val density = context.resources.displayMetrics.density
+        val scale = minOf(1f, 1600f / (width * density), 1600f / (height * density))
+        return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
+    }
+
     fun render(context: Context, kind: WidgetKind, snapshot: WidgetSnapshot, widthDp: Int, heightDp: Int,
         appearance: WidgetAppearance): Bitmap? = safely {
-        val boundedWidth = widthDp.coerceIn(72, 420)
-        val boundedHeight = heightDp.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
+        val (boundedWidth, boundedHeight) = if (kind == WidgetKind.TIMELINE)
+            timelineBounds(context, widthDp, heightDp)
+        else widthDp.coerceIn(72, 420) to heightDp.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
         val density = context.resources.displayMetrics.density
         val w = (boundedWidth * density).toInt().coerceIn(1, 1600)
         val h = (boundedHeight * density).toInt().coerceIn(1, 1600)
