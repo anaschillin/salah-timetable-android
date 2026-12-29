@@ -34,6 +34,8 @@
             android:importantForAccessibility="no"/>
         <ImageView android:id="@+id/mosque_rail_full" android:layout_width="0dp" android:layout_height="24dp"
             android:layout_weight="1" android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
+        <ImageView android:id="@+id/mosque_rail_medium" android:layout_width="0dp" android:layout_height="22dp"
+            android:layout_weight="1" android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
         <ImageView android:id="@+id/mosque_rail_short" android:layout_width="0dp" android:layout_height="14dp"
             android:layout_weight="1" android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
         <ImageView android:id="@+id/mosque_rail_tiny" android:layout_width="0dp" android:layout_height="8dp"

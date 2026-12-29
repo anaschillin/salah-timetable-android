@@ -116,6 +116,14 @@ class WidgetLayoutPolicyTest {
         assertTrue(roomy.height(true) <= 94f)
         assertTrue(roomy.time > roomy.name)
         for (both in listOf(true, false)) {
+            val previous = WidgetLayoutPolicy.mosqueGridRows(74f, both, medium = true)
+            val polished = WidgetLayoutPolicy.mosqueGridRows(84f, both, medium = true, polishedMedium = true)
+            assertTrue(polished.name > previous.name)
+            assertTrue(polished.time > previous.time)
+            assertTrue(polished.height(both) <= 84f)
+            val wide = WidgetLayoutPolicy.mosqueGridRows(200f, both, medium = true,
+                wideMedium = true, polishedMedium = true)
+            assertTrue(wide.height(both) <= if (both) 124f else 100f)
             val medium = WidgetLayoutPolicy.mosqueGridRows(74f, both, medium = true)
             val regular = WidgetLayoutPolicy.mosqueGridRows(74f, both)
             assertTrue(medium.time > regular.time)

@@ -100,7 +100,7 @@ class TimelineWidgetVisualTest {
     private val both = WidgetAppearance(theme = WidgetAppearance.Theme.MIDNIGHT,
         stripContent = WidgetAppearance.StripContent.BOTH)
     private fun ViewGroup.rail(): ImageView? =
-        listOf(R.id.mosque_rail_full, R.id.mosque_rail_short, R.id.mosque_rail_tiny)
+        listOf(R.id.mosque_rail_full, R.id.mosque_rail_medium, R.id.mosque_rail_short, R.id.mosque_rail_tiny)
             .firstOrNull { visible(it) }?.let { findViewById<ImageView>(it) }
     private fun assertGrid(root: ViewGroup) {
         assertTrue(root.visible(R.id.mosque_grid))
@@ -578,6 +578,79 @@ class TimelineWidgetVisualTest {
                 root.offsetDescendantRectToMyCoords(title, it)
             }
             assertTrue(bounds.top <= 18 * context.resources.displayMetrics.density)
+        }
+    }
+
+    @Test fun mediumPolishBalancesMetadataAndTimetableAcrossTypographyAndTimeModes() {
+        val current = snapshot(at = "2026-12-28T17:01:00Z")
+        val density = context.resources.displayMetrics.density
+        for (mode in WidgetAppearance.StripContent.entries) {
+            var balancedTime = 0f
+            var balancedName = 0f
+            for (typography in listOf(WidgetAppearance.Typography.BALANCED, WidgetAppearance.Typography.LARGE)) {
+                val appearance = both.copy(stripContent = mode, typography = typography)
+                for (height in listOf(150, 162)) {
+                    render("mosque-polished-4x2-${mode.name}-${typography.name}-$height", 360, height,
+                        current, appearance, actualHeight = 162) { root ->
+                        assertTimes(root, current, appearance)
+                        fun rect(id: Int): Rect {
+                            val view = root.findViewById<View>(id)
+                            return Rect(0, 0, view.width, view.height).also { root.offsetDescendantRectToMyCoords(view, it) }
+                        }
+                        val title = rect(R.id.widget_mosque)
+                        val rail = rect(R.id.mosque_rail)
+                        val refresh = rect(R.id.widget_refresh)
+                        val grid = rect(R.id.mosque_grid)
+                        assertTrue("header stays near top", title.top <= 18 * density)
+                        assertTrue("header-to-rail gap is bounded", (rail.top - title.bottom) / density <= 22f)
+                        assertTrue("refresh keeps its full target and never overlaps rail",
+                            refresh.width() >= 48 * density && refresh.height() >= 48 * density &&
+                                refresh.bottom <= rail.top)
+                        assertTrue("bottom breathing room without a large blank footer",
+                            (root.height - grid.bottom) / density in 8f..25f)
+                        val timeId = if (mode == WidgetAppearance.StripContent.BEGINNING)
+                            R.id.mosque_begin_4 else R.id.mosque_jamaat_4
+                        val time = root.findViewById<TextView>(timeId).textSize / density
+                        val name = root.findViewById<TextView>(R.id.mosque_name_4).textSize / density
+                        assertTrue("readable times", time >= if (mode == WidgetAppearance.StripContent.BOTH) 16f else 18f)
+                        assertTrue("readable names", name >= 12f)
+                        if (height == 162) {
+                            if (typography == WidgetAppearance.Typography.BALANCED) {
+                                balancedTime = time
+                                balancedName = name
+                            } else {
+                                assertTrue("Large doesn't shrink fitted values", time >= balancedTime)
+                                assertTrue("Large doesn't shrink fitted names", name >= balancedName)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun mediumUsesRecoveredRailHeightAndPreservesFutureDateWithLargeFonts() {
+        val resources = context.resources
+        val original = android.content.res.Configuration(resources.configuration)
+        val current = snapshot(use24 = false, at = "2026-12-28T18:16:00Z")
+        try {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(android.content.res.Configuration(original).apply { fontScale = 1.5f },
+                resources.displayMetrics)
+            val appearance = both.copy(typography = WidgetAppearance.Typography.LARGE)
+            render("mosque-polished-4x2-tomorrow-12h-large-system", 392, 176, current, appearance) { root ->
+                assertTimes(root, current, appearance)
+                assertTrue(root.visible(R.id.mosque_rail_short))
+                assertTrue(root.label(R.id.mosque_full_stamp).contains("29 Dec"))
+                val stamp = root.findViewById<TextView>(R.id.mosque_full_stamp)
+                assertTrue(stamp.layout.height <= stamp.height - stamp.totalPaddingTop - stamp.totalPaddingBottom)
+                val grid = root.findViewById<View>(R.id.mosque_grid)
+                assertTrue("unused gap-label height goes to the table",
+                    root.height - grid.bottom <= 20 * resources.displayMetrics.density)
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(original, resources.displayMetrics)
         }
     }
 

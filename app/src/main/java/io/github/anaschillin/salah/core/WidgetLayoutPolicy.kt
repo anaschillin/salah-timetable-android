@@ -93,10 +93,18 @@ object WidgetLayoutPolicy {
     }
 
     fun mosqueGridRows(available: Float, both: Boolean, medium: Boolean = false,
-        wideMedium: Boolean = false): MosqueRows {
-        val cap = if (wideMedium) (if (both) 112f else 88f) else if (both) 94f else 70f
+        wideMedium: Boolean = false, polishedMedium: Boolean = false): MosqueRows {
+        // The medium grid uses more of the available budget, but keep the
+        // highlight intrinsically bounded, especially when only one row is shown.
+        val cap = when {
+            polishedMedium && wideMedium -> if (both) 124f else 100f
+            polishedMedium -> if (both) 104f else 82f
+            wideMedium -> if (both) 112f else 88f
+            else -> if (both) 94f else 70f
+        }
         val table = minOf(available, cap).coerceAtLeast(0f)
-        val name = if (medium) minOf(20f, table * if (both) .255f else .32f)
+        val name = if (polishedMedium) minOf(24f, table * if (both) .28f else .34f)
+            else if (medium) minOf(20f, table * if (both) .255f else .32f)
             else minOf(if (both) 26f else 28f, table * if (both) .30f else .40f)
         return MosqueRows(name, (table - name) / if (both) 2f else 1f)
     }
