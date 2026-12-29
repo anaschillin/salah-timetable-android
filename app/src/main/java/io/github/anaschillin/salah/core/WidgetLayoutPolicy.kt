@@ -60,6 +60,70 @@ object WidgetLayoutPolicy {
             heightDp >= 112)
     }
 
+    /** Short hosts prioritise the chronological grid, not a large hero. */
+    fun mosqueShort(heightDp: Int) = heightDp in 1..129
+
+    /** Short and wide is determined from shape as well as absolute height.
+     * A display with a larger dp working area can report 4x2 as >220dp high. */
+    fun mosqueMedium(widthDp: Int, heightDp: Int): Boolean =
+        heightDp in 130..219 || (heightDp in 220..300 && widthDp >= 400 && heightDp * 100 <= widthDp * 55)
+
+    // Conservative lower bounds for host-side selection on Android 12+.
+    // Exact reported sizes can supplement this set; the host can still pick
+    // a smaller configuration when actual bounds differ or it is resized.
+    val mosqueBreakpoints = listOf(
+        // Essential fallbacks precede the finer intermediate widths/heights.
+        180 to 52, 240 to 56, 286 to 64, 360 to 64, 286 to 130, 360 to 150,
+        360 to 162, 200 to 220, 360 to 235, 320 to 64, 320 to 150, 286 to 235,
+        286 to 56, 320 to 130, 286 to 150
+    )
+
+    /** Bounded intrinsic rows: reserve useful text height, not empty vertical cells.
+     * The host can use the remaining space as balanced outer breathing room. */
+    data class MosqueRows(val name: Float, val time: Float) {
+        fun height(both: Boolean) = name + time * if (both) 2 else 1
+    }
+
+    fun mosqueShortRows(height: Int, both: Boolean): MosqueRows {
+        // A host can render the 76dp variant at 64dp during a resize.
+        val available = if (height <= 76) minOf(56, height - 8) else minOf(88, height - 12)
+        val table = (available - 10).coerceAtLeast(0).toFloat()
+        val name = if (both) minOf(18f, table * .30f) else minOf(24f, table * .40f)
+        return MosqueRows(name, (table - name) / if (both) 2f else 1f)
+    }
+
+    fun mosqueGridRows(available: Float, both: Boolean, medium: Boolean = false,
+        wideMedium: Boolean = false): MosqueRows {
+        val cap = if (wideMedium) (if (both) 112f else 88f) else if (both) 94f else 70f
+        val table = minOf(available, cap).coerceAtLeast(0f)
+        val name = if (medium) minOf(20f, table * if (both) .255f else .32f)
+            else minOf(if (both) 26f else 28f, table * if (both) .30f else .40f)
+        return MosqueRows(name, (table - name) / if (both) 2f else 1f)
+    }
+
+    /** Expanded geometry. */
+    data class Mosque(val full: Boolean, val refresh: Boolean, val grid: Boolean,
+        val horizontalInset: Int, val verticalInset: Int, val bodyHeight: Float,
+        val railHeight: Int, val labelColumn: Int, val headerHeight: Float)
+
+    fun mosque(widthDp: Int, heightDp: Int, both: Boolean): Mosque {
+        val width = widthDp.takeIf { it > 0 } ?: 360
+        val height = heightDp.takeIf { it > 0 } ?: 235
+        val gridHeight = (if (both) 3 else 2) * 20
+        val full = width >= 260 && height >= 220 && !mosqueMedium(width, height)
+        val horizontal = if (full && width >= 340) 16 else 12
+        val vertical = if (height >= 150) 8 else 4
+        val body = (height - 2 * vertical).coerceAtLeast(0).toFloat()
+        val refresh = body >= 48 && width >= 160
+        val header = minOf(48f, body)
+        // A full timetable already identifies the upcoming prayer by its
+        // highlight. No duplicated next-event headline consumes this budget.
+        val rail = if (width >= 260 && height >= 150 && body >= header + 24 + gridHeight) 24
+            else if (body >= header + 14) 14 else if (body >= header + 8) 8 else 0
+        val grid = width >= 240 && body >= header + rail + gridHeight
+        return Mosque(full, refresh, grid, horizontal, vertical, body, rail, 36, header)
+    }
+
     /**
      * Dashboard module geometry. The compact representation is derived, never saved.
      * The shared 48dp action row and 12dp outer insets are reserved exactly once.
