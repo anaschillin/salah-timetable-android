@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStart() { super.onStart(); handler.post(tick); WidgetUpdater.refresh(this); PreviewUpdater.onStart(this) }
+    override fun onResume() { super.onResume(); PreviewUpdater.onResume(this) }
     override fun onStop() { handler.removeCallbacks(tick); super.onStop() }
     override fun onDestroy() { io.shutdown(); db.close(); super.onDestroy() }
 
