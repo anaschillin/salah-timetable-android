@@ -8,7 +8,7 @@
         <LinearLayout android:id="@+id/mosque_full_header" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
             <TextView android:id="@+id/widget_mosque" android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:textSize="12sp" android:includeFontPadding="false"
+                android:layout_weight="1" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
                 android:ellipsize="end" android:maxLines="1"/>
             <TextView android:id="@+id/mosque_full_stamp" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:gravity="end" android:textSize="11sp" android:includeFontPadding="false"
@@ -35,83 +35,83 @@
         android:orientation="horizontal" android:visibility="gone">
         <LinearLayout android:id="@+id/mosque_rail_inset" android:layout_width="36dp" android:layout_height="1dp"
             android:importantForAccessibility="no"/>
-        <ImageView android:id="@+id/mosque_rail_full" android:layout_width="0dp" android:layout_height="30dp"
+        <ImageView android:id="@+id/mosque_rail_full" android:layout_width="0dp" android:layout_height="24dp"
             android:layout_weight="1" android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
         <ImageView android:id="@+id/mosque_rail_short" android:layout_width="0dp" android:layout_height="14dp"
             android:layout_weight="1" android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
         <ImageView android:id="@+id/mosque_rail_tiny" android:layout_width="0dp" android:layout_height="8dp"
             android:layout_weight="1" android:scaleType="fitXY" android:importantForAccessibility="yes" android:visibility="gone"/>
     </LinearLayout>
-    <LinearLayout android:id="@+id/mosque_grid" android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:orientation="horizontal" android:visibility="gone">
-        <LinearLayout android:id="@+id/mosque_label_column" android:layout_width="36dp" android:layout_height="match_parent"
+    <LinearLayout android:id="@+id/mosque_grid" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:visibility="gone">
+        <LinearLayout android:id="@+id/mosque_label_column" android:layout_width="36dp" android:layout_height="wrap_content"
             android:orientation="vertical">
-            <LinearLayout android:id="@+id/mosque_name_labels" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_name_labels" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:importantForAccessibility="no"/>
-            <TextView android:id="@+id/mosque_begin_labels" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_begin_labels" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="start|center_vertical" android:textSize="11sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_jamaat_labels" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_jamaat_labels" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="start|center_vertical" android:textSize="11sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/mosque_column_0" android:layout_width="0dp" android:layout_height="match_parent"
+        <LinearLayout android:id="@+id/mosque_column_0" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/mosque_name_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_name_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="12sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_begin_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_begin_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_jamaat_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_jamaat_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/mosque_column_1" android:layout_width="0dp" android:layout_height="match_parent"
+        <LinearLayout android:id="@+id/mosque_column_1" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/mosque_name_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_name_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="12sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_begin_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_begin_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_jamaat_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_jamaat_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/mosque_column_2" android:layout_width="0dp" android:layout_height="match_parent"
+        <LinearLayout android:id="@+id/mosque_column_2" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/mosque_name_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_name_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="12sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_begin_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_begin_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_jamaat_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_jamaat_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/mosque_column_3" android:layout_width="0dp" android:layout_height="match_parent"
+        <LinearLayout android:id="@+id/mosque_column_3" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/mosque_name_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_name_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="12sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_begin_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_begin_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_jamaat_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_jamaat_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/mosque_column_4" android:layout_width="0dp" android:layout_height="match_parent"
+        <LinearLayout android:id="@+id/mosque_column_4" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/mosque_name_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_name_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="12sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_begin_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_begin_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
-            <TextView android:id="@+id/mosque_jamaat_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/mosque_jamaat_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
                 android:gravity="center" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:maxLines="1"
                 android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:breakStrategy="simple"/>
         </LinearLayout>

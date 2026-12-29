@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -38,6 +39,17 @@ internal object TimelineWidgetRenderer {
         R.id.mosque_row_begin_3, R.id.mosque_row_begin_4)
     private val rowJamaats = intArrayOf(R.id.mosque_row_jamaat_0, R.id.mosque_row_jamaat_1, R.id.mosque_row_jamaat_2,
         R.id.mosque_row_jamaat_3, R.id.mosque_row_jamaat_4)
+
+    private fun prominent(value: String, enabled: Boolean): CharSequence =
+        if (!enabled) value else SpannableString(value).apply {
+            setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+
+    // TextView.setHeight is a RemoteViews-supported setter, and works on the
+    // minimum SDK too. wrap_content + weight lets smaller actual hosts shrink
+    // the intrinsic rows, instead of stretching a coloured slab when roomy.
+    private fun RemoteViews.rowHeight(id: Int, dp: Float, density: Float) =
+        setInt(id, "setHeight", (dp * density).toInt().coerceAtLeast(1))
 
     fun views(context: Context, snapshot: WidgetSnapshot, widthDp: Int, heightDp: Int,
         appearance: WidgetAppearance): RemoteViews {
@@ -101,25 +113,28 @@ internal object TimelineWidgetRenderer {
         // Table rows now share the remaining height after the metadata and
         // rail. Measure against the conservative (largest possible rail)
         // budget so actual text never relies on the optional gap labels.
-        val gridRowHeight = ((plan.bodyHeight - plan.headerHeight - plan.railHeight) /
-            (if (both) 3f else 2f)).coerceAtLeast(1f)
-        val nameCap = if (gridRowHeight >= 28f) 16 else 12
-        val timeCap = if (gridRowHeight >= 28f) 20 else 16
+        val tableRows = WidgetLayoutPolicy.mosqueGridRows(plan.bodyHeight - plan.headerHeight - plan.railHeight, both)
+        val nameHeight = tableRows.name
+        val timeHeight = tableRows.time
+        val nameCap = if (nameHeight >= 20f) 16 else 14
+        val timeCap = if (both) 20 else 25
+        val nameMin = if (nameHeight >= 18f) 12 else 10
+        val timeMin = if (timeHeight >= 24f && cellWidth >= 45f) 15 else 12
         val columnNames = cells.map { cell ->
-            if (legible(fit(cell.name, cellWidth - 3, gridRowHeight, nameCap))) cell.name else shortName(cell.name)
+            if (legible(fit(cell.name, cellWidth - 3, nameHeight, nameCap, min = nameMin))) cell.name else shortName(cell.name)
         }
-        val nameSp = columnNames.minOfOrNull { fit(it, cellWidth - 3, gridRowHeight, nameCap) } ?: 10f
-        fun timesSp(width: Float, height: Float, cap: Int) = cells.minOfOrNull { cell ->
-            listOfNotNull(if (showBeginning) fit(cell.beginning, width, height, cap, min = 11) else null,
-                if (jamaatFocus) fit(cell.jamaat, width, height, cap, true, min = 11) else null).min()
+        val nameSp = columnNames.minOfOrNull { fit(it, cellWidth - 3, nameHeight, nameCap, min = nameMin) } ?: 10f
+        fun timesSp(width: Float, height: Float, cap: Int, min: Int = 11) = cells.minOfOrNull { cell ->
+            listOfNotNull(if (showBeginning) fit(cell.beginning, width, height, cap, !both, min = min) else null,
+                if (jamaatFocus) fit(cell.jamaat, width, height, cap, true, min = min) else null).min()
         } ?: 11f
-        val timeSp = timesSp(cellWidth - 3, gridRowHeight, timeCap)
+        val timeSp = timesSp(cellWidth - 3, timeHeight, timeCap, timeMin)
         fun label(text: String, short: String): String =
-            if (legible(fit(text, plan.labelColumn.toFloat(), gridRowHeight, 11))) text else short
+            if (legible(fit(text, plan.labelColumn.toFloat(), timeHeight, 12))) text else short
         val beginLabel = label("Begins", "Beg.")
         val jamaatLabel = label("Jamaat", "Jam.")
-        val rowLabelSp = minOf(fit(beginLabel, plan.labelColumn.toFloat(), gridRowHeight, 11),
-            fit(jamaatLabel, plan.labelColumn.toFloat(), gridRowHeight, 11))
+        val rowLabelSp = minOf(fit(beginLabel, plan.labelColumn.toFloat(), timeHeight, 12),
+            fit(jamaatLabel, plan.labelColumn.toFloat(), timeHeight, 12))
         val grid = healthy && plan.grid && legible(nameSp) && legible(timeSp, 11) && legible(rowLabelSp)
 
         // A roomy host MUST have a timetable, even when one of the five
@@ -144,14 +159,13 @@ internal object TimelineWidgetRenderer {
         } else emptyList()
         val gapSize = maxOf(10f, physical(11f * appearance.typography.factor))
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = gapSize; typeface = Typeface.DEFAULT }
-        val full = healthy && plan.full && grid
-        val gapFits = full && plan.railHeight == 30 && context.resources.configuration.fontScale < 1.25f &&
+        val gapFits = healthy && grid && plan.railHeight == 24 && context.resources.configuration.fontScale < 1.25f &&
             gapText.indices.all { i ->
                 val length = if (i == 0) railWidth / 10f else railWidth / 5f
                 gapText[i]?.let { labelPaint.measureText(it) <= length - 2 } ?: true
             }
         val railHeight = when {
-            gapFits -> 30
+            gapFits -> 24
             plan.railHeight >= 14 -> 14
             else -> plan.railHeight
         }
@@ -208,13 +222,13 @@ internal object TimelineWidgetRenderer {
                 val candidateStamps = if (data?.tomorrow == true) listOf(fullStamp,
                     "${data.dateLabel.substringAfter(' ')} times", data.dateLabel.substringAfter(' '))
                     else listOf(stamp)
-                val visibleStamp = candidateStamps.firstOrNull { legible(fit(it, stampWidth, 42f, 11, lines = 2)) }
+                val visibleStamp = candidateStamps.firstOrNull { legible(fit(it, stampWidth, 42f, 12, lines = 2, min = 10)) }
                     ?: candidateStamps.last()
                 text(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "", colors.ink,
-                    fit(snapshot.mosque, headerWidth * .42f, 30f, 14, min = 11))
+                    fit(snapshot.mosque, headerWidth * .42f, 30f, 15, min = 12))
                 visible(R.id.widget_mosque, appearance.showMosque)
                 text(R.id.mosque_full_stamp, visibleStamp, colors.muted,
-                    fit(visibleStamp, stampWidth, 42f, 11, lines = 2))
+                    fit(visibleStamp, stampWidth, 42f, 12, lines = 2, min = 10))
                 setContentDescription(R.id.mosque_full_stamp, fullStamp)
             } else if (compactContentFits) {
                 text(R.id.mosque_compact_headline, headline, colors.ink, compactHeroSize)
@@ -245,7 +259,7 @@ internal object TimelineWidgetRenderer {
                     "$detail. Equal prayer positions, not clock scale. Progress within current interval. $fullStamp."
                 setContentDescription(R.id.widget_body, desc)
                 if (showRail) {
-                    val id = when (railHeight) { 30 -> R.id.mosque_rail_full; 14 -> R.id.mosque_rail_short; else -> R.id.mosque_rail_tiny }
+                    val id = when (railHeight) { 24 -> R.id.mosque_rail_full; 14 -> R.id.mosque_rail_short; else -> R.id.mosque_rail_tiny }
                     visible(id, true)
                     setImageViewBitmap(id, railBitmap(railWidth, railHeight, d, gapText,
                         if (gapFits) gapSize else null, colors, track))
@@ -263,10 +277,14 @@ internal object TimelineWidgetRenderer {
                 fun valueColor(i: Int, isJamaat: Boolean): Int = when {
                     i == d.nextIndex && isJamaat == jamaatFocus -> colors.accent
                     d.cells[i].at(isJamaat)?.let { !it.isAfter(d.now) } == true && appearance.dimPast -> colors.past
-                    isJamaat -> colors.ink
+                    isJamaat || !jamaatFocus -> colors.ink
                     else -> colors.muted
                 }
                 if (grid || railCaptions) {
+                    val captionHeight = if (grid) nameHeight else verticalRowHeight
+                    rowHeight(R.id.mosque_name_labels, captionHeight, density)
+                    rowHeight(R.id.mosque_begin_labels, timeHeight, density)
+                    rowHeight(R.id.mosque_jamaat_labels, timeHeight, density)
                     text(R.id.mosque_begin_labels, beginLabel, colors.muted, rowLabelSp)
                     text(R.id.mosque_jamaat_labels, jamaatLabel, colors.muted, rowLabelSp)
                     setContentDescription(R.id.mosque_begin_labels, "Beginning")
@@ -278,9 +296,12 @@ internal object TimelineWidgetRenderer {
                         val selected = i == d.nextIndex
                         setInt(columns[i], "setBackgroundResource",
                             if (selected && grid) colors.highlightBackground else 0)
+                        rowHeight(names[i], captionHeight, density)
+                        rowHeight(begins[i], timeHeight, density)
+                        rowHeight(jamaats[i], timeHeight, density)
                         text(names[i], if (grid) columnNames[i] else railNames[i], nameColor(i),
                             if (grid) nameSp else railNameSp)
-                        text(begins[i], cell.beginning, valueColor(i, false), timeSp)
+                        text(begins[i], prominent(cell.beginning, !both), valueColor(i, false), timeSp)
                         text(jamaats[i], cell.jamaat, valueColor(i, true), timeSp)
                         visible(begins[i], grid && showBeginning)
                         visible(jamaats[i], grid && jamaatFocus)
@@ -301,7 +322,7 @@ internal object TimelineWidgetRenderer {
                         setInt(rows[i], "setBackgroundResource",
                             if (selected) colors.highlightBackground else 0)
                         text(rowNames[i], cell.name, nameColor(i), verticalNameSp)
-                        text(rowBegins[i], cell.beginning, valueColor(i, false), verticalTimeSp)
+                        text(rowBegins[i], prominent(cell.beginning, !both), valueColor(i, false), verticalTimeSp)
                         text(rowJamaats[i], cell.jamaat, valueColor(i, true), verticalTimeSp)
                         visible(rowBegins[i], showBeginning)
                         visible(rowJamaats[i], jamaatFocus)
@@ -318,7 +339,8 @@ internal object TimelineWidgetRenderer {
     /**
      * Dedicated one-row launcher layout. Fit the actual five prayer columns
      * first, with a reserved side action. Do not spend 48dp of vertical
-     * space on a redundant hero. Weighted text rows shrink with host bounds.
+     * space on a redundant hero. Intrinsic rows keep the highlight compact
+     * and vertically centred even when the launcher gives a taller view.
      */
     private fun shortViews(context: Context, snapshot: WidgetSnapshot, width: Int, height: Int,
         appearance: WidgetAppearance, data: MosqueWidgetModel.Display?, colors: WidgetColors, track: Int): RemoteViews {
@@ -329,8 +351,10 @@ internal object TimelineWidgetRenderer {
         val refresh = height >= 52 && width >= 160
         // Reserve 8dp safety on each reported dimension for host discrepancies.
         val contentWidth = (width - 16 - (if (refresh) 48 else 0) - 8).coerceAtLeast(1).toFloat()
-        val safeHeight = (height - 4 - if (height <= 64) 4 else 8).coerceAtLeast(1).toFloat()
-        val rowHeight = (safeHeight - 8) / (if (both) 3f else 2f)
+        val safeHeight = (height - 8).coerceAtLeast(1).toFloat()
+        val tableRows = WidgetLayoutPolicy.mosqueShortRows(height, both)
+        val nameHeight = tableRows.name
+        val timeHeight = tableRows.time
         val cellWidth = (contentWidth - 32) / 5f
         fun physical(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density
         fun fit(text: String, w: Float, h: Float, max: Int, min: Int = 10, bold: Boolean = false, lines: Int = 1): Float {
@@ -339,31 +363,35 @@ internal object TimelineWidgetRenderer {
         }
         fun legible(sp: Float, min: Int = 10) = sp > 7f && physical(sp) >= min
         val cells = data?.cells.orEmpty()
+        val nameCap = if (both) 14 else 16
+        val nameMin = if (both) 10 else 12
         val namesShown = cells.map {
-            if (legible(fit(it.name, cellWidth - 2, rowHeight, 12))) it.name
+            if (legible(fit(it.name, cellWidth - 2, nameHeight, nameCap, nameMin))) it.name
             else when (it.name) { "Maghrib" -> "Magh."; "Jumu'ah" -> "Jum."; else -> it.name }
         }
-        val nameSp = namesShown.minOfOrNull { fit(it, cellWidth - 2, rowHeight, 12) } ?: 7f
+        val nameSp = namesShown.minOfOrNull { fit(it, cellWidth - 2, nameHeight, nameCap, nameMin) } ?: 7f
         val minimumTime = if (height < 64) 10 else 11
+        val preferredTime = if (both) 13 else 17
+        val timeCap = if (both) 18 else 25
         val timeSp = cells.minOfOrNull { cell -> listOfNotNull(
-            if (beginning) fit(cell.beginning, cellWidth - 2, rowHeight, 15, minimumTime) else null,
-            if (jamaat) fit(cell.jamaat, cellWidth - 2, rowHeight, 15, minimumTime, true) else null
+            if (beginning) fit(cell.beginning, cellWidth - 2, timeHeight, timeCap, preferredTime, !both) else null,
+            if (jamaat) fit(cell.jamaat, cellWidth - 2, timeHeight, timeCap, preferredTime, true) else null
         ).min() } ?: 7f
-        val rowLabelSp = minOf(fit("Beg.", 32f, rowHeight, 11), fit("Jam.", 32f, rowHeight, 11))
+        val rowLabelSp = minOf(fit("Beg.", 32f, timeHeight, 12), fit("Jam.", 32f, timeHeight, 12))
         val dateLabel = data?.takeIf { it.tomorrow }?.dateLabel?.substringAfter(' ').orEmpty()
         val contextText = when {
-            dateLabel.isNotEmpty() -> if (legible(fit(dateLabel, 32f, rowHeight, 11))) dateLabel
+            dateLabel.isNotEmpty() -> if (legible(fit(dateLabel, 32f, nameHeight, 11))) dateLabel
                 else data!!.date.let { "${it.dayOfMonth}/${it.monthValue}" }
             appearance.showCountdown -> data?.countdown.orEmpty()
             else -> ""
         }
-        val contextSp = fit(contextText, 32f, rowHeight, 11)
-        val grid = data != null && width >= 240 && rowHeight >= 12 &&
+        val contextSp = fit(contextText, 32f, nameHeight, 11)
+        val grid = data != null && width >= 240 && nameHeight >= 11 && timeHeight >= 13 &&
             legible(nameSp) && legible(timeSp, minimumTime) && legible(rowLabelSp) &&
             (dateLabel.isEmpty() || legible(contextSp))
         return RemoteViews(context.packageName, R.layout.widget_timeline_short).apply {
             fun visible(id: Int, yes: Boolean) = setViewVisibility(id, if (yes) View.VISIBLE else View.GONE)
-            fun text(id: Int, value: String, color: Int, size: Float) {
+            fun text(id: Int, value: CharSequence, color: Int, size: Float) {
                 setTextViewText(id, value); setTextColor(id, color)
                 setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
             }
@@ -384,8 +412,11 @@ internal object TimelineWidgetRenderer {
                     (if (appearance.showCountdown) "Estimated time left ${d.countdown}. " else "") + detail
                 setContentDescription(R.id.widget_body, desc)
                 setImageViewBitmap(R.id.mosque_rail_tiny, railBitmap((contentWidth - 32).coerceAtLeast(1f),
-                    8, d, emptyList(), null, colors, track))
+                    10, d, emptyList(), null, colors, track))
                 setContentDescription(R.id.mosque_rail_tiny, desc)
+                rowHeight(R.id.mosque_short_context, nameHeight, metrics.density)
+                rowHeight(R.id.mosque_begin_labels, timeHeight, metrics.density)
+                rowHeight(R.id.mosque_jamaat_labels, timeHeight, metrics.density)
                 text(R.id.mosque_short_context, contextText.takeIf { legible(contextSp) }.orEmpty(), colors.accent, contextSp)
                 setContentDescription(R.id.mosque_short_context, if (d.tomorrow) d.dateLabel else contextText)
                 text(R.id.mosque_begin_labels, "Beg.", colors.muted, rowLabelSp)
@@ -400,7 +431,7 @@ internal object TimelineWidgetRenderer {
                     fun timeColor(isJamaat: Boolean) = when {
                         selected && isJamaat == jamaat -> colors.accent
                         cell.at(isJamaat)?.let { !it.isAfter(d.now) } == true && appearance.dimPast -> colors.past
-                        isJamaat -> colors.ink
+                        isJamaat || !jamaat -> colors.ink
                         else -> colors.muted
                     }
                     val nameColor = when {
@@ -409,8 +440,11 @@ internal object TimelineWidgetRenderer {
                         else -> colors.ink
                     }
                     setInt(columns[i], "setBackgroundResource", if (selected) colors.highlightBackground else 0)
+                    rowHeight(names[i], nameHeight, metrics.density)
+                    rowHeight(begins[i], timeHeight, metrics.density)
+                    rowHeight(jamaats[i], timeHeight, metrics.density)
                     text(names[i], namesShown[i], nameColor, nameSp)
-                    text(begins[i], cell.beginning, timeColor(false), timeSp)
+                    text(begins[i], prominent(cell.beginning, !both), timeColor(false), timeSp)
                     text(jamaats[i], cell.jamaat, timeColor(true), timeSp)
                     visible(begins[i], beginning); visible(jamaats[i], jamaat)
                     setContentDescription(names[i], cell.name + if (selected) ", next $focus" else "")
@@ -456,14 +490,15 @@ internal object TimelineWidgetRenderer {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val step = widthDp / 5f
         fun x(i: Int) = (i + .5f) * step
-        val middle = if (heightDp == 30) 22f else heightDp / 2f
-        val radius = if (heightDp == 8) 2.5f else 4.5f
-        val dot = if (heightDp == 8) 1.5f else 2.8f
+        val slim = heightDp <= 10
+        val middle = if (gapSize != null) heightDp - 5f else heightDp / 2f
+        val radius = if (slim) 3f else 4.5f
+        val dot = if (slim) 2f else 2.8f
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = if (heightDp == 8) 1f else 1.5f
+        paint.strokeWidth = 1.5f
         paint.strokeCap = Paint.Cap.ROUND
         paint.color = track
-        val left = if (heightDp == 8) 2f else 3.5f
+        val left = if (slim) 2f else 3.5f
         c.drawLine(left, middle, x(4), middle, paint)
         val index = data.nextIndex
         if (index != null && data.progress != null) {
@@ -472,7 +507,7 @@ internal object TimelineWidgetRenderer {
             paint.color = colors.accent
             c.drawLine(start, middle, now, middle, paint)
             paint.style = Paint.Style.FILL
-            c.drawCircle(now, middle, if (heightDp == 8) 1.6f else 3f, paint)
+            c.drawCircle(now, middle, if (slim) 2f else 3f, paint)
         }
         for (i in data.cells.indices) {
             val known = data.cells[i].at(data.jamaatFocus) != null

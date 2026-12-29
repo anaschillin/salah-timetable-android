@@ -127,8 +127,8 @@ class TimelineWidgetVisualTest {
     @Test fun fullBothWithAlignedRail() = render("mosque-full-both", 360, 235, snapshot(), both) { root ->
         assertGrid(root)
         noRepeatedSummary(root)
-        assertTrue("Freed space goes into the grid", root.findViewById<View>(R.id.mosque_grid).height >
-            90 * context.resources.displayMetrics.density)
+        assertTrue("Grid content remains bounded", root.findViewById<View>(R.id.mosque_grid).height <=
+            95 * context.resources.displayMetrics.density)
         assertEquals("As of 00:59", root.label(R.id.mosque_full_stamp))
         assertTrue(root.visible(R.id.mosque_rail_full))
         assertTrue(root.rail()!!.contentDescription.contains("~6h"))
@@ -415,6 +415,65 @@ class TimelineWidgetVisualTest {
             assertFalse(root.visible(R.id.mosque_rows))
             assertTrue(root.visible(R.id.mosque_compact_headline))
             assertTrue(root.visible(R.id.widget_refresh))
+        }
+    }
+
+    // Screenshot-derived approximate dp, not actual Samsung host measurements.
+    // Specifically check the visual defect the previous tests missed: excessive
+    // column height, a rail pressed to the edge and tiny single-mode times.
+    @Test fun oneUiWideShortAndMediumKeepCompactReadableGroups() {
+        val current = snapshot()
+        val density = context.resources.displayMetrics.density
+        fun ViewGroup.dp(id: Int) = findViewById<TextView>(id).textSize / density
+        fun ViewGroup.rect(id: Int): Rect {
+            val v = findViewById<View>(id)
+            return Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+        }
+        for (mode in WidgetAppearance.StripContent.entries) {
+            val appearance = both.copy(stripContent = mode)
+            val isBoth = mode == WidgetAppearance.StripContent.BOTH
+            val timeId = if (mode == WidgetAppearance.StripContent.BEGINNING) R.id.mosque_begin_0 else R.id.mosque_jamaat_0
+            render("mosque-oneui-4x1-${mode.name}", 360, 64, current, appearance,
+                actualWidth = 360, actualHeight = 74) { root ->
+                assertTimes(root, current, appearance)
+                val rail = root.rect(R.id.mosque_rail)
+                val cell = root.rect(R.id.mosque_column_0)
+                assertTrue("rail has top breathing room", rail.top >= 5 * density)
+                assertTrue("highlight has bottom breathing room", root.height - cell.bottom >= 5 * density)
+                assertTrue("no oversized shaded column", cell.height() <= 47 * density)
+                assertTrue("time text is readable", root.dp(timeId) >= if (isBoth) 12f else 16f)
+                if (!isBoth) assertTrue("the only time dominates its name", root.dp(timeId) > root.dp(R.id.mosque_name_0))
+            }
+            render("mosque-oneui-4x2-${mode.name}", 360, 150, current, appearance,
+                actualWidth = 360, actualHeight = 162) { root ->
+                assertTimes(root, current, appearance)
+                val cell = root.rect(R.id.mosque_column_0)
+                assertTrue("compact bounded highlight", cell.height() <= (if (isBoth) 94 else 70) * density)
+                assertTrue("time text grows in wider 4x2", root.dp(timeId) >= if (isBoth) 15f else 17f)
+                assertTrue("highlight has bottom breathing room", root.height - cell.bottom >= 8 * density)
+            }
+        }
+    }
+
+    @Test fun shortWideWithSmallSystemTextStillGivesSingleTimePriority() {
+        val resources = context.resources
+        val original = android.content.res.Configuration(resources.configuration)
+        try {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(android.content.res.Configuration(original).apply { fontScale = .75f },
+                resources.displayMetrics)
+            for (mode in listOf(WidgetAppearance.StripContent.BEGINNING, WidgetAppearance.StripContent.JAMAAT)) {
+                val appearance = both.copy(stripContent = mode, typography = WidgetAppearance.Typography.COMPACT)
+                render("mosque-oneui-small-font-${mode.name}", 360, 64, snapshot(), appearance, actualHeight = 74) { root ->
+                    assertTimes(root, snapshot(), appearance)
+                    val time = root.findViewById<TextView>(if (mode == WidgetAppearance.StripContent.BEGINNING)
+                        R.id.mosque_begin_0 else R.id.mosque_jamaat_0)
+                    assertTrue("minimum physical single time size", time.textSize / resources.displayMetrics.density >= 15f)
+                }
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(original, resources.displayMetrics)
         }
     }
 
