@@ -88,11 +88,11 @@ object WidgetLayoutPolicy {
         val body = (height - 2 * vertical).coerceAtLeast(0).toFloat()
         val refresh = body >= 48 && width >= 160
         val header = minOf(48f, body)
-        val extra = if (full) 32 + if (both) 22 else 0 else 0
-        // Reduce optional gaps before sacrificing any timetable rows.
-        val rail = if (full && body >= header + extra + 30 + gridHeight) 30
+        // A full timetable already identifies the upcoming prayer by its
+        // highlight. No duplicated next-event headline consumes this budget.
+        val rail = if (full && body >= header + 30 + gridHeight) 30
             else if (body >= header + 14) 14 else if (body >= header + 8) 8 else 0
-        val grid = width >= 240 && body >= header + extra + rail + gridHeight
+        val grid = width >= 240 && body >= header + rail + gridHeight
         return Mosque(full, refresh, grid, horizontal, vertical, body, rail, 36, header)
     }
 

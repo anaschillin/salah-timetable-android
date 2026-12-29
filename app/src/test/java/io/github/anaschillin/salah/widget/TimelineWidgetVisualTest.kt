@@ -106,7 +106,7 @@ class TimelineWidgetVisualTest {
         assertTrue(root.visible(R.id.mosque_grid))
         assertEquals("Fajr", root.label(R.id.mosque_name_0))
         assertEquals("06:09", root.label(R.id.mosque_begin_0))
-        val rail = root.rail() ?: return
+        val rail = requireNotNull(root.rail())
         assertNotNull(rail.drawable)
         val bounds = Rect(0, 0, rail.width, rail.height)
         root.offsetDescendantRectToMyCoords(rail, bounds)
@@ -119,10 +119,16 @@ class TimelineWidgetVisualTest {
                 b.exactCenterX(), 2f)
         }
     }
+    private fun noRepeatedSummary(root: ViewGroup) {
+        assertFalse("No repeated headline when timetable is visible", root.visible(R.id.mosque_compact_headline))
+        assertFalse("No repeated begins/began line", root.visible(R.id.mosque_compact_subline))
+    }
+
     @Test fun fullBothWithAlignedRail() = render("mosque-full-both", 360, 235, snapshot(), both) { root ->
         assertGrid(root)
-        assertEquals("Fajr Jamaat 07:00", root.label(R.id.mosque_full_headline))
-        assertEquals("Fajr begins 06:09", root.label(R.id.mosque_full_subline))
+        noRepeatedSummary(root)
+        assertTrue("Freed space goes into the grid", root.findViewById<View>(R.id.mosque_grid).height >
+            90 * context.resources.displayMetrics.density)
         assertEquals("As of 00:59", root.label(R.id.mosque_full_stamp))
         assertTrue(root.visible(R.id.mosque_rail_full))
         assertTrue(root.rail()!!.contentDescription.contains("~6h"))
@@ -131,13 +137,17 @@ class TimelineWidgetVisualTest {
     }
     @Test fun passedBeginningStillUsesFajrJamaat() =
         render("mosque-full-began", 360, 235, snapshot(at = "2026-12-28T06:30:00Z"), both) { root ->
-            assertEquals("Fajr began 06:09", root.label(R.id.mosque_full_subline))
+            noRepeatedSummary(root)
             assertGrid(root)
+            assertNotNull(root.findViewById<View>(R.id.mosque_column_0).background)
+            assertEquals("07:00", root.label(R.id.mosque_jamaat_0))
         }
     @Test fun activeIntervalMovesAfterJamaat() =
         render("mosque-full-dhuhr", 360, 235, snapshot(at = "2026-12-28T07:01:00Z"), both) { root ->
-            assertEquals("Dhuhr Jamaat 13:00", root.label(R.id.mosque_full_headline))
+            noRepeatedSummary(root)
             assertGrid(root)
+            assertNotNull(root.findViewById<View>(R.id.mosque_column_1).background)
+            assertEquals("13:00", root.label(R.id.mosque_jamaat_1))
         }
     @Test fun unifiedWidgetHighlightsEntireNextColumn() =
         render("mosque-full-table", 360, 235, snapshot(), both) { root ->
@@ -149,8 +159,7 @@ class TimelineWidgetVisualTest {
     @Test fun singleModesKeepOnlyRequestedRows() {
         render("mosque-full-beginning", 360, 235, snapshot(), both.copy(stripContent = WidgetAppearance.StripContent.BEGINNING)) { root ->
             assertGrid(root)
-            assertEquals("Fajr begins 06:09", root.label(R.id.mosque_full_headline))
-            assertFalse(root.visible(R.id.mosque_full_subline))
+            noRepeatedSummary(root)
             assertFalse(root.visible(R.id.mosque_jamaat_0))
             assertTrue(root.visible(R.id.mosque_begin_0))
         }
@@ -158,16 +167,15 @@ class TimelineWidgetVisualTest {
             assertTrue(root.visible(R.id.mosque_rail))
             assertTrue(root.visible(R.id.mosque_jamaat_0))
             assertFalse(root.visible(R.id.mosque_begin_0))
-            assertFalse(root.visible(R.id.mosque_full_subline))
+            noRepeatedSummary(root)
         }
     }
     @Test fun compactBothRetainsRailAndGridWhenSpaceAllows() =
         render("mosque-compact-both", 286, 130, snapshot(), both) { root ->
             assertGrid(root)
             assertTrue(root.visible(R.id.mosque_rail_short))
-            assertFalse(root.visible(R.id.mosque_full_header))
-            assertEquals("Fajr Jamaat 07:00", root.label(R.id.mosque_compact_headline))
-            assertEquals("Fajr begins 06:09", root.label(R.id.mosque_compact_subline))
+            assertTrue(root.visible(R.id.mosque_full_header))
+            noRepeatedSummary(root)
         }
     @Test fun shortBothRetainsAllFivePrayersAndBothTimes() =
         render("mosque-short-both", 286, 76, snapshot(), both) { root ->
@@ -212,14 +220,15 @@ class TimelineWidgetVisualTest {
     @Test fun afterIshaUsesTomorrowsValuesAndExplicitDate() =
         render("mosque-tomorrow", 360, 235, snapshot(at = "2026-12-28T18:16:00Z"), both) { root ->
             assertGrid(root)
-            assertEquals("Fajr Jamaat 07:05", root.label(R.id.mosque_full_headline))
+            noRepeatedSummary(root)
             assertEquals("07:05", root.label(R.id.mosque_jamaat_0))
             assertTrue(root.label(R.id.mosque_full_stamp).contains("Tue 29 Dec"))
             assertTrue(root.rail()!!.contentDescription.contains("Tue 29 Dec"))
         }
     @Test fun lightTwelveHourMode() =
         render("mosque-light-12h", 360, 235, snapshot(false), both.copy(theme = WidgetAppearance.Theme.LIGHT)) { root ->
-            assertEquals("Fajr Jamaat 7:00 am", root.label(R.id.mosque_full_headline))
+            noRepeatedSummary(root)
+            assertEquals("7:00 am", root.label(R.id.mosque_jamaat_0))
             assertTrue(root.visible(R.id.mosque_rail))
         }
     @Test fun largeSystemTextRemovesGapLabelsBeforeTimes() {
@@ -233,8 +242,7 @@ class TimelineWidgetVisualTest {
                 assertFalse(root.visible(R.id.mosque_rail_full))
                 assertTrue(root.visible(R.id.mosque_rail_short))
                 assertGrid(root)
-                assertEquals("Fajr Jamaat 07:00", root.label(R.id.mosque_full_headline))
-                assertEquals("Fajr begins 06:09", root.label(R.id.mosque_full_subline))
+                noRepeatedSummary(root)
             }
         } finally {
             @Suppress("DEPRECATION")
@@ -288,7 +296,6 @@ class TimelineWidgetVisualTest {
         val jamaat = appearance.stripContent != WidgetAppearance.StripContent.BEGINNING
         val begins = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
         val d = current.mosqueWidget!!.let { if (jamaat) it.jamaat else it.beginning }
-        val shortGrid = root.visible(R.id.mosque_short_strip)
         val hasTable = root.visible(R.id.mosque_grid) || root.visible(R.id.mosque_rows)
         if (hasTable) {
             val rail = requireNotNull(root.rail())
@@ -296,15 +303,15 @@ class TimelineWidgetVisualTest {
             assertNotNull(rail.drawable)
             assertTrue(rail.width > 0 && rail.height > 0)
         }
-        if (!shortGrid) {
-            val headlineId = if (root.visible(R.id.mosque_full_headline)) R.id.mosque_full_headline
-                else R.id.mosque_compact_headline
-            val sublineId = if (root.visible(R.id.mosque_full_subline)) R.id.mosque_full_subline
-                else R.id.mosque_compact_subline
-            val headline = root.label(headlineId)
-            assertTrue("hero: $headline", headline.contains(d.headline))
+        if (hasTable) {
+            noRepeatedSummary(root)
+        } else {
+            assertTrue(root.visible(R.id.mosque_compact_headline))
+            val headline = root.label(R.id.mosque_compact_headline)
+            assertTrue("fallback: $headline", headline.contains(d.headline))
             if (begins && jamaat) assertTrue("both focused times: $headline", headline.contains(d.subline) ||
-                root.visible(sublineId) && root.label(sublineId) == d.subline)
+                root.visible(R.id.mosque_compact_subline) && root.label(R.id.mosque_compact_subline) == d.subline)
+            assertFalse("No unlabeled rail in fallback", root.visible(R.id.mosque_rail))
         }
         val rowTable = root.visible(R.id.mosque_rows)
         fun id(prefix: String, i: Int) = context.resources.getIdentifier(
@@ -331,7 +338,7 @@ class TimelineWidgetVisualTest {
     @Test fun everySavedTimeModeAcrossSizes() {
         val current = snapshot(at = "2026-12-28T12:50:00Z")
         val sizes = listOf(Triple(360, 235, true), Triple(286, 256, true),
-            Triple(286, 130, true), Triple(200, 256, true), Triple(286, 76, true),
+            Triple(286, 130, true), Triple(286, 180, true), Triple(200, 256, true), Triple(200, 220, true), Triple(286, 76, true),
             Triple(286, 64, true), Triple(320, 64, true), Triple(200, 64, false))
         var id = 1000
         for (mode in WidgetAppearance.StripContent.entries) {
@@ -341,7 +348,7 @@ class TimelineWidgetVisualTest {
             assertEquals(appearance, saved)
             for ((w, h, timetable) in sizes) {
                 render("mosque-matrix-${mode.name}-$w-$h", w, h, current, saved,
-                    save = (w == 286 && h == 256) || h <= 76 || w == 200 && h == 256) { root ->
+                    save = (w == 286 && h in listOf(180, 256)) || h <= 76 || w == 200) { root ->
                     assertTimes(root, current, saved, timetable)
                 }
             }
@@ -385,6 +392,29 @@ class TimelineWidgetVisualTest {
         render("mosque-12h-short-wide", 360, 76, current, both) { assertTimes(it, current, both) }
         render("mosque-12h-short-narrow", 286, 76, current, both) {
             assertTimes(it, current, both, requireTable = false)
+        }
+    }
+
+    @Test fun tomorrowDateSurvivesTableFirstExpandedAndNarrowLayouts() {
+        val current = snapshot(at = "2026-12-28T18:16:00Z")
+        for ((width, height) in listOf(286 to 130, 200 to 220)) {
+            render("mosque-tomorrow-table-$width-$height", width, height, current, both) { root ->
+                assertTimes(root, current, both)
+                assertTrue(root.label(R.id.mosque_full_stamp).contains("29 Dec"))
+                assertTrue(root.findViewById<View>(R.id.mosque_full_stamp).contentDescription.contains("Tue 29 Dec"))
+                assertTrue(root.visible(R.id.widget_refresh))
+            }
+        }
+    }
+
+    @Test fun expandedFallbackRetainsActualNextTimesButNoUnlabeledRail() {
+        val current = snapshot()
+        render("mosque-narrow-medium-fallback", 200, 130, current, both) { root ->
+            assertTimes(root, current, both, requireTable = false)
+            assertFalse(root.visible(R.id.mosque_grid))
+            assertFalse(root.visible(R.id.mosque_rows))
+            assertTrue(root.visible(R.id.mosque_compact_headline))
+            assertTrue(root.visible(R.id.widget_refresh))
         }
     }
 
