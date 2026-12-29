@@ -359,10 +359,11 @@ internal object TimelineWidgetRenderer {
         val cellWidth = (contentWidth - 32) / 5f
         fun physical(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density
         fun fit(text: String, w: Float, h: Float, max: Int, min: Int = 10, bold: Boolean = false, lines: Int = 1): Float {
-            val floor = (8..64).firstOrNull { physical(it.toFloat()) >= min } ?: 64
-            return WidgetUpdater.fitSp(context, text, w, h, max, bold, lines, appearance.typography, floor)
+            val floor = (4..64).firstOrNull { physical(it.toFloat()) >= min } ?: 64
+            return WidgetUpdater.fitSp(context, text, w, h, max, bold, lines, appearance.typography, floor,
+                fineGrained = true)
         }
-        fun legible(sp: Float, min: Int = 10) = sp > 7f && physical(sp) >= min
+        fun legible(sp: Float, min: Int = 10) = sp > 0f && physical(sp) >= min
         val cells = data?.cells.orEmpty()
         val nameCap = if (both) 14 else 16
         val nameMin = if (both) 10 else 12
@@ -418,7 +419,7 @@ internal object TimelineWidgetRenderer {
                 rowHeight(R.id.mosque_short_context, nameHeight, metrics.density)
                 rowHeight(R.id.mosque_begin_labels, timeHeight, metrics.density)
                 rowHeight(R.id.mosque_jamaat_labels, timeHeight, metrics.density)
-                text(R.id.mosque_short_context, contextText.takeIf { legible(contextSp) }.orEmpty(), colors.accent, contextSp)
+                text(R.id.mosque_short_context, contextText.takeIf { legible(contextSp) }.orEmpty(), colors.accent, contextSp.takeIf { it > 0f } ?: 1f)
                 setContentDescription(R.id.mosque_short_context, if (d.tomorrow) d.dateLabel else contextText)
                 text(R.id.mosque_begin_labels, "Beg.", colors.muted, rowLabelSp)
                 text(R.id.mosque_jamaat_labels, "Jam.", colors.muted, rowLabelSp)
@@ -467,9 +468,9 @@ internal object TimelineWidgetRenderer {
                     min = 11, bold = true, lines = if (data == null) 2 else 1)
                 val subSize = fit(secondary, contentWidth, lineHeight, 16, min = 11)
                 val metaSize = fit(meta, contentWidth, lineHeight, 12)
-                text(R.id.mosque_compact_headline, main, colors.ink, mainSize)
-                text(R.id.mosque_compact_subline, secondary, colors.ink, subSize)
-                text(R.id.mosque_compact_stamp, meta, colors.muted, metaSize)
+                text(R.id.mosque_compact_headline, main, colors.ink, mainSize.takeIf { it > 0f } ?: 7f)
+                text(R.id.mosque_compact_subline, secondary, colors.ink, subSize.takeIf { it > 0f } ?: 7f)
+                text(R.id.mosque_compact_stamp, meta, colors.muted, metaSize.takeIf { it > 0f } ?: 7f)
                 visible(R.id.mosque_compact_subline, secondary.isNotEmpty())
                 visible(R.id.mosque_compact_stamp, showMeta)
                 setContentDescription(R.id.widget_body, "$main. $secondary. $meta" +

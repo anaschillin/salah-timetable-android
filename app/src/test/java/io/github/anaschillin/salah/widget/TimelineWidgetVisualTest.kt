@@ -317,7 +317,7 @@ class TimelineWidgetVisualTest {
         fun id(prefix: String, i: Int) = context.resources.getIdentifier(
             "mosque_${if (rowTable) "row_" else ""}${prefix}_$i", "id", context.packageName)
         if (!requireTable) return
-        assertTrue("five published prayers must be visible", hasTable)
+        assertTrue("five published prayers must be visible (${root.width}x${root.height}px, ${appearance.typography}, fontScale=${context.resources.configuration.fontScale})", hasTable)
         for (i in d.cells.indices) {
             val cell = d.cells[i]
             val name = id("name", i)

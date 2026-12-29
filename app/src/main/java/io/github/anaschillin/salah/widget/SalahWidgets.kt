@@ -189,7 +189,7 @@ object WidgetUpdater {
     internal fun fitSp(context: Context, text: CharSequence, width: Float, height: Float,
         max: Int, bold: Boolean = false, lines: Int = 1,
         typography: WidgetAppearance.Typography = WidgetAppearance.Typography.BALANCED,
-        minimumPreferred: Int = 7): Float {
+        minimumPreferred: Int = 7, fineGrained: Boolean = false): Float {
         val metrics = context.resources.displayMetrics
         val w = ((width - 1) * metrics.density).toInt().coerceAtLeast(1)
         val h = ((height - 1.5f) * metrics.density).toInt().coerceAtLeast(1)
@@ -198,8 +198,14 @@ object WidgetUpdater {
             fontFeatureSettings = "tnum"
         }
         val preferredMax = (max * typography.factor).toInt().coerceAtLeast(minimumPreferred)
-        for (sp in preferredMax downTo 7) {
-            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics)
+        // Tiny nominal sp can still be legible at large system font scales.
+        // The timeline's compact layout opts into measured half-sp candidates
+        // and a distinct failure sentinel; legacy callers keep their old fit.
+        val stepsPerSp = if (fineGrained) 2 else 1
+        val minimumCandidate = if (fineGrained) 4 else 7
+        for (step in preferredMax * stepsPerSp downTo minimumCandidate * stepsPerSp) {
+            val sp = step.toFloat() / stepsPerSp
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
             val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
                 .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
             // TextView includes extra line spacing for fallback fonts (e.g. ✓).
@@ -210,10 +216,10 @@ object WidgetUpdater {
                 // Compact also steps down when dimensions, rather than a role cap, are limiting.
                 return if (typography == WidgetAppearance.Typography.COMPACT && sp >= minimumPreferred)
                     (sp * 0.92f).toInt().coerceAtLeast(minimumPreferred).toFloat()
-                    else sp.toFloat()
+                    else sp
             }
         }
-        return 7f
+        return if (fineGrained) 0f else 7f
     }
 
     private fun RemoteViews.font(id: Int, sp: Float) =
