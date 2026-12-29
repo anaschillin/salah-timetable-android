@@ -206,13 +206,18 @@ internal object TimelineWidgetRenderer {
             // Only the roomy medium grid needs the top-biased metadata. Reset
             // all mutable properties on reapply so full/fallback stays centred.
             val topAligned = medium && grid
-            val headerGravity = if (topAligned) Gravity.TOP else Gravity.CENTER_VERTICAL
-            setInt(R.id.widget_body, "setGravity", headerGravity or Gravity.START)
+            // Tomorrow can have a two-line timestamp/date. Its header uses
+            // the full accessible action height, not an extra top inset that
+            // can clip the second line inside a weighted native LinearLayout.
+            val compactHeaderInset = topAligned && data?.tomorrow != true
+            val headerGravity = if (compactHeaderInset) Gravity.TOP else Gravity.CENTER_VERTICAL
+            setInt(R.id.widget_body, "setGravity",
+                (if (topAligned) Gravity.TOP else Gravity.CENTER_VERTICAL) or Gravity.START)
             setInt(R.id.mosque_header, "setGravity", headerGravity or Gravity.START)
             setInt(R.id.mosque_full_header, "setGravity", headerGravity or Gravity.START)
-            setViewPadding(R.id.mosque_full_header, 0, if (topAligned) (6 * density).toInt() else 0, 0, 0)
-            setInt(R.id.widget_refresh, "setGravity", (if (topAligned) Gravity.TOP else Gravity.CENTER_VERTICAL) or Gravity.CENTER_HORIZONTAL)
-            setViewPadding(R.id.widget_refresh, 0, if (topAligned) (4 * density).toInt() else 0, 0, 0)
+            setViewPadding(R.id.mosque_full_header, 0, if (compactHeaderInset) (6 * density).toInt() else 0, 0, 0)
+            setInt(R.id.widget_refresh, "setGravity", headerGravity or Gravity.CENTER_HORIZONTAL)
+            setViewPadding(R.id.widget_refresh, 0, if (compactHeaderInset) (4 * density).toInt() else 0, 0, 0)
             visible(R.id.widget_refresh, plan.refresh)
             setTextColor(R.id.widget_refresh, colors.accent)
             visible(R.id.mosque_full_header, tableVisible)
@@ -238,7 +243,7 @@ internal object TimelineWidgetRenderer {
                 val visibleStamp = candidateStamps.firstOrNull { legible(fit(it, stampWidth, 42f, 12, lines = 2, min = 10)) }
                     ?: candidateStamps.last()
                 text(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "", colors.ink,
-                    fit(snapshot.mosque, headerWidth * .42f, 30f, if (topAligned) 16 else 15, min = if (topAligned) 13 else 12))
+                    fit(snapshot.mosque, headerWidth * .42f, 30f, if (compactHeaderInset) 16 else 15, min = if (compactHeaderInset) 13 else 12))
                 visible(R.id.widget_mosque, appearance.showMosque)
                 text(R.id.mosque_full_stamp, visibleStamp, colors.muted,
                     fit(visibleStamp, stampWidth, 42f, 12, lines = 2, min = 10))

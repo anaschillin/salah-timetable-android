@@ -401,7 +401,20 @@ class TimelineWidgetVisualTest {
             render("mosque-tomorrow-table-$width-$height", width, height, current, both) { root ->
                 assertTimes(root, current, both)
                 assertTrue(root.label(R.id.mosque_full_stamp).contains("29 Dec"))
-                assertTrue(root.findViewById<View>(R.id.mosque_full_stamp).contentDescription.contains("Tue 29 Dec"))
+                val stamp = root.findViewById<TextView>(R.id.mosque_full_stamp)
+                assertTrue(stamp.contentDescription.contains("Tue 29 Dec"))
+                // Parent clipping can cut off the final date line even when
+                // the TextView by itself reports a complete text layout.
+                val header = root.findViewById<View>(R.id.mosque_full_header)
+                val stampBounds = Rect(0, 0, stamp.width, stamp.height).also {
+                    root.offsetDescendantRectToMyCoords(stamp, it)
+                }
+                val headerBounds = Rect(0, 0, header.width, header.height).also {
+                    root.offsetDescendantRectToMyCoords(header, it)
+                }
+                assertTrue("future date fits header", headerBounds.contains(stampBounds))
+                assertTrue("full date line height fits", stamp.layout.height <=
+                    stamp.height - stamp.totalPaddingTop - stamp.totalPaddingBottom)
                 assertTrue(root.visible(R.id.widget_refresh))
             }
         }
