@@ -128,7 +128,7 @@ internal object TimelineWidgetRenderer {
             listOfNotNull(if (showBeginning) fit(cell.beginning, width, height, cap, !both, min = min) else null,
                 if (jamaatFocus) fit(cell.jamaat, width, height, cap, true, min = min) else null).min()
         } ?: 11f
-        val timeSp = timesSp(cellWidth - 3, timeHeight, timeCap, timeMin)
+        val timeSp = timesSp(cellWidth - 5, timeHeight, timeCap, timeMin)
         fun label(text: String, short: String): String =
             if (legible(fit(text, plan.labelColumn.toFloat(), timeHeight, 12))) text else short
         val beginLabel = label("Begins", "Beg.")
@@ -349,7 +349,8 @@ internal object TimelineWidgetRenderer {
         val beginning = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
         val metrics = context.resources.displayMetrics
         val refresh = height >= 52 && width >= 160
-        // Reserve 8dp safety on each reported dimension for host discrepancies.
+        // Reserve a small width safety margin for host discrepancies; the
+        // short row policy independently handles smaller actual heights.
         val contentWidth = (width - 16 - (if (refresh) 48 else 0) - 8).coerceAtLeast(1).toFloat()
         val safeHeight = (height - 8).coerceAtLeast(1).toFloat()
         val tableRows = WidgetLayoutPolicy.mosqueShortRows(height, both)
