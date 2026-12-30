@@ -6,7 +6,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToLong
 
 /** Ordinal prayer-column timeline. The positions are NOT a wall-clock scale;
  * only the position within the active interval is proportional to elapsed time. */
@@ -19,7 +18,7 @@ data class MosqueWidgetModel(val beginning: Display, val jamaat: Display) {
 
     data class Display(val date: LocalDate, val sampleDate: LocalDate, val sampleTime: String,
         val cells: List<Cell>, val nextIndex: Int?, val progress: Float?, val gapLabels: List<String?>,
-        val countdown: String?, val now: Instant, val jamaatFocus: Boolean) {
+        val now: Instant, val jamaatFocus: Boolean) {
         val next: Cell? get() = nextIndex?.let(cells::get)
         val tomorrow: Boolean get() = date != sampleDate
         val dateLabel: String get() = date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK))
@@ -86,7 +85,7 @@ data class MosqueWidgetModel(val beginning: Display, val jamaat: Display) {
                         Duration.between(start, next.second).toMillis()).toFloat().coerceIn(0f, 1f)
                 else null
                 return Display(date, today, sampleTime, rows, index, progress, gaps,
-                    next?.let { countdown(Duration.between(now, it.second)) }, now, jamaatFocus)
+                    now, jamaatFocus)
             }
             return MosqueWidgetModel(display(false), display(true))
         }
@@ -100,15 +99,6 @@ data class MosqueWidgetModel(val beginning: Display, val jamaat: Display) {
                 hours == 0L -> "${remainder}m"
                 remainder == 0L -> "${hours}h"
                 else -> "${hours}h ${remainder}m"
-            }
-        }
-
-        internal fun countdown(duration: Duration): String {
-            val minutes = duration.toMillis() / 60000.0
-            return when {
-                minutes < 5 -> "<5m"
-                minutes >= 90 -> "~${(minutes / 60).roundToLong()}h"
-                else -> "~${(minutes / 5).roundToLong() * 5}m"
             }
         }
     }

@@ -29,6 +29,10 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WidgetVisualTest {
+    @org.junit.Before fun enableClocks() {
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+    }
+
     private val context get() = RuntimeEnvironment.getApplication()
     private val today = LocalDate.of(2026, 12, 24)
     private val zone = ZoneId.of("Europe/London")
@@ -40,7 +44,7 @@ class WidgetVisualTest {
         PrayerField.MAGHRIB_BEGIN to LocalTime.of(15, 55), PrayerField.MAGHRIB_JAMAAT to LocalTime.of(15, 58),
         PrayerField.ISHA_BEGIN to LocalTime.of(18, 3), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
     private val table = Timetable(listOf(DayRow(today, times), DayRow(today.plusDays(1), times)), "synthetic visual fixture")
-    private fun snapshot(at: String) = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse(at), true)
+    private fun snapshot(at: String) = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse(at), true).forHostClock()
 
     private fun render(name: String, widthDp: Int, heightDp: Int, views: RemoteViews): android.view.ViewGroup {
         val density = context.resources.displayMetrics.density
@@ -339,7 +343,7 @@ class WidgetVisualTest {
             checkTimes(full, id)
         }
         val twelve = WidgetSnapshot.create(table, "A Very Long Mosque Name That Must Not Hide The Date", zone,
-            Instant.parse("2026-12-24T14:12:00Z"), false)
+            Instant.parse("2026-12-24T14:12:00Z"), false).forHostClock()
         render("hub-12h-long-name", 320, 390,
             WidgetUpdater.hubViews(context, twelve, 320, 390, defaults))
         val onlyUpcoming = defaults.copy(hubModules = WidgetAppearance.HubModule.UPCOMING.bit)
@@ -377,7 +381,7 @@ class WidgetVisualTest {
 
     @Test fun dashboardCompactPreservesDateAndSettingsAndSeparateEstimate() {
         val tomorrow = WidgetSnapshot.create(table, "Long Masjid Name That May Ellipsize", zone,
-            Instant.parse("2026-12-24T20:12:00Z"), false)
+            Instant.parse("2026-12-24T20:12:00Z"), false).forHostClock()
         val all = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
         val compact = render("hub-compact-12h-tomorrow", 250, 280,
             WidgetUpdater.hubViews(context, tomorrow, 250, 280, all))
@@ -489,8 +493,8 @@ class WidgetVisualTest {
 
     @Test fun renderSquareStates() {
         val active = snapshot("2026-12-24T14:12:00Z")
-        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
-        val noon12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T12:00:00Z"), false)
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false).forHostClock()
+        val noon12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T12:00:00Z"), false).forHostClock()
         render("square-minimum", 120, 128, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 120, 128))
         render("square-stretched", 134, 170, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 134, 170))
         render("square-tall", 150, 210, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 150, 210))
@@ -501,7 +505,7 @@ class WidgetVisualTest {
 
     @Test fun renderStripStates() {
         val active = snapshot("2026-12-24T14:12:00Z")
-        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false).forHostClock()
         render("strip-active", 286, 76, WidgetUpdater.stripViews(context, active, 286, WidgetAppearance(), 76))
         render("strip-stretched", 286, 92, WidgetUpdater.stripViews(context, active, 286, WidgetAppearance(), 92))
         render("strip-minimum-12h", 280, 72, WidgetUpdater.stripViews(context, evening12h, 280, WidgetAppearance(), 72))
@@ -510,7 +514,7 @@ class WidgetVisualTest {
 
     @Test fun renderFilmstripContentModes() {
         val active = snapshot("2026-12-24T14:12:00Z")
-        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false).forHostClock()
         val both = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
         val begin = both.copy(stripContent = WidgetAppearance.StripContent.BEGINNING)
         render("strip-both-minimum", 280, 72, WidgetUpdater.stripViews(context, active, 280, both, 72))
@@ -524,11 +528,13 @@ class WidgetVisualTest {
         val slim = render("upcoming-narrow-priority", 180, 64,
             WidgetUpdater.upcomingViews(context, active, 180, 64))
         assertTrue(!slim.findViewById<TextView>(R.id.widget_next_jamaat_label).text.contains("in ~"))
-        assertTrue(slim.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription.contains("in ~"))
+        assertEquals(View.GONE, slim.findViewById<View>(R.id.widget_inline_countdown).visibility)
+        assertTrue(slim.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription.contains("Asr Jamaat, 15:00"))
         val tall = render("upcoming-countdown-footer", 320, 212,
             WidgetUpdater.upcomingViews(context, active, 320, 212))
         val footer = tall.findViewById<TextView>(R.id.widget_next_countdown)
-        assertTrue(footer.visibility == View.VISIBLE && footer.text.contains("in ~"))
+        assertClock(tall, R.id.widget_next_countdown, 48)
+        assertTrue(footer.text.startsWith("in ") && !footer.text.contains("~"))
         assertTrue(footer.layout.height <= footer.height && footer.layout.getEllipsisCount(0) == 0)
         val disabled = render("upcoming-countdown-footer-disabled", 320, 212,
             WidgetUpdater.upcomingViews(context, active, 320, 212, WidgetAppearance(showCountdown = false)))
@@ -564,7 +570,7 @@ class WidgetVisualTest {
     @Test fun filmstripTextActuallyScalesWithLauncherBounds() {
         val density = context.resources.displayMetrics.density
         val active = snapshot("2026-12-24T14:12:00Z")
-        val twelveHour = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T14:12:00Z"), false)
+        val twelveHour = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T14:12:00Z"), false).forHostClock()
         val both = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)
         val beginning = both.copy(stripContent = WidgetAppearance.StripContent.BEGINNING)
         for ((mode, data) in listOf(both to active, both to twelveHour, beginning to active, WidgetAppearance() to active)) {
@@ -765,7 +771,7 @@ class WidgetVisualTest {
 
     @Test fun otherWidgetsResizeWithoutClipping() {
         val active = snapshot("2026-12-24T14:12:00Z")
-        val twelveHour = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T14:12:00Z"), false)
+        val twelveHour = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T14:12:00Z"), false).forHostClock()
         val density = context.resources.displayMetrics.density
         fun measured(views: RemoteViews, width: Int, height: Int, id: Int): Float {
             val root = views.apply(context, FrameLayout(context))
@@ -806,7 +812,7 @@ class WidgetVisualTest {
     @Test fun renderReferenceStates() {
         val active = snapshot("2026-12-24T14:12:00Z")
         val evening = snapshot("2026-12-24T20:33:00Z")
-        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        val evening12h = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T20:33:00Z"), false).forHostClock()
         val daily = render("daily-active", 286, 256, WidgetUpdater.dailyViews(context, active, 286, 256))
         assertTrue(daily.findViewById<TextView>(R.id.widget_fajr_context).text.contains("Sunrise"))
         assertTrue(daily.findViewById<View>(R.id.widget_fajr_context).visibility == View.VISIBLE)
@@ -818,7 +824,7 @@ class WidgetVisualTest {
         render("daily-evening", 286, 256, WidgetUpdater.dailyViews(context, evening, 286, 256))
         render("daily-friday-minimum", 250, 156, WidgetUpdater.dailyViews(context, evening, 250, 156))
         val noKhutbah = Timetable(listOf(DayRow(today.plusDays(1), times - PrayerField.JUMUAH_KHUTBAH)), "synthetic Friday without Khutbah")
-        val friday = WidgetSnapshot.create(noKhutbah, "My Mosque", zone, Instant.parse("2026-12-25T10:12:00Z"), true)
+        val friday = WidgetSnapshot.create(noKhutbah, "My Mosque", zone, Instant.parse("2026-12-25T10:12:00Z"), true).forHostClock()
         render("daily-friday-no-khutbah", 286, 256, WidgetUpdater.dailyViews(context, friday, 286, 256))
         render("daily-friday-no-khutbah-minimum", 250, 156, WidgetUpdater.dailyViews(context, friday, 250, 156))
         val earlyFriday = snapshot("2026-12-25T01:02:00Z")
@@ -834,8 +840,8 @@ class WidgetVisualTest {
 
     @Test fun renderLongMosqueNames() {
         val longName = "Central Masjid and Islamic Community Education Centre of Example Town"
-        val active = WidgetSnapshot.create(table, longName, zone, Instant.parse("2026-12-24T14:12:00Z"), true)
-        val evening = WidgetSnapshot.create(table, longName, zone, Instant.parse("2026-12-24T20:33:00Z"), false)
+        val active = WidgetSnapshot.create(table, longName, zone, Instant.parse("2026-12-24T14:12:00Z"), true).forHostClock()
+        val evening = WidgetSnapshot.create(table, longName, zone, Instant.parse("2026-12-24T20:33:00Z"), false).forHostClock()
         render("square-long-name", 120, 128, WidgetUpdater.squareViews(context, active, WidgetAppearance(), 120, 128))
         render("square-long-name-12h", 120, 128, WidgetUpdater.squareViews(context, evening, WidgetAppearance(), 120, 128))
         render("daily-long-name", 250, 156, WidgetUpdater.dailyViews(context, active, 250, 156))

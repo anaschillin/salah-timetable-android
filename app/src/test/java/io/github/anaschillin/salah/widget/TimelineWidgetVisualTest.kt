@@ -30,6 +30,10 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TimelineWidgetVisualTest {
+    @org.junit.Before fun enableClocks() {
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+    }
+
     private val context get() = RuntimeEnvironment.getApplication()
     private val zone = ZoneId.of("Europe/London")
     private val date = LocalDate.of(2026, 12, 28)
@@ -41,7 +45,7 @@ class TimelineWidgetVisualTest {
         PrayerField.ISHA_BEGIN to LocalTime.of(18, 6), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
     private val table = Timetable(listOf(DayRow(date, times), DayRow(date.plusDays(1), times + (PrayerField.FAJR_JAMAAT to LocalTime.of(7, 5)))), "synthetic")
     private fun snapshot(use24: Boolean = true, at: String = "2026-12-28T00:59:00Z") =
-        WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse(at), use24)
+        WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse(at), use24).forHostClock()
 
     private fun render(name: String, width: Int, height: Int, snapshot: WidgetSnapshot,
         appearance: WidgetAppearance, save: Boolean = true, actualWidth: Int = width, actualHeight: Int = height,
@@ -385,7 +389,7 @@ class TimelineWidgetVisualTest {
     @Test fun twelveHourNarrowAndFridayDoNotDropEitherTime() {
         val current = snapshot(false, "2026-12-28T12:50:00Z")
         val friday = WidgetSnapshot.create(Timetable(listOf(DayRow(date.minusDays(3), times)), "synthetic"),
-            "My Mosque", zone, Instant.parse("2026-12-25T12:20:00Z"), true)
+            "My Mosque", zone, Instant.parse("2026-12-25T12:20:00Z"), true).forHostClock()
         render("mosque-12h-narrow", 286, 256, current, both) { assertTimes(it, current, both) }
         render("mosque-friday", 286, 256, friday, both) { assertTimes(it, friday, both) }
         render("mosque-friday-short", 286, 76, friday, both) { assertTimes(it, friday, both) }
@@ -462,7 +466,7 @@ class TimelineWidgetVisualTest {
                     assertEquals("reuse side metadata space for refresh", root.paddingLeft, action.left)
                     assertTrue("five columns reclaim the separate label gutter", cell.width() >= 58 * density)
                     assertTrue("refresh never overlaps prayer columns", action.right <= cell.left)
-                    assertTrue("countdown remains visible", root.label(R.id.mosque_short_context).isNotEmpty())
+                    assertClock(root, R.id.mosque_short_clock, if (mode == WidgetAppearance.StripContent.BEGINNING) 310 else 361)
                     assertTrue("mode remains visible", root.visible(if (mode == WidgetAppearance.StripContent.BEGINNING)
                         R.id.mosque_begin_labels else R.id.mosque_jamaat_labels))
                     assertTrue(root.visible(R.id.mosque_short_refresh_icon))

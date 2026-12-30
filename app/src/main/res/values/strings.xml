@@ -7,7 +7,7 @@
     <string name="widget_hub_name">Salah dashboard</string>
     <string name="widget_daily_description">All five daily prayers with published beginning and Jamaat times.</string>
     <string name="widget_upcoming_description">The next Salah beginning and next Jamaat side by side.</string>
-    <string name="widget_square_description">Next Jamaat time with an approximate countdown.</string>
+    <string name="widget_square_description">Next Jamaat time with a live countdown when available.</string>
     <string name="widget_strip_description">Five daily prayer times in a compact horizontal strip.</string>
     <string name="widget_hub_description">Next Salah and Jamaat, daily timetable and optional dashboard sections.</string>
     <string name="widget_timeline_name">My Mosque</string>
