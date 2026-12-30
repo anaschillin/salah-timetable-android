@@ -128,19 +128,22 @@ class TimelineWidgetVisualTest {
         assertFalse("No repeated begins/began line", root.visible(R.id.mosque_compact_subline))
     }
 
-    @Test fun fullBothWithAlignedRail() = render("mosque-full-both", 360, 235, snapshot(), both) { root ->
-        assertGrid(root)
-        noRepeatedSummary(root)
-        assertTrue("Grid content remains bounded", root.findViewById<View>(R.id.mosque_grid).height <=
-            95 * context.resources.displayMetrics.density)
-        assertEquals("As of 00:59", root.label(R.id.mosque_full_stamp))
-        assertTrue(root.visible(R.id.mosque_rail_full))
-        val description = root.rail()!!.contentDescription
-        assertTrue(description.contains("Fajr Jamaat 07:00"))
-        assertFalse(description.contains("~"))
-        assertClock(root, R.id.mosque_full_clock, 361)
-        assertEquals("07:00", root.label(R.id.mosque_jamaat_0))
-        assertTrue(root.visible(R.id.widget_refresh))
+    @Test fun fullBothWithAlignedRail() {
+        val current = snapshot()
+        render("mosque-full-both", 360, 235, current, both) { root ->
+            assertGrid(root)
+            noRepeatedSummary(root)
+            assertTrue("Grid content remains bounded", root.findViewById<View>(R.id.mosque_grid).height <=
+                95 * context.resources.displayMetrics.density)
+            assertEquals("As of 00:59", root.label(R.id.mosque_full_stamp))
+            assertTrue(root.visible(R.id.mosque_rail_full))
+            val description = root.rail()!!.contentDescription
+            assertTrue(description.contains("Fajr Jamaat 07:00"))
+            assertFalse(description.contains("~"))
+            assertClock(root, R.id.mosque_full_clock, current, 361)
+            assertEquals("07:00", root.label(R.id.mosque_jamaat_0))
+            assertTrue(root.visible(R.id.widget_refresh))
+        }
     }
     @Test fun passedBeginningStillUsesFajrJamaat() =
         render("mosque-full-began", 360, 235, snapshot(at = "2026-12-28T06:30:00Z"), both) { root ->
@@ -469,7 +472,8 @@ class TimelineWidgetVisualTest {
                     assertEquals("reuse side metadata space for refresh", root.paddingLeft, action.left)
                     assertTrue("five columns reclaim the separate label gutter", cell.width() >= 58 * density)
                     assertTrue("refresh never overlaps prayer columns", action.right <= cell.left)
-                    assertClock(root, R.id.mosque_short_clock, if (mode == WidgetAppearance.StripContent.BEGINNING) 310 else 361)
+                    val beginning = mode == WidgetAppearance.StripContent.BEGINNING
+                    assertClock(root, R.id.mosque_short_clock, current, if (beginning) 310 else 361, beginning)
                     assertTrue("mode remains visible", root.visible(if (mode == WidgetAppearance.StripContent.BEGINNING)
                         R.id.mosque_begin_labels else R.id.mosque_jamaat_labels))
                     assertTrue(root.visible(R.id.mosque_short_refresh_icon))

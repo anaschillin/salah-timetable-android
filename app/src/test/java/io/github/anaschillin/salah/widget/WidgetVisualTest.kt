@@ -534,7 +534,7 @@ class WidgetVisualTest {
         val tall = render("upcoming-countdown-footer", 320, 212,
             WidgetUpdater.upcomingViews(context, active, 320, 212))
         val footer = tall.findViewById<TextView>(R.id.widget_next_countdown)
-        assertClock(tall, R.id.widget_next_countdown, 48)
+        assertClock(tall, R.id.widget_next_countdown, active, 48)
         assertTrue(footer.text.startsWith("in ") && !footer.text.contains("~"))
         assertTrue(footer.layout.height <= footer.height && footer.layout.getEllipsisCount(0) == 0)
         val disabled = render("upcoming-countdown-footer-disabled", 320, 212,

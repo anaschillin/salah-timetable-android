@@ -24,23 +24,29 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlarmManager
 
 /** Keep deterministic fixture dates and offsets even when the test host clock changes. */
-internal fun WidgetSnapshot.forHostClock(): WidgetSnapshot {
+internal fun WidgetSnapshot.forHostClock(jamaatMinutes: Int? = null): WidgetSnapshot {
     val sample = requireNotNull(mosqueWidget).jamaat.now
+    if (jamaatMinutes != null) assertEquals(sample.plusSeconds(jamaatMinutes * 60L), jamaatTarget)
     val offset = System.currentTimeMillis() - sample.toEpochMilli()
     return copy(jamaatTarget = jamaatTarget?.plusMillis(offset), beginningTarget = beginningTarget?.plusMillis(offset))
 }
 
-internal fun assertTarget(snapshot: WidgetSnapshot, minutes: Int) {
-    val remaining = requireNotNull(snapshot.jamaatTarget).toEpochMilli() - System.currentTimeMillis()
-    assertEquals(minutes * 60_000.0, remaining.toDouble(), 1000.0)
-}
-
-internal fun assertClock(root: View, id: Int, minutes: Int) {
+internal fun assertClock(root: View, id: Int, snapshot: WidgetSnapshot, minutes: Int, beginning: Boolean = false) {
     val clock = root.findViewById<Chronometer>(id)
     assertEquals("Visible clock for ${root.resources.getResourceEntryName(id)}", View.VISIBLE, clock.visibility)
     assertTrue(clock.isCountDown)
     assertTrue(clock.text.isNotEmpty() && "~" !in clock.text)
-    assertEquals(minutes * 60_000.0, (clock.base - SystemClock.elapsedRealtime()).toDouble(), 1000.0)
+    val model = requireNotNull(snapshot.mosqueWidget)
+    val display = if (beginning) model.beginning else model.jamaat
+    assertEquals(display.now.plusSeconds(minutes * 60L), display.next?.at(!beginning))
+    // Robolectric pauses elapsedRealtime while real time advances during native font loading.
+    // The binding must fall between the fixture sample and the actual observation, with
+    // no arbitrary tolerance for slower runners.
+    val target = requireNotNull(if (beginning) snapshot.beginningTarget else snapshot.jamaatTarget)
+    val remaining = clock.base - SystemClock.elapsedRealtime()
+    val observed = target.toEpochMilli() - System.currentTimeMillis()
+    assertTrue("Clock has ${remaining}ms left, expected ${observed}..${minutes * 60_000L}",
+        remaining in observed..(minutes * 60_000L))
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -108,7 +114,7 @@ class WidgetTimingTest {
             fun views() = kind.views(context, snap, 330, 245, style)
             ShadowAlarmManager.setCanScheduleExactAlarms(true)
             val root = views().apply(context, FrameLayout(context))
-            assertClock(root, clockId, 60)
+            assertClock(root, clockId, snap, 60)
             ShadowAlarmManager.setCanScheduleExactAlarms(false)
             views().reapply(context, root)
             assertEquals(View.GONE, root.findViewById<View>(clockId).visibility)
@@ -117,7 +123,7 @@ class WidgetTimingTest {
             assertEquals("07:00", published.text.toString())
             ShadowAlarmManager.setCanScheduleExactAlarms(true)
             views().reapply(context, root)
-            assertClock(root, clockId, 60)
+            assertClock(root, clockId, snap, 60)
         }
     }
 
