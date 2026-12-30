@@ -89,7 +89,7 @@ Initial Phase 1 thresholds are tunable hypotheses, not device guarantees: nomina
 - Phase 1: responsive widget policy, strip/upcoming and dashboard refinements (W8/W6/W12); owner-approved merge complete; remaining device coverage is tracked in the roadmaps. Keep native render tests. Remaining square and filmstrip refinements are non-blocking W8 follow-ups.
 - Phase 2A (owner accepted; wider device checks remain): Today-first layout and app prayer-day timeline (A3/A17), using shared semantic tokens and existing approved timetable model.
 - Phase 2B (owner accepted; wider device checks remain): adaptive app shell, working Today/Timetable navigation and grouped Settings (A3); verify date/position retention and import/reject, no empty future destinations.
-- Phase 2C (implementation preview; device acceptance required): redesign standalone My Mosque (W13) using the owner style specification and approved timetable source. Native render and responsive checks precede release; optional dashboard integration remains deferred.
+- Phase 2C (owner accepted; wider device checks remain): standalone My Mosque (W13) with approved timetable source, validated native renders and Samsung 4×1 (all time modes) and 4×2 Both screenshots. Retain remaining physical checks in W13; optional dashboard integration remains deferred.
 - Phase 3: lossless multi-mosque migration, primary/secondary/holiday and Ramadan (A7/A8/A2); current source and security audits remain release blockers.
 - Phase 4: licensed 13-line reader and local bookmarks (A12), Duas/adhkar and FCPM (A13/A14).
 - Phase 5: local Quran audio, optional authorised catalogue/download/background playback and mosque finder (A16/A15), Wear OS separately (A11).
