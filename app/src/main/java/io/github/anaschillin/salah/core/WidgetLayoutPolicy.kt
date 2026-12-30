@@ -55,9 +55,15 @@ object WidgetLayoutPolicy {
         // Short/standard strips rely on automatic updates and tap-to-open.
         val refresh = !fallback && width >= 270 && heightDp >= 200
         val body = (heightDp - 2 * WidgetSizing.insetVertical(heightDp) - (if (refresh) 48 else if (dated) 16 else 0) - 6).coerceAtLeast(20)
+        // A date on a short host leaves very little height for Friday's name. Reserve
+        // enough for the fallback font before assigning the remainder to the time.
+        val label = when {
+            both -> body * 1.25f / 3.25f
+            dated -> maxOf(17f, body * .42f).coerceAtMost(body * .47f)
+            else -> body * .42f
+        }
         return Strip(fallback, refresh, (width - 24 - STRIP_LABEL_WIDTH) / 5f - 6f,
-            body * (if (both) 1.25f / 3.25f else 0.42f),
-            body * (if (both) 1f / 3.25f else 0.58f),
+            label, (body - label) / if (both) 2f else 1f,
             WidgetSizing.grow(14, if (heightDp < 112) 15 else 18, body.toFloat(), 44f, 18f),
             WidgetSizing.grow(16, if (heightDp < 112) 19 else 24, body.toFloat(), 44f, 10f),
             heightDp >= 112)

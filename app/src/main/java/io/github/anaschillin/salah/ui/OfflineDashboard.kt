@@ -369,7 +369,7 @@ class OfflineDashboard(
                     counters += Triple(count, data, true)
                 } else {
                     add(this, text(data.name + dateNote, 16f, ink, true), 1)
-                    add(this, text(shown, 28f, ink, true))
+                    add(this, text(shown, 28f, ink, true).apply { includeFontPadding = false })
                     val count = text("", 14f, green, true)
                     add(this, count)
                     counters += Triple(count, data, false)
@@ -488,6 +488,7 @@ class OfflineDashboard(
                 else -> ink
             }
             return text(shown, 16f, color, true).apply {
+                includeFontPadding = false
                 gravity = Gravity.END
                 setPadding(dp(4), dp(1), dp(4), dp(1))
                 val status = when (point.state) {
@@ -524,7 +525,7 @@ class OfflineDashboard(
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(text(line.name, 16f, nameColor, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
+                addView(text(line.name, 16f, nameColor, true).apply { includeFontPadding = false }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
                 addView(timeCell(line.beginning, beginning, "Beginning", selected), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(timeCell(line.jamaat, jamaat, "Jamaat", selected), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }

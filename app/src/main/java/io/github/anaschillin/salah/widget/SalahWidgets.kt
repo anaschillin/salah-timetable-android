@@ -625,8 +625,9 @@ object WidgetUpdater {
         if (fit(full) >= 12f) return full
         val narrower = condensed(full, .82f)
         if (fit(narrower) >= 12f) return narrower
+        // Keep the complete midday name on narrow Friday strips, including the date after Isha.
+        if (name == "Jumu'ah") return condensed(full, .76f)
         return stripName(when (name) {
-            "Jumu'ah" -> "Jum."
             "Maghrib" -> "Mag."
             "Dhuhr" -> "Dhu."
             else -> name

@@ -119,8 +119,10 @@ internal object TimelineWidgetRenderer {
         val polishedMedium = medium && width >= 280 && height >= 150
         // One native Jamaat clock in the header leaves the rail entirely for progress.
         val railHeight = plan.railHeight
+        val gridHeight = plan.bodyHeight - plan.headerHeight - railHeight
+        // Keep the compact single-time selection bounded when the shorter rail frees space.
         val tableRows = WidgetLayoutPolicy.mosqueGridRows(
-            plan.bodyHeight - plan.headerHeight - railHeight, both, medium,
+            if (medium && height < 162 && !both) minOf(70f, gridHeight) else gridHeight, both, medium,
             wideMedium = medium && height >= 220, polishedMedium = polishedMedium)
         val nameHeight = tableRows.name
         val timeHeight = tableRows.time

@@ -149,6 +149,19 @@ class AppShellVisualTest {
                 val row = bounds(root, cell.parent.parent as View)
                 assertTrue("Every Friday row above navigation. ${cell.contentDescription} $row / $bottom", row.bottom <= bottom)
             }
+            // A different mosque timezone requires a visible extra line, even in 12-hour mode.
+            val remote = if (local.rules == zone.rules) ZoneId.of("Asia/Dubai") else zone
+            app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().putBoolean("use_24h", false).commit()
+            body.removeAllViews()
+            body.addView(OfflineDashboard(activity, table, "My Mosque", remote,
+                nowProvider = { friday.atTime(14, 55).atZone(remote).toInstant() }).view())
+            measure(activity, 360, 708)
+            render(root, "phone-friday-1080-12h-away")
+            val away = descendants(body).filterIsInstance<TextView>()
+            assertTrue(away.any { it.text == remote.id })
+            val isha = away.single { it.contentDescription?.startsWith("Isha Jamaat,") == true }
+            assertTrue(isha.text.endsWith("pm", ignoreCase = true))
+            assertTrue("Isha visible when travelling", bounds(root, isha.parent.parent as View).bottom <= bottom)
             root.findViewById<View>(R.id.app_toolbar_action).performClick()
             measure(activity, 360, 708)
             assertSettingsHorizontalFit(root)
