@@ -135,7 +135,10 @@ class TimelineWidgetVisualTest {
             95 * context.resources.displayMetrics.density)
         assertEquals("As of 00:59", root.label(R.id.mosque_full_stamp))
         assertTrue(root.visible(R.id.mosque_rail_full))
-        assertTrue(root.rail()!!.contentDescription.contains("~6h"))
+        val description = root.rail()!!.contentDescription
+        assertTrue(description.contains("Fajr Jamaat 07:00"))
+        assertFalse(description.contains("~"))
+        assertClock(root, R.id.mosque_full_clock, 361)
         assertEquals("07:00", root.label(R.id.mosque_jamaat_0))
         assertTrue(root.visible(R.id.widget_refresh))
     }

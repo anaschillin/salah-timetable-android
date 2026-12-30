@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -180,6 +181,7 @@ class WidgetTest {
         }
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun newWidgetsShowPublishedValuesAndRollover() {
         val today = LocalDate.of(2026, 12, 24)
         val table = Timetable(listOf(
@@ -270,6 +272,7 @@ class WidgetTest {
             WidgetColors.resolve(context, WidgetAppearance.Theme.DYNAMIC).backgroundColor)
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun appearanceOptionsApplyAndResetWithoutChangingPublishedTimes() {
         val today = LocalDate.of(2026, 12, 24)
         val table = Timetable(listOf(DayRow(today, mapOf(

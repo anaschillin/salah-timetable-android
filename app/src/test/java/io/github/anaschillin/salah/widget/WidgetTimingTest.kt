@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlarmManager
 
 /** Keep deterministic fixture dates and offsets even when the test host clock changes. */
@@ -36,7 +37,7 @@ internal fun assertTarget(snapshot: WidgetSnapshot, minutes: Int) {
 
 internal fun assertClock(root: View, id: Int, minutes: Int) {
     val clock = root.findViewById<Chronometer>(id)
-    assertEquals(View.VISIBLE, clock.visibility)
+    assertEquals("Visible clock for ${root.resources.getResourceEntryName(id)}", View.VISIBLE, clock.visibility)
     assertTrue(clock.isCountDown)
     assertTrue(clock.text.isNotEmpty() && "~" !in clock.text)
     assertEquals(minutes * 60_000.0, (clock.base - SystemClock.elapsedRealtime()).toDouble(), 1000.0)
@@ -96,6 +97,7 @@ class WidgetTimingTest {
         assertEquals(65_321.0, (base - SystemClock.elapsedRealtime()).toDouble(), 100.0)
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun switchingAccessReappliesLiveClocksAndRetainsPublishedValues() {
         val snap = snapshot()
         val style = WidgetAppearance(hubModules = WidgetAppearance.HubModule.COUNTDOWN.bit)
@@ -119,6 +121,7 @@ class WidgetTimingTest {
         }
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun deniedAccessSuppressesEveryClockIncludingResizedLayouts() {
         val snap = snapshot()
         fun verify(view: View) {

@@ -30,6 +30,9 @@ internal object WidgetTiming {
     fun bind(views: RemoteViews, id: Int, base: Long?, format: String = "%s") {
         val running = base != null && base > SystemClock.elapsedRealtime()
         views.setChronometerCountDown(id, true)
+        // RemoteViews applies the base before the format. Prime the format first so the
+        // initial text has its prefix even before the first launcher tick.
+        if (running && format != "%s") views.setString(id, "setFormat", format)
         views.setChronometer(id, if (running) base!! else SystemClock.elapsedRealtime(), format, running)
         views.setViewVisibility(id, if (running) View.VISIBLE else View.GONE)
     }
