@@ -24,6 +24,10 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WidgetCoverageTest {
+    @org.junit.Before fun enableClocks() {
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+    }
+
     private val context get() = RuntimeEnvironment.getApplication()
     private val end = LocalDate.of(2026, 12, 31)
     private val times = mapOf(
@@ -38,7 +42,7 @@ class WidgetCoverageTest {
         times + (PrayerField.FAJR_JAMAAT to LocalTime.of(7, 5))) }, "b".repeat(64))
     private val renewed = Timetable.fromDatabase(table.rows + next.rows, table.sources + next.sources)
     private fun snapshot(source: Timetable, at: String) = WidgetSnapshot.create(source, "My Mosque",
-        ZoneId.of("Europe/London"), Instant.parse(at), true)
+        ZoneId.of("Europe/London"), Instant.parse(at), true).forHostClock()
 
     private fun visible(view: View): List<TextView> = when {
         view.visibility != View.VISIBLE -> emptyList()

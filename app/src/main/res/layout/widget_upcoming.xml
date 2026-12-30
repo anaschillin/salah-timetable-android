@@ -28,8 +28,14 @@
                 android:textSize="40sp" android:maxLines="1" android:breakStrategy="simple"/>
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginStart="2dp">
-            <TextView android:id="@+id/widget_next_jamaat_label" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.85"
-                android:gravity="end|bottom" android:textColor="@color/widget_muted" android:includeFontPadding="false" android:textSize="13sp" android:textStyle="normal" android:maxLines="1" android:breakStrategy="simple"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.85"
+                android:gravity="end|bottom" android:orientation="horizontal" android:baselineAligned="false">
+                <TextView android:id="@+id/widget_next_jamaat_label" android:layout_width="wrap_content" android:layout_height="match_parent"
+                    android:gravity="end|bottom" android:includeFontPadding="false" android:maxLines="1" android:breakStrategy="simple"/>
+                <Chronometer android:id="@+id/widget_inline_countdown" android:layout_width="wrap_content" android:layout_height="match_parent"
+                    android:gravity="end|bottom" android:includeFontPadding="false" android:maxLines="1" android:fontFeatureSettings="tnum"
+                    android:visibility="gone" android:countDown="true"/>
+            </LinearLayout>
             <TextView android:fontFeatureSettings="tnum" android:id="@+id/widget_next_jamaat" android:layout_marginTop="4dp" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.15"
                 android:gravity="end|top" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textStyle="bold"
                 android:textSize="40sp" android:maxLines="1" android:breakStrategy="simple"/>

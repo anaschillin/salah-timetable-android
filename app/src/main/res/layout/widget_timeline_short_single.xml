@@ -9,6 +9,9 @@
         <TextView android:id="@+id/mosque_short_context" android:layout_width="match_parent"
             android:layout_height="14dp" android:gravity="center" android:includeFontPadding="false"
             android:maxLines="1" android:importantForAccessibility="no" android:breakStrategy="simple" android:fontFeatureSettings="tnum"/>
+        <Chronometer android:id="@+id/mosque_short_clock" android:layout_width="match_parent"
+            android:layout_height="14dp" android:gravity="center" android:includeFontPadding="false"
+            android:maxLines="1" android:importantForAccessibility="no" android:breakStrategy="simple" android:fontFeatureSettings="tnum" android:countDown="true" android:visibility="gone"/>
         <TextView android:id="@+id/mosque_short_refresh_icon" android:layout_width="match_parent"
             android:layout_height="20dp" android:gravity="center" android:includeFontPadding="false"
             android:maxLines="1" android:importantForAccessibility="no" android:text="↻"/>

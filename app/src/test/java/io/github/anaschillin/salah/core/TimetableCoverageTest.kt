@@ -30,7 +30,7 @@ class TimetableCoverageTest {
         assertTrue(expired.rows.isEmpty())
         assertNull(expired.salahDisplay)
         assertNull(expired.jamaatDisplay)
-        assertNull(expired.jamaatCountdown)
+        assertNull(expired.jamaatTarget)
         assertNull(expired.nextBoundary)
     }
 

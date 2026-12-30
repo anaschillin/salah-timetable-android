@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -109,11 +110,11 @@ class WidgetTest {
             DayRow(today.plusDays(1), mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 8), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0)))
         ), "test")
         val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone,
-            Instant.parse("2026-12-24T20:15:00Z"), true)
+            Instant.parse("2026-12-24T20:15:00Z"), true).forHostClock(645)
         val view = WidgetUpdater.upcomingViews(context, snap, 286, 76).apply(context, FrameLayout(context))
         assertEquals("07:00", view.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
         assertEquals("Fajr Jamaat", view.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
-        assertTrue(view.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription.contains("Fajr Jamaat · in ~10 h 45 min"))
+        assertEquals("Fajr Jamaat, 07:00, Fri 25 Dec.", view.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription)
         assertEquals("06:08", view.findViewById<TextView>(R.id.widget_next_salah).text.toString())
         assertEquals("My Mosque", view.findViewById<TextView>(R.id.widget_mosque).text.toString())
         assertEquals("Fri 25 Dec", view.findViewById<TextView>(R.id.widget_date).text.toString())
@@ -139,7 +140,7 @@ class WidgetTest {
                 mapOf(PrayerField.ASR_BEGIN to LocalTime.of(14, 0),
                     PrayerField.ASR_JAMAAT to LocalTime.of(14, 15)))), "test")
             db.approve(table, "Widget Masjid", zone)
-            val snapshot = WidgetUpdater.loadSnapshot(context, now)
+            val snapshot = WidgetUpdater.loadSnapshot(context, now).forHostClock(135)
             assertEquals("Widget Masjid", snapshot.mosque)
             assertTrue(snapshot.nextJamaat.endsWith("14:15"))
             val daily = WidgetUpdater.dailyViews(context, snapshot).apply(context, FrameLayout(context))
@@ -162,7 +163,7 @@ class WidgetTest {
             val oneRow = WidgetUpdater.upcomingViews(context, snapshot, 286, 76).apply(context, FrameLayout(context))
             assertEquals("14:15", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).text.toString())
             assertEquals("Asr Jamaat", oneRow.findViewById<TextView>(R.id.widget_next_jamaat_label).text.toString())
-        assertTrue(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription.contains("Asr Jamaat · in ~2 h 15 min"))
+            assertEquals("Asr Jamaat, 14:15, Thu 24 Dec.", oneRow.findViewById<TextView>(R.id.widget_next_jamaat).contentDescription)
             assertEquals(oneRow.findViewById<TextView>(R.id.widget_next_jamaat).autoSizeMaxTextSize, oneRow.findViewById<TextView>(R.id.widget_next_salah).autoSizeMaxTextSize)
             assertCompactBounds(snapshot)
             assertTrue(oneRow.findViewById<View>(R.id.widget_events).visibility == View.VISIBLE ||
@@ -178,6 +179,7 @@ class WidgetTest {
         }
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun newWidgetsShowPublishedValuesAndRollover() {
         val today = LocalDate.of(2026, 12, 24)
         val table = Timetable(listOf(
@@ -186,11 +188,11 @@ class WidgetTest {
             DayRow(today.plusDays(1), mapOf(PrayerField.FAJR_JAMAAT to LocalTime.of(7, 5),
                 PrayerField.JUMUAH_JAMAAT to LocalTime.of(13, 0)))
         ), "test")
-        val active = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Widget Masjid", zone, now, true)
+        val active = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Widget Masjid", zone, now, true).forHostClock()
         val square = WidgetUpdater.squareViews(context, active).apply(context, FrameLayout(context))
         assertEquals("Asr Jamaat", square.findViewById<TextView>(R.id.widget_square_label).text.toString())
         assertEquals("14:15", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
-        assertEquals("in ~2 h 15 min", square.findViewById<TextView>(R.id.widget_square_countdown).text.toString())
+        assertClock(square, R.id.widget_square_countdown, active, 135)
         val strip = WidgetUpdater.stripViews(context, active, 286).apply(context, FrameLayout(context))
         assertEquals("✓ Fajr", strip.findViewById<TextView>(R.id.widget_strip_label_0).text.toString())
         assertEquals("07:00", strip.findViewById<TextView>(R.id.widget_strip_0).text.toString())
@@ -199,12 +201,12 @@ class WidgetTest {
         assertEquals("Dhuhr", strip.findViewById<TextView>(R.id.widget_strip_label_1).text.toString())
         assertEquals("—", strip.findViewById<TextView>(R.id.widget_strip_1).text.toString())
         val evening = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Widget Masjid", zone,
-            Instant.parse("2026-12-24T20:15:00Z"), true)
+            Instant.parse("2026-12-24T20:15:00Z"), true).forHostClock()
         WidgetUpdater.squareViews(context, evening).reapply(context, square)
         assertEquals("Fri 25 Dec", square.findViewById<TextView>(R.id.widget_date).text.toString())
         assertEquals("Fajr Jamaat", square.findViewById<TextView>(R.id.widget_square_label).text.toString())
         assertEquals("07:05", square.findViewById<TextView>(R.id.widget_square_time).text.toString())
-        assertEquals("in ~10 h 50 min", square.findViewById<TextView>(R.id.widget_square_countdown).text.toString())
+        assertClock(square, R.id.widget_square_countdown, evening, 650)
         WidgetUpdater.stripViews(context, evening, 286).reapply(context, strip)
         assertEquals("Fri 25 Dec", strip.findViewById<TextView>(R.id.widget_mosque).text.toString())
         assertEquals("Jumu'ah", strip.findViewById<TextView>(R.id.widget_strip_label_1).text.toString())
@@ -268,12 +270,13 @@ class WidgetTest {
             WidgetColors.resolve(context, WidgetAppearance.Theme.DYNAMIC).backgroundColor)
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun appearanceOptionsApplyAndResetWithoutChangingPublishedTimes() {
         val today = LocalDate.of(2026, 12, 24)
         val table = Timetable(listOf(DayRow(today, mapOf(
             PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0), PrayerField.ASR_JAMAAT to LocalTime.of(14, 15)))),
             "synthetic")
-        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone, now, true)
+        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "My Mosque", zone, now, true).forHostClock()
         val custom = WidgetAppearance(WidgetAppearance.Theme.LIGHT, false, false, false)
         val square = WidgetUpdater.squareViews(context, snap, custom).apply(context, FrameLayout(context))
         assertEquals(View.GONE, square.findViewById<View>(R.id.widget_mosque).visibility)
@@ -283,7 +286,7 @@ class WidgetTest {
         assertEquals(context.getColor(R.color.palette_ivory_ink), square.findViewById<TextView>(R.id.widget_square_time).currentTextColor)
         WidgetUpdater.squareViews(context, snap).reapply(context, square)
         assertEquals(View.VISIBLE, square.findViewById<View>(R.id.widget_mosque).visibility)
-        assertTrue(square.findViewById<TextView>(R.id.widget_square_countdown).text.toString().contains("in ~"))
+        assertClock(square, R.id.widget_square_countdown, snap, 135)
         val daily = WidgetUpdater.dailyViews(context, snap, 286, 256, custom).apply(context, FrameLayout(context))
         assertEquals(View.GONE, daily.findViewById<View>(R.id.widget_mosque).visibility)
         assertEquals("Thu 24 Dec", daily.findViewById<TextView>(R.id.widget_date).text.toString())
@@ -300,7 +303,7 @@ class WidgetTest {
         val table = Timetable(listOf(DayRow(LocalDate.of(2026, 12, 24), mapOf(
             PrayerField.FAJR_BEGIN to LocalTime.of(6, 8), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
             PrayerField.ASR_BEGIN to LocalTime.of(14, 0), PrayerField.ASR_JAMAAT to LocalTime.of(14, 15)))), "test")
-        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Test", zone, now, true)
+        val snap = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Test", zone, now, true).forHostClock()
         val begins = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BEGINNING)
         val both = begins.copy(stripContent = WidgetAppearance.StripContent.BOTH)
         val single = WidgetUpdater.stripViews(context, snap, 286, begins).apply(context, FrameLayout(context))
@@ -318,7 +321,7 @@ class WidgetTest {
         assertNull(combined.findViewById<TextView>(R.id.widget_strip_2).background)
         assertTrue(combined.findViewById<TextView>(R.id.widget_strip_begin_0).background == null)
         val mid = io.github.anaschillin.salah.core.WidgetSnapshot.create(table, "Test", zone,
-            Instant.parse("2026-12-24T14:05:00Z"), true)
+            Instant.parse("2026-12-24T14:05:00Z"), true).forHostClock()
         WidgetUpdater.stripViews(context, mid, 286, both).reapply(context, combined)
         assertEquals("› Asr", combined.findViewById<TextView>(R.id.widget_strip_label_2).text.toString())
         assertEquals("14:00", combined.findViewById<TextView>(R.id.widget_strip_begin_2).text.toString())
