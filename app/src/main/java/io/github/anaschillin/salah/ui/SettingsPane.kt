@@ -147,7 +147,12 @@ internal class SettingsPane(
         action(widgets, "Manage widgets") { WidgetConfigActivity.showPicker(activity) }
         val source = group(root, "Approved timetable")
         if (table == null) info(source, "No approved timetable. Import a supported local PDF.")
-        else info(source, "${table.start} – ${table.end}\n${table.rows.size} published dates · SHA-256 ${table.sourceHash.take(12)}…")
+        else {
+            info(source, "${table.start} – ${table.end} · ${table.rows.size} published dates")
+            table.sources.forEach { (year, pdf) ->
+                info(source, "$year · ${pdf.layout} · SHA-256 ${pdf.sha256.take(12)}…")
+            }
+        }
         action(source, if (table == null) "Choose PDF" else "Import / replace PDF", onImport)
         if (table != null) action(source, "Delete saved timetable", onErase)
         val update = group(root, "App")

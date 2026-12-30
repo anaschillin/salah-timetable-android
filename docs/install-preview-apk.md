@@ -31,6 +31,7 @@ After upgrading:
 
 - Confirm the installed version and version code match the intended build.
 - Check that the dashboard opens without requiring PDF reimport, with identical mosque, source SHA-256, date coverage, published times and display preferences.
+- On the first upgrade to schema 2, verify the original year and fingerprint in Settings. Preview another year, change the mosque name and cancel the removal prompt. Check the original dates are intact. With a matching source approved, check both years across midnight on 31 December.
 - Verify Today/Yesterday/Tomorrow, independent live event transitions, Friday Jumu'ah labels, 12/24-hour formatting and midnight/resume. Check that the next Jamaat has a single rounded full-row highlight (including Fajr context), time cells have no redundant Next labels, a different next Beginning has accent-coloured text without its own pill, and non-live days have no selected row.
 - Confirm the Today and Timetable navigation stays fixed while scrolling, Settings Back returns to the selected day or timetable date, and screen rotation or split-screen resize retains the destination. Test the side rail on an expanded window and larger system font sizes.
 - Check System, Emerald, Ivory, Midnight, AMOLED and Dynamic appearance, widget inheritance and overrides, compact/standard/detailed display, date/month lookup, full-year scrolling and PDF review/rejection.

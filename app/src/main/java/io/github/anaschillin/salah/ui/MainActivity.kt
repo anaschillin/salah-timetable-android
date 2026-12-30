@@ -3,6 +3,8 @@ package io.github.anaschillin.salah.ui
 import androidx.appcompat.app.AppCompatActivity
 import android.content.Intent
 import android.net.Uri
+import android.text.Editable
+import android.text.TextWatcher
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,6 +22,8 @@ import io.github.anaschillin.salah.core.PdfTimetableParser
 import io.github.anaschillin.salah.core.UnrecognisedTimetable
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
+import io.github.anaschillin.salah.store.ImportReview
+import io.github.anaschillin.salah.store.SavedTimetable
 import io.github.anaschillin.salah.store.TimetableDb
 import io.github.anaschillin.salah.widget.WidgetUpdater
 import io.github.anaschillin.salah.widget.WidgetAppearance
@@ -247,7 +251,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }.show()
     }
-    private fun choosePdf() {
+    internal fun choosePdf() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/pdf"
@@ -270,7 +274,13 @@ class MainActivity : AppCompatActivity() {
                 val digest = TextTableParser.sha256(bytes)
                 val pages = PdfTextExtractor.extract(applicationContext, bytes)
                 val imported = PdfTimetableParser.parse(pages, digest)
-                runOnUiThread { if (!isDestroyed && generation == importGeneration) { pending = imported; showReview(imported) } }
+                val saved = db.saved()
+                runOnUiThread {
+                    if (!isDestroyed && generation == importGeneration) {
+                        pending = imported
+                        showReview(imported, saved)
+                    }
+                }
             } catch (error: Exception) {
                 // Never log a PDF or its extracted contents.
                 runOnUiThread {
@@ -285,7 +295,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    private fun showReview(candidate: Timetable) {
+    internal fun showReview(candidate: Timetable, saved: SavedTimetable) {
         showDestination(AppDestination.IMPORT)
         heading("Review before approving")
         paragraph("Import is not active yet. Review source coverage and sample times.")
@@ -294,13 +304,13 @@ class MainActivity : AppCompatActivity() {
         paragraph("Recognised layout: ${candidate.layout}")
         paragraph("SHA-256: ${candidate.sourceHash.take(16)}…")
         val name = TextInputEditText(this).apply {
-            setText(db.mosqueName() ?: "My Mosque")
+            setText(saved.name ?: "My Mosque")
             setSingleLine()
             setTextColor(foregroundColor)
             setHintTextColor(muted)
         }
         val timezone = TextInputEditText(this).apply {
-            setText(db.mosqueZone()?.id ?: ZoneId.systemDefault().id)
+            setText(saved.zone?.id ?: ZoneId.systemDefault().id)
             setSingleLine()
             setTextColor(foregroundColor)
             setHintTextColor(muted)
@@ -315,28 +325,60 @@ class MainActivity : AppCompatActivity() {
             boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             addView(timezone)
         })
+        val impact = text("", 15f)
+        body.addView(impact)
+        fun review(): ImportReview? {
+            val mosque = name.text.toString().trim()
+            if (mosque.length !in 1..100) return null
+            val zone = runCatching { ZoneId.of(timezone.text.toString().trim()) }.getOrNull() ?: return null
+            return saved.review(candidate, mosque, zone)
+        }
+        fun updateImpact() {
+            val plan = review()
+            impact.text = if (plan == null) "Enter a mosque name and valid timezone to review changes."
+            else buildString {
+                fun years(values: Set<Int>) = values.sorted().joinToString().ifEmpty { "None" }
+                if (plan.replaceAll) append("Mosque, timezone or PDF layout differs. All saved dates will be removed.\n")
+                append("Add: ${years(plan.added)}\nReplace: ${years(plan.replaced)}\n")
+                append("Keep: ${years(plan.kept)}\nRemove: ${years(plan.removed)}")
+                if (plan.replaced.isNotEmpty()) append("\nThis file replaces the entire saved year, including dates absent from this PDF.")
+            }
+        }
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = updateImpact()
+        }
+        name.addTextChangedListener(watcher)
+        timezone.addTextChangedListener(watcher)
+        updateImpact()
         candidate.rows.take(3).forEach { row ->
             body.addView(text(row.date.toString(), 18f, accent))
             paragraph(row.times.entries.joinToString(" • ") { "${it.key.title} ${it.value}" })
         }
         if (candidate.rows.size > 3) paragraph("…and ${candidate.rows.size - 3} more dates")
         button("Approve and save locally") {
-            val mosqueName = name.text.toString().trim()
-            val zone = try { ZoneId.of(timezone.text.toString().trim()) }
-            catch (_: Exception) { message("Enter a valid IANA timezone, for example Europe/London"); return@button }
-            if (mosqueName.length !in 1..100) { message("Mosque name must be 1–100 characters"); return@button }
-            val save = { saveApproved(candidate, mosqueName, zone) }
-            if (active == null) save()
-            else MaterialAlertDialogBuilder(this).setTitle("Replace approved timetable?")
-                .setMessage("This replaces all previously saved prayer dates in this prototype. No automatic merge is performed.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Replace") { _, _ -> save() }.show()
+            val plan = review() ?: run {
+                message("Enter a mosque name (1–100 characters) and a valid timezone, e.g. Europe/London")
+                return@button
+            }
+            if (!plan.replaceAll && plan.replaced.isEmpty()) {
+                saveApproved(candidate, plan)
+            } else {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(if (plan.replaceAll) "Remove all saved dates?" else "Replace ${plan.year}?")
+                    .setMessage(impact.text)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton(if (plan.replaceAll) "Remove all and import" else "Replace year") { _, _ ->
+                        saveApproved(candidate, plan, removalConfirmed = plan.replaceAll)
+                    }.show()
+            }
         }
         button("Reject this import", primary = false) { pending = null; showDestination(importReturn) }
     }
-    private fun saveApproved(table: Timetable, mosqueName: String, zone: ZoneId) {
+    private fun saveApproved(table: Timetable, plan: ImportReview, removalConfirmed: Boolean = false) {
         try {
-            db.approve(table, mosqueName, zone)
-            active = table
+            active = db.approve(table, plan.name, plan.zone, plan, removalConfirmed)
             pending = null
             WidgetUpdater.refresh(this)
             showHome()

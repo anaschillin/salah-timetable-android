@@ -25,6 +25,7 @@ data class WidgetSnapshot(
     val nextBoundary: Instant? = null,
     val stale: Boolean = false,
     val mosqueWidget: MosqueWidgetModel? = null,
+    val coverage: TimetableCoverage? = null,
 ) {
 
     data class EventDisplay(val name: String, val time: String, val date: String?)
@@ -138,7 +139,8 @@ data class WidgetSnapshot(
                 if (day == null) "No approved times for this date" else "",
                 compactEvent(live.nextBeginning), compactEvent(live.nextJamaat),
                 display(live.nextBeginning), display(live.nextJamaat), dailyDate.format(dateFormat), countdown(live.nextJamaat), boundary,
-                mosqueWidget = MosqueWidgetModel.create(table, zone, now, use24Hour))
+                mosqueWidget = MosqueWidgetModel.create(table, zone, now, use24Hour),
+                coverage = TimetableCoverage.noticeFor(table, today))
         }
     }
 }
