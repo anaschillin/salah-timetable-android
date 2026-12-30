@@ -24,7 +24,9 @@ data class WidgetSnapshot(
     val jamaatCountdown: String? = null,
     val nextBoundary: Instant? = null,
     val stale: Boolean = false,
+    val mosqueWidget: MosqueWidgetModel? = null,
 ) {
+
     data class EventDisplay(val name: String, val time: String, val date: String?)
     enum class RowState { NORMAL, NEXT_JAMAAT, PAST, NEXT_BEGINNING }
     data class Row(val name: String, val beginning: String, val jamaat: String,
@@ -32,10 +34,12 @@ data class WidgetSnapshot(
         val beginningState: RowState = RowState.NORMAL)
 
     /** Non-waking best-effort minute ticks only when the screen is interactive. */
-    fun nextRefresh(now: Instant, interactive: Boolean, upcoming: Boolean): Instant? {
+    fun nextRefresh(now: Instant, interactive: Boolean, upcoming: Boolean,
+        mosqueWidgetPlaced: Boolean = false): Instant? {
         val minute = if (interactive && upcoming && jamaatCountdown != null)
             now.truncatedTo(ChronoUnit.MINUTES).plusSeconds(60) else null
-        return listOfNotNull(nextBoundary, minute).filter { it.isAfter(now) }.minOrNull()
+        val quarter = if (mosqueWidgetPlaced) now.plusSeconds(15 * 60) else null
+        return listOfNotNull(nextBoundary, minute, quarter).filter { it.isAfter(now) }.minOrNull()
     }
 
     companion object {
@@ -114,7 +118,7 @@ data class WidgetSnapshot(
                 return EventDisplay(data.name, DashboardLogic.displayTime(at.toLocalTime(), use24Hour),
                     if (at.toLocalDate() == today) null else at.format(dateFormat))
             }
-            val countdown = live.nextJamaat?.event?.at?.toInstant()?.let {
+            fun countdown(event: DashboardLogic.Highlight?) = event?.event?.at?.toInstant()?.let {
                 val seconds = Duration.between(now, it).seconds
                 val minutes = maxOf(1L, (seconds + 59L) / 60L)
                 val hours = minutes / 60
@@ -133,7 +137,8 @@ data class WidgetSnapshot(
                 lines, event(live.nextBeginning), event(live.nextJamaat),
                 if (day == null) "No approved times for this date" else "",
                 compactEvent(live.nextBeginning), compactEvent(live.nextJamaat),
-                display(live.nextBeginning), display(live.nextJamaat), dailyDate.format(dateFormat), countdown, boundary)
+                display(live.nextBeginning), display(live.nextJamaat), dailyDate.format(dateFormat), countdown(live.nextJamaat), boundary,
+                mosqueWidget = MosqueWidgetModel.create(table, zone, now, use24Hour))
         }
     }
 }

@@ -56,7 +56,10 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
-        WidgetUpdater.refresh(context, goAsync())
+        // Use the resize event's actual options rather than assuming the
+        // manager's separately queried options have already caught up.
+        if (this is PrayerTimelineWidget) WidgetUpdater.refresh(context, goAsync(), id, Bundle(newOptions))
+        else WidgetUpdater.refresh(context, goAsync())
     }
 }
 
@@ -65,6 +68,7 @@ class UpcomingPrayerWidget : SalahWidgetProvider()
 class SquareJamaatWidget : SalahWidgetProvider()
 class JamaatStripWidget : SalahWidgetProvider()
 class DashboardHubWidget : SalahWidgetProvider()
+class PrayerTimelineWidget : SalahWidgetProvider()
 
 object WidgetUpdater {
     const val REFRESH_ACTION = "io.github.anaschillin.salah.widget.REFRESH"
@@ -73,7 +77,8 @@ object WidgetUpdater {
     private val executor = Executors.newSingleThreadExecutor()
 
     /** Serial refreshes prevent an older snapshot overwriting a later import/delete. */
-    fun refresh(context: Context, pending: BroadcastReceiver.PendingResult? = null) {
+    fun refresh(context: Context, pending: BroadcastReceiver.PendingResult? = null,
+        resizedTimelineId: Int = AppWidgetManager.INVALID_APPWIDGET_ID, resizedOptions: Bundle? = null) {
         val app = context.applicationContext
         executor.execute {
             try {
@@ -83,23 +88,28 @@ object WidgetUpdater {
                 val square = manager.getAppWidgetIds(ComponentName(app, SquareJamaatWidget::class.java))
                 val strip = manager.getAppWidgetIds(ComponentName(app, JamaatStripWidget::class.java))
                 val hub = manager.getAppWidgetIds(ComponentName(app, DashboardHubWidget::class.java))
+                val timeline = manager.getAppWidgetIds(ComponentName(app, PrayerTimelineWidget::class.java))
                 WidgetAppearance.observeHubPlacements(app, hub)
-                if (daily.isEmpty() && upcoming.isEmpty() && square.isEmpty() && strip.isEmpty() && hub.isEmpty()) {
+                if (daily.isEmpty() && upcoming.isEmpty() && square.isEmpty() && strip.isEmpty() && hub.isEmpty() && timeline.isEmpty()) {
                     schedule(app, null)
                     return@execute
                 }
                 val now = Instant.now()
                 val snapshot = loadSnapshot(app, now)
                 for ((kind, ids) in listOf(WidgetKind.DAILY to daily, WidgetKind.UPCOMING to upcoming,
-                    WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub)) {
-                    for (id in ids) manager.updateAppWidget(id,
-                        sizedViews(app, kind, snapshot, manager.getAppWidgetOptions(id), WidgetAppearance.read(app, id), id))
+                    WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub, WidgetKind.TIMELINE to timeline)) {
+                    for (id in ids) {
+                        val options = if (kind == WidgetKind.TIMELINE && id == resizedTimelineId && resizedOptions != null)
+                            resizedOptions else manager.getAppWidgetOptions(id)
+                        manager.updateAppWidget(id, sizedViews(app, kind, snapshot, options,
+                            WidgetAppearance.read(app, id, kind), id))
+                    }
                 }
                 val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
                 val hasCountdown = (upcoming.asSequence() + square.asSequence()).any { WidgetAppearance.read(app, it).showCountdown } ||
                     hub.any { id -> WidgetAppearance.read(app, id).let { it.showCountdown && (it.shows(WidgetAppearance.HubModule.COUNTDOWN) ||
                         it.shows(WidgetAppearance.HubModule.UPCOMING)) } }
-                schedule(app, snapshot.nextRefresh(now, interactive, hasCountdown))
+                schedule(app, snapshot.nextRefresh(now, interactive, hasCountdown, timeline.isNotEmpty()))
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {
@@ -149,6 +159,14 @@ object WidgetUpdater {
             @Suppress("DEPRECATION")
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                 .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }.distinct().take(16)
+            if (kind == WidgetKind.TIMELINE) {
+                // Preserve genuine paired portrait/landscape sizes before
+                // supplementing them with conservative responsive alternatives.
+                val variants = TimelineHostSizing.variants(options)
+                return RemoteViews(variants.associateWith {
+                    kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance, widgetId)
+                })
+            }
             if (sizes.isNotEmpty()) return RemoteViews(sizes.associateWith {
                 kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance, widgetId)
             })
@@ -165,10 +183,10 @@ object WidgetUpdater {
 
     /** Measure real font metrics, including spans and user font scaling. Explicit sizes
      * avoid launcher-dependent TextView autosize results and keep peer columns uniform. */
-    private fun fitSp(context: Context, text: CharSequence, width: Float, height: Float,
+    internal fun fitSp(context: Context, text: CharSequence, width: Float, height: Float,
         max: Int, bold: Boolean = false, lines: Int = 1,
         typography: WidgetAppearance.Typography = WidgetAppearance.Typography.BALANCED,
-        minimumPreferred: Int = 7): Float {
+        minimumPreferred: Int = 7, fineGrained: Boolean = false): Float {
         val metrics = context.resources.displayMetrics
         val w = ((width - 1) * metrics.density).toInt().coerceAtLeast(1)
         val h = ((height - 1.5f) * metrics.density).toInt().coerceAtLeast(1)
@@ -177,8 +195,14 @@ object WidgetUpdater {
             fontFeatureSettings = "tnum"
         }
         val preferredMax = (max * typography.factor).toInt().coerceAtLeast(minimumPreferred)
-        for (sp in preferredMax downTo 7) {
-            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics)
+        // Tiny nominal sp can still be legible at large system font scales.
+        // The timeline's compact layout opts into measured half-sp candidates
+        // and a distinct failure sentinel; legacy callers keep their old fit.
+        val stepsPerSp = if (fineGrained) 2 else 1
+        val minimumCandidate = if (fineGrained) 4 else 7
+        for (step in preferredMax * stepsPerSp downTo minimumCandidate * stepsPerSp) {
+            val sp = step.toFloat() / stepsPerSp
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
             val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
                 .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
             // TextView includes extra line spacing for fallback fonts (e.g. ✓).
@@ -189,10 +213,10 @@ object WidgetUpdater {
                 // Compact also steps down when dimensions, rather than a role cap, are limiting.
                 return if (typography == WidgetAppearance.Typography.COMPACT && sp >= minimumPreferred)
                     (sp * 0.92f).toInt().coerceAtLeast(minimumPreferred).toFloat()
-                    else sp.toFloat()
+                    else sp
             }
         }
-        return 7f
+        return if (fineGrained) 0f else 7f
     }
 
     private fun RemoteViews.font(id: Int, sp: Float) =
@@ -228,7 +252,7 @@ object WidgetUpdater {
         }
     }
 
-    private fun attachActions(context: Context, view: RemoteViews, receiver: Class<out SalahWidgetProvider>) {
+    internal fun attachActions(context: Context, view: RemoteViews, receiver: Class<out SalahWidgetProvider>) {
         val open = PendingIntent.getActivity(context, 0,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
