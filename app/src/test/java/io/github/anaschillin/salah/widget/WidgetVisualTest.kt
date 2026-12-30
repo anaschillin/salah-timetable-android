@@ -64,7 +64,13 @@ class WidgetVisualTest {
         if (expectsRefresh) {
             assertTrue("$name: refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
             val glyphSp = if (name.startsWith("strip")) 15 else 20
-            assertTrue("$name: consistently fitted refresh glyph", kotlin.math.abs(refresh.textSize - glyphSp * context.resources.displayMetrics.scaledDensity) < 1f)
+            // Android 14 uses non-linear font scaling. Match the same sp conversion as the launcher.
+            val expectedPx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                glyphSp.toFloat(), refresh.resources.displayMetrics)
+            assertTrue("$name: consistently fitted refresh glyph (${refresh.textSize} vs $expectedPx)",
+                kotlin.math.abs(refresh.textSize - expectedPx) < 1f)
+            assertTrue("$name: refresh icon fits its target", refresh.layout.height <= refresh.height &&
+                refresh.layout.getLineWidth(0) <= refresh.width + 1 && refresh.layout.getEllipsisCount(0) == 0)
         }
         val mosque = root.findViewById<TextView>(R.id.widget_mosque)
         val mosqueBounds = android.graphics.Rect(0, 0, mosque.width, mosque.height)
