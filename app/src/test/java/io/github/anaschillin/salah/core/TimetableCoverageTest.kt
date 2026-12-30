@@ -28,7 +28,8 @@ class TimetableCoverageTest {
         assertEquals("07:00", first.jamaatDisplay?.time)
         assertEquals("", first.status)
         val last = at("2026-12-31T19:59:59Z")
-        assertEquals(false, today("2026-12-31T19:59:59Z")?.ended)
+        assertNull(today("2026-12-24T20:00:00Z"))
+        assertNull(today("2026-12-31T19:59:59Z"))
         assertNull(last.coverage)
         assertEquals(Instant.parse("2026-12-31T20:00:00Z"), last.nextBoundary)
         val expired = at("2026-12-31T20:00:00Z")
@@ -46,7 +47,8 @@ class TimetableCoverageTest {
             Instant.parse("2026-12-23T12:00:00Z"), true)
         assertEquals("No approved times for this date", gap.status)
         assertNull(gap.coverage)
-        assertEquals(false, TimetableCoverage.noticeFor(partial, end.minusDays(2))?.ended)
+        assertNull(TimetableCoverage.noticeFor(partial, end.minusDays(2)))
+        assertEquals(false, TimetableCoverage.noticeFor(partial, end.minusDays(7))?.ended)
         assertTrue(gap.rows.isEmpty())
     }
 }

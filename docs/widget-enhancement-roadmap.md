@@ -42,7 +42,7 @@ Validate the single non-waking RTC alarm on physical launchers. Keep next Salah 
 
 - Differentiate a stale rendered snapshot from missing/expired approved source coverage and from storage/read failures. A local annual PDF is not inherently stale merely because it was imported months ago.
 - Verify the conditional last-successful timestamp and retry on read failures. Investigate missed-refresh detection and ways to signal a stale host snapshot without relying on app execution. Investigate host-side expiry limitations: if background execution is suspended, do not promise that a stale banner appears automatically.
-- On all six widgets, check compact and expanded placements during the last week and on the final day. Verify that expiry labels stay off the widgets, refresh actions remain usable and published times and tomorrow dates fit. After expiry, verify that the import prompt opens the app and replaces all times and clocks until renewal.
+- On all six widgets, check compact and expanded placements during the last week and on the final day. Verify that expiry labels stay off the widgets, refresh actions remain usable and published times and tomorrow dates fit. After expiry, verify that the import prompt opens the app and replaces all times and clocks until renewal. Test widget updates after restart with the [A19 renewal reminder](implementation-roadmap.md) enabled and disabled.
 
 **Acceptance:** simulate missed refresh, date change, failed database load, deletion, replacement, expired annual coverage and missing internal dates. Never silently fall back to fabricated prayer times.
 

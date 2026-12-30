@@ -23,9 +23,9 @@ def inspect(path: Path) -> None:
     preview = overlay or package == PREVIEW
     allowed = (UPDATE_PERMISSIONS if preview else set()) | ({internal_receiver} if package else set())
     if not overlay:
-        exact = "android.permission.SCHEDULE_EXACT_ALARM"
-        allowed.add(exact)
-        assert grants.count(exact) == 1, f'{path}: expected optional exact alarm access'
+        for permission in ("android.permission.SCHEDULE_EXACT_ALARM", "android.permission.POST_NOTIFICATIONS"):
+            allowed.add(permission)
+            assert grants.count(permission) == 1, f'{path}: expected exactly one {permission}'
     unexpected = [name for name in grants if name not in allowed]
     if preview:
         assert UPDATE_PERMISSIONS <= set(grants), f'{path}: missing approved Preview updater permissions'

@@ -41,7 +41,13 @@ Open Settings in the fixed top bar for Appearance, Today layout and timeline foc
 
 ## Coverage reminders
 
-Today offers **Import PDF** starting seven days before the last saved date through the final day, using the mosque timezone. The widgets keep the usual prayer times, dates and refresh controls throughout the week. They show no advance expiry message. After the final day, Today and the widgets show “Timetable ended. Import a new one.” The Timetable tab still shows historical dates. A missing date inside the saved range stays a missing day. Widgets reflect changes on their next refresh and Android can delay that refresh. No notification is sent.
+**Settings → Approved timetable → Expiry notification** manages one silent Android notification for the last saved date across all approved years. On Android 13 and later, tap it to allow notifications. Subsequent taps open Android notification settings. The dashboard, import and widgets continue to work if permission is declined.
+
+The app requests a non-waking alarm for 9 am in the mosque timezone seven calendar days before the timetable ends. The reminder needs no exact alarm access or widget. Tapping it opens Settings for **Import / replace PDF**. Dismissing it stops reminders for that end date. Renewing or deleting the timetable cancels obsolete reminders. The notification expires at the next mosque-local midnight.
+
+Android can delay delivery. After a restart, reopen the app or update a widget to restore the alarm. The app has no boot permission. If delivery resumes later on the reminder date, the app can still show the notification that day. It skips a missed date.
+
+Today and the six widgets have no advance expiry label. After the final day, they show “Timetable ended. Import a new one.” The Timetable tab still shows historical dates. A missing date inside the saved range stays a missing day. Widgets reflect changes on their next refresh.
 
 ## Home-screen widgets
 

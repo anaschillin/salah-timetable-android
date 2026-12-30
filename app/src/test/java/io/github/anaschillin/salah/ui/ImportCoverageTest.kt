@@ -45,11 +45,8 @@ class ImportCoverageTest {
             assertFalse(labels(root).any { "Timetable ends" in it.text })
             now = now.plusSeconds(1)
             dashboard.tick()
-            assertTrue(labels(root).any { it.text.toString() == "Timetable ends Thu 31 Dec. Import the next one." })
-            labels(root).first { it.text.toString() == "Import PDF" }.performClick()
-            val intent = shadowOf(activity).nextStartedActivityForResult.intent
-            assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
-            assertEquals("application/pdf", intent.type)
+            assertFalse(labels(root).any { "Timetable ends" in it.text })
+            assertFalse(labels(root).any { it.text.toString() == "Import PDF" })
             now = Instant.parse("2026-12-31T21:00:00Z")
             dashboard.tick()
             assertTrue(labels(root).any { "19:00" in it.text })
@@ -58,6 +55,10 @@ class ImportCoverageTest {
             val text = labels(root).joinToString(" ") { it.text.toString() }
             assertTrue(text, "Timetable ended. Import a new one." in text)
             assertFalse(text, Regex("[0-9]:[0-9]").containsMatchIn(text) || "elapsed" in text)
+            labels(root).first { it.text.toString() == "Import PDF" }.performClick()
+            val intent = shadowOf(activity).nextStartedActivityForResult.intent
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
+            assertEquals("application/pdf", intent.type)
         } finally { controller.pause().stop().destroy() }
     }
 

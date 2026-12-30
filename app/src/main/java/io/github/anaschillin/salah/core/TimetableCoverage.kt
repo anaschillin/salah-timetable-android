@@ -11,8 +11,12 @@ data class TimetableCoverage(val end: LocalDate, val ended: Boolean) {
         else "Timetable ends $date. Import the next one."
 
     companion object {
-        fun noticeFor(table: Timetable, mosqueToday: LocalDate): TimetableCoverage? =
-            if (mosqueToday.isBefore(table.end.minusDays(7))) null
-            else TimetableCoverage(table.end, mosqueToday.isAfter(table.end))
+        fun reminderDate(end: LocalDate): LocalDate = end.minusDays(7)
+
+        fun noticeFor(table: Timetable, mosqueToday: LocalDate): TimetableCoverage? = when {
+            mosqueToday.isAfter(table.end) -> TimetableCoverage(table.end, ended = true)
+            mosqueToday == reminderDate(table.end) -> TimetableCoverage(table.end, ended = false)
+            else -> null
+        }
     }
 }

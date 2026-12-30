@@ -1,6 +1,5 @@
 package io.github.anaschillin.salah.ui
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -27,7 +26,7 @@ import io.github.anaschillin.salah.widget.WidgetUpdater
 
 /** Existing local preferences, organised into durable, discoverable groups. */
 internal class SettingsPane(
-    private val activity: Activity,
+    private val activity: MainActivity,
     private val table: Timetable?,
     private val onAppearance: () -> Unit,
     private val onImport: () -> Unit,
@@ -152,7 +151,7 @@ internal class SettingsPane(
         action(widgets, "Manage widgets") { WidgetConfigActivity.showPicker(activity) }
         if (Build.VERSION.SDK_INT >= 31) {
             info(widgets, "Allow Alarms & reminders for live widget countdowns and timely prayer changes. " +
-                "Without access, widgets show published times and highlights may update later. No sound or notification is sent.")
+                "Without access, widgets show published times and highlights may update later. Widget alarms are silent.")
             action(widgets, "Alarms & reminders") {
                 val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                     Uri.parse("package:" + activity.packageName))
@@ -174,7 +173,12 @@ internal class SettingsPane(
             }
         }
         action(source, if (table == null) "Choose PDF" else "Import / replace PDF", onImport)
-        if (table != null) action(source, "Delete saved timetable", onErase)
+        if (table != null) {
+            info(source, "Allow one silent Android notification seven days before the last saved date, " +
+                "around 9 am in the mosque’s timezone.")
+            action(source, "Expiry notification", activity::manageExpiryNotification)
+            action(source, "Delete saved timetable", onErase)
+        }
         val update = group(root, "App")
         val version = runCatching { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName }
             .getOrNull() ?: "Unknown"

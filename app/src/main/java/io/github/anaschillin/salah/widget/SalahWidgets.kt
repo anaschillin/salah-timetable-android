@@ -23,6 +23,7 @@ import io.github.anaschillin.salah.R
 import io.github.anaschillin.salah.core.WidgetSnapshot
 import io.github.anaschillin.salah.core.WidgetSizing
 import io.github.anaschillin.salah.core.WidgetLayoutPolicy
+import io.github.anaschillin.salah.reminder.TimetableReminder
 import io.github.anaschillin.salah.store.TimetableDb
 import io.github.anaschillin.salah.ui.MainActivity
 import io.github.anaschillin.salah.ui.OfflineDashboard
@@ -35,14 +36,14 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
         if (intent.action in listOf(WidgetUpdater.REFRESH_ACTION, WidgetUpdater.SCHEDULED_ACTION,
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED,
                 AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)) {
-            WidgetUpdater.refresh(context, goAsync())
+            WidgetUpdater.refresh(context, goAsync(), restoreReminder = intent.action == WidgetUpdater.REFRESH_ACTION)
         } else {
             super.onReceive(context, intent)
         }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        WidgetUpdater.refresh(context, goAsync())
+        WidgetUpdater.refresh(context, goAsync(), restoreReminder = true)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -58,8 +59,8 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
         // Use the resize event's actual options rather than assuming the
         // manager's separately queried options have already caught up.
-        if (this is PrayerTimelineWidget) WidgetUpdater.refresh(context, goAsync(), id, Bundle(newOptions))
-        else WidgetUpdater.refresh(context, goAsync())
+        if (this is PrayerTimelineWidget) WidgetUpdater.refresh(context, goAsync(), id, Bundle(newOptions), restoreReminder = true)
+        else WidgetUpdater.refresh(context, goAsync(), restoreReminder = true)
     }
 }
 
@@ -78,7 +79,8 @@ object WidgetUpdater {
 
     /** Serial refreshes prevent an older snapshot overwriting a later import/delete. */
     fun refresh(context: Context, pending: BroadcastReceiver.PendingResult? = null,
-        resizedTimelineId: Int = AppWidgetManager.INVALID_APPWIDGET_ID, resizedOptions: Bundle? = null) {
+        resizedTimelineId: Int = AppWidgetManager.INVALID_APPWIDGET_ID, resizedOptions: Bundle? = null,
+        restoreReminder: Boolean = false) {
         val app = context.applicationContext
         executor.execute {
             try {
@@ -110,7 +112,9 @@ object WidgetUpdater {
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {
-                pending?.finish()
+                // Keep the broadcast alive through recovery after a restart. Prayer ticks
+                // never re-arm the independent, once-per-timetable notification.
+                if (restoreReminder) TimetableReminder.refresh(app, pending) else pending?.finish()
             }
         }
     }
@@ -131,7 +135,7 @@ object WidgetUpdater {
                     }
                 }
             }.getOrDefault(false)
-            if (success) refresh(app)
+            if (success) refresh(app, restoreReminder = true)
             android.os.Handler(android.os.Looper.getMainLooper()).post { complete(success) }
         }
     }
