@@ -70,6 +70,14 @@ class TimetableDb(context: Context) : SQLiteOpenHelper(context, "salah_offline.d
     fun mosqueName(): String? = get("mosque_name")
     fun mosqueZone(): ZoneId? = get("mosque_zone")?.let { ZoneId.of(it) }
 
+    /** One consistent read for the renewal alarm, including any retained later years. */
+    internal fun approvedEndAndZone(): Pair<LocalDate, ZoneId>? =
+        readableDatabase.rawQuery("""SELECT MAX(date),
+            (SELECT value FROM settings WHERE key='mosque_zone') FROM published_times""", null).use {
+            if (!it.moveToFirst() || it.isNull(0) || it.isNull(1)) null
+            else LocalDate.parse(it.getString(0)) to ZoneId.of(it.getString(1))
+        }
+
     private fun sources(db: SQLiteDatabase): Map<Int, YearSource> {
         val result = sortedMapOf<Int, YearSource>()
         db.rawQuery("SELECT year, source_sha256, source_kind, source_layout FROM year_sources ORDER BY year", null).use {

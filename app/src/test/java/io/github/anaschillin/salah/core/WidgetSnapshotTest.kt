@@ -80,13 +80,13 @@ class WidgetSnapshotTest {
                 PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 35)))
         ), "test")
         val pre = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T06:59:00Z"), true)
-        assertEquals("1 min", pre.jamaatCountdown)
-        assertEquals("18 min", WidgetSnapshot.create(full, "Test", zone,
-            Instant.parse("2026-12-24T06:42:01Z"), true).jamaatCountdown)
-        assertEquals("1 h", WidgetSnapshot.create(full, "Test", zone,
-            Instant.parse("2026-12-24T06:00:00Z"), true).jamaatCountdown)
-        assertEquals("1 h 25 min", WidgetSnapshot.create(full, "Test", zone,
-            Instant.parse("2026-12-24T05:35:00Z"), true).jamaatCountdown)
+        assertEquals(Instant.parse("2026-12-24T07:00:00Z"), pre.jamaatTarget)
+        assertEquals(Instant.parse("2026-12-24T07:00:00Z"), WidgetSnapshot.create(full, "Test", zone,
+            Instant.parse("2026-12-24T06:42:01Z"), true).jamaatTarget)
+        assertEquals(Instant.parse("2026-12-24T07:00:00Z"), WidgetSnapshot.create(full, "Test", zone,
+            Instant.parse("2026-12-24T06:00:00Z"), true).jamaatTarget)
+        assertEquals(Instant.parse("2026-12-24T07:00:00Z"), WidgetSnapshot.create(full, "Test", zone,
+            Instant.parse("2026-12-24T05:35:00Z"), true).jamaatTarget)
         val passed = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T07:00:00Z"), true)
         assertEquals(WidgetSnapshot.RowState.PAST, passed.rows.first().state)
         assertEquals(WidgetSnapshot.RowState.NEXT_JAMAAT, passed.rows.last().state)
@@ -97,10 +97,11 @@ class WidgetSnapshotTest {
         assertEquals("Sunrise 08:20", evening.rows.first().context)
         assertEquals("Khutbah 12:25", evening.rows[1].context)
         assertEquals("12:35", evening.rows[1].jamaat)
-        assertEquals("12 h 45 min", evening.jamaatCountdown)
+        assertEquals(Instant.parse("2026-12-25T07:00:00Z"), evening.jamaatTarget)
+        assertEquals(Instant.parse("2026-12-25T06:08:00Z"), evening.beginningTarget)
         assertEquals(Instant.parse("2026-12-25T00:00:00Z"), evening.nextBoundary)
-        assertEquals(Instant.parse("2026-12-24T18:16:00Z"), evening.nextRefresh(Instant.parse("2026-12-24T18:15:00Z"), true, true))
-        assertEquals(evening.nextBoundary, evening.nextRefresh(Instant.parse("2026-12-24T18:15:00Z"), false, true))
+        assertEquals(Instant.parse("2026-12-24T18:30:00Z"), evening.nextRefresh(Instant.parse("2026-12-24T18:15:00Z"), true))
+        assertEquals(evening.nextBoundary, evening.nextRefresh(Instant.parse("2026-12-24T18:15:00Z")))
         val friday = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-25T12:12:00Z"), true)
         assertEquals("Jumu'ah", friday.jamaatDisplay?.name)
         assertNull(friday.salahDisplay) // Khutbah is contextual, never a prayer beginning.
@@ -110,7 +111,7 @@ class WidgetSnapshotTest {
         val now = Instant.parse("2026-12-24T18:15:00Z")
         val snap = WidgetSnapshot.create(one, "Test", zone, now, true)
         assertEquals(snap.date, snap.dailyDate)
-        assertNull(snap.jamaatCountdown)
+        assertNull(snap.jamaatTarget)
         assertEquals(WidgetSnapshot.RowState.PAST, snap.rows.last().state)
         assertTrue(WidgetSnapshot.create(null, null, null, now, true, loadFailed = true).stale)
     }
@@ -125,11 +126,11 @@ class WidgetSnapshotTest {
         val model = requireNotNull(snap.mosqueWidget)
         assertEquals("Maghrib", model.beginning.next?.name)
         assertEquals("Asr", model.jamaat.next?.name)
-        assertEquals(Instant.parse("2026-12-24T15:00:00Z"), snap.nextRefresh(now, false, false, true))
+        assertEquals(Instant.parse("2026-12-24T15:00:00Z"), snap.nextRefresh(now, true))
         val early = Instant.parse("2026-12-24T09:00:00Z")
         val earlySnap = WidgetSnapshot.create(full, "Test", zone, early, true)
-        assertEquals(Instant.parse("2026-12-24T09:15:00Z"), earlySnap.nextRefresh(early, false, false, true))
-        assertEquals(earlySnap.nextBoundary, earlySnap.nextRefresh(early, false, false, false))
+        assertEquals(Instant.parse("2026-12-24T09:15:00Z"), earlySnap.nextRefresh(early, true))
+        assertEquals(earlySnap.nextBoundary, earlySnap.nextRefresh(early))
         val later = WidgetSnapshot.create(full, "Test", zone, Instant.parse("2026-12-24T20:00:00Z"), true)
         assertTrue(later.mosqueWidget!!.jamaat.tomorrow)
         assertEquals("Fajr", later.mosqueWidget!!.jamaat.next?.name)

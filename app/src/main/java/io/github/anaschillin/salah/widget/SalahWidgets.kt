@@ -2,7 +2,6 @@ package io.github.anaschillin.salah.widget
 
 import android.app.PendingIntent
 import android.app.AlarmManager
-import android.os.PowerManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
@@ -24,6 +23,7 @@ import io.github.anaschillin.salah.R
 import io.github.anaschillin.salah.core.WidgetSnapshot
 import io.github.anaschillin.salah.core.WidgetSizing
 import io.github.anaschillin.salah.core.WidgetLayoutPolicy
+import io.github.anaschillin.salah.reminder.TimetableReminder
 import io.github.anaschillin.salah.store.TimetableDb
 import io.github.anaschillin.salah.ui.MainActivity
 import io.github.anaschillin.salah.ui.OfflineDashboard
@@ -34,15 +34,16 @@ import java.util.concurrent.Executors
 abstract class SalahWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action in listOf(WidgetUpdater.REFRESH_ACTION, WidgetUpdater.SCHEDULED_ACTION,
-                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
-            WidgetUpdater.refresh(context, goAsync())
+                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED,
+                AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)) {
+            WidgetUpdater.refresh(context, goAsync(), restoreReminder = intent.action == WidgetUpdater.REFRESH_ACTION)
         } else {
             super.onReceive(context, intent)
         }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        WidgetUpdater.refresh(context, goAsync())
+        WidgetUpdater.refresh(context, goAsync(), restoreReminder = true)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -58,8 +59,8 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
         // Use the resize event's actual options rather than assuming the
         // manager's separately queried options have already caught up.
-        if (this is PrayerTimelineWidget) WidgetUpdater.refresh(context, goAsync(), id, Bundle(newOptions))
-        else WidgetUpdater.refresh(context, goAsync())
+        if (this is PrayerTimelineWidget) WidgetUpdater.refresh(context, goAsync(), id, Bundle(newOptions), restoreReminder = true)
+        else WidgetUpdater.refresh(context, goAsync(), restoreReminder = true)
     }
 }
 
@@ -78,7 +79,8 @@ object WidgetUpdater {
 
     /** Serial refreshes prevent an older snapshot overwriting a later import/delete. */
     fun refresh(context: Context, pending: BroadcastReceiver.PendingResult? = null,
-        resizedTimelineId: Int = AppWidgetManager.INVALID_APPWIDGET_ID, resizedOptions: Bundle? = null) {
+        resizedTimelineId: Int = AppWidgetManager.INVALID_APPWIDGET_ID, resizedOptions: Bundle? = null,
+        restoreReminder: Boolean = false) {
         val app = context.applicationContext
         executor.execute {
             try {
@@ -91,11 +93,13 @@ object WidgetUpdater {
                 val timeline = manager.getAppWidgetIds(ComponentName(app, PrayerTimelineWidget::class.java))
                 WidgetAppearance.observeHubPlacements(app, hub)
                 if (daily.isEmpty() && upcoming.isEmpty() && square.isEmpty() && strip.isEmpty() && hub.isEmpty() && timeline.isEmpty()) {
-                    schedule(app, null)
+                    WidgetTiming.schedule(app, null)
                     return@execute
                 }
                 val now = Instant.now()
                 val snapshot = loadSnapshot(app, now)
+                // A failed or removed launcher instance must not cancel the next boundary.
+                WidgetTiming.schedule(app, snapshot.nextRefresh(now, timeline.isNotEmpty()))
                 for ((kind, ids) in listOf(WidgetKind.DAILY to daily, WidgetKind.UPCOMING to upcoming,
                     WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub, WidgetKind.TIMELINE to timeline)) {
                     for (id in ids) {
@@ -105,28 +109,13 @@ object WidgetUpdater {
                             WidgetAppearance.read(app, id, kind), id))
                     }
                 }
-                val interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true
-                val hasCountdown = (upcoming.asSequence() + square.asSequence()).any { WidgetAppearance.read(app, it).showCountdown } ||
-                    hub.any { id -> WidgetAppearance.read(app, id).let { it.showCountdown && (it.shows(WidgetAppearance.HubModule.COUNTDOWN) ||
-                        it.shows(WidgetAppearance.HubModule.UPCOMING)) } }
-                schedule(app, snapshot.nextRefresh(now, interactive, hasCountdown, timeline.isNotEmpty()))
             } catch (_: Exception) {
                 // A launcher may remove a widget during refresh; never crash the app.
             } finally {
-                pending?.finish()
+                // Keep the broadcast alive through recovery after a restart. Prayer ticks
+                // never re-arm the independent, once-per-timetable notification.
+                if (restoreReminder) TimetableReminder.refresh(app, pending) else pending?.finish()
             }
-        }
-    }
-
-    /** One non-wakeup, inexact alarm. No permission or idle wakeups; the host can delay delivery. */
-    private fun schedule(context: Context, at: Instant?) {
-        val alarm = context.getSystemService(AlarmManager::class.java) ?: return
-        val operation = PendingIntent.getBroadcast(context, 1,
-            Intent(context, DailyTimetableWidget::class.java).setAction(SCHEDULED_ACTION),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        alarm.cancel(operation)
-        if (at != null) {
-            alarm.set(AlarmManager.RTC, maxOf(at.toEpochMilli(), System.currentTimeMillis() + 500L), operation)
         }
     }
 
@@ -146,7 +135,7 @@ object WidgetUpdater {
                     }
                 }
             }.getOrDefault(false)
-            if (success) refresh(app)
+            if (success) refresh(app, restoreReminder = true)
             android.os.Handler(android.os.Looper.getMainLooper()).post { complete(success) }
         }
     }
@@ -263,6 +252,12 @@ object WidgetUpdater {
         view.setOnClickPendingIntent(R.id.widget_refresh, refresh)
     }
 
+    // A launcher can reuse the previous layout, including its old multi-line refresh label.
+    internal fun resetRefreshLabel(view: RemoteViews) {
+        view.setTextViewText(R.id.widget_refresh, "↻")
+        view.setContentDescription(R.id.widget_refresh, "Refresh prayer widget")
+    }
+
     private fun base(view: RemoteViews, colors: WidgetColors) {
         view.setInt(R.id.widget_body, "setBackgroundResource", colors.background)
         view.setTextColor(R.id.widget_mosque, colors.ink)
@@ -309,8 +304,7 @@ object WidgetUpdater {
             styleInsets(context, heightDp)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
             val showMosque = appearance.showMosque && snapshot.mosque.isNotEmpty()
-            WidgetCoverage.label(context, this, snapshot.coverage, colors.accent, (widthDp.takeIf { it > 0 } ?: 286) - 80f,
-                R.id.widget_header_spacer, reserve = true)
+            setViewVisibility(R.id.widget_header_spacer, View.INVISIBLE)
             val width = (widthDp.takeIf { it > 0 } ?: 286).toFloat()
             val bonus = WidgetSizing.metadataBonus(WidgetSizing.MetadataHost.DAILY, widthDp, heightDp)
             val dateSp = when {
@@ -415,8 +409,9 @@ object WidgetUpdater {
         }
 
     internal fun upcomingViews(context: Context, snapshot: WidgetSnapshot, widthDp: Int = 0, heightDp: Int = 0, appearance: WidgetAppearance = WidgetAppearance()): RemoteViews {
-        val plan = WidgetLayoutPolicy.upcoming(widthDp, heightDp,
-            appearance.showCountdown && snapshot.jamaatCountdown != null && snapshot.status.isEmpty())
+        val base = WidgetTiming.base(context, snapshot.jamaatTarget,
+            appearance.showCountdown && snapshot.jamaatDisplay != null && snapshot.status.isEmpty() && !snapshot.stale)
+        val plan = WidgetLayoutPolicy.upcoming(widthDp, heightDp, base != null)
         val compact = plan.compact
         val layout = if (compact) R.layout.widget_upcoming else R.layout.widget_upcoming_expanded
         return RemoteViews(context.packageName, layout).apply {
@@ -425,8 +420,6 @@ object WidgetUpdater {
             val eventDate = jamaat?.date?.takeIf { it == salah?.date } ?: snapshot.date
             val colors = WidgetColors.resolve(context, appearance.theme)
             common(this, snapshot, eventDate, appearance, colors)
-            WidgetCoverage.label(context, this, snapshot.coverage, colors.accent,
-                (plan.dateWidth - 96f).coerceIn(56f, 112f))
             styleInsets(context, heightDp)
             setViewVisibility(R.id.widget_refresh, if (plan.showRefresh) View.VISIBLE else View.GONE)
             val hasMosque = appearance.showMosque && snapshot.mosque.isNotEmpty()
@@ -452,17 +445,18 @@ object WidgetUpdater {
             // Separate labels from the time fields so the countdown cannot shrink
             // one prayer time relative to the other. Both time fields share equal
             // width, height, gravity axis and font weight.
-            val primaryBase = label(jamaat, "Jamaat", "Next Jamaat")
-            val countdown = snapshot.jamaatCountdown?.takeIf { appearance.showCountdown }?.let { "in ~$it" }
-            val fullPrimaryLabel = primaryBase + (countdown?.let { " · $it" } ?: "")
-            val primaryLabel = if (plan.inlineCountdown && fitSp(context, fullPrimaryLabel,
-                plan.cellWidth, plan.labelHeight, 13, typography = appearance.typography, minimumPreferred = 12) >= 12f)
-                fullPrimaryLabel else primaryBase
+            val primaryLabel = label(jamaat, "Jamaat", "Next Jamaat")
+            val withClock = "$primaryLabel · ${WidgetTiming.SAMPLE}"
+            val inlineSp = fitSp(context, withClock, plan.cellWidth - 2, plan.labelHeight,
+                plan.labelCap, typography = appearance.typography, minimumPreferred = 12)
+            val inline = plan.inlineCountdown && inlineSp >= 12f
+            WidgetTiming.bind(this, R.id.widget_inline_countdown, base?.takeIf { inline }, " · %s")
+            setTextColor(R.id.widget_inline_countdown, colors.accent)
+            font(R.id.widget_inline_countdown, inlineSp)
             if (!compact) {
-                setViewVisibility(R.id.widget_next_countdown, if (plan.countdownFooter) View.VISIBLE else View.GONE)
-                setTextViewText(R.id.widget_next_countdown, countdown.orEmpty())
+                WidgetTiming.bind(this, R.id.widget_next_countdown, base?.takeIf { plan.countdownFooter }, "in %s")
                 setTextColor(R.id.widget_next_countdown, colors.muted)
-                font(R.id.widget_next_countdown, fitSp(context, countdown.orEmpty(),
+                font(R.id.widget_next_countdown, fitSp(context, "in ${WidgetTiming.SAMPLE}",
                     plan.cellWidth * 2, 20f, 15, typography = appearance.typography))
             }
             val secondaryLabel = label(salah, "begins", "Next Salah")
@@ -479,7 +473,7 @@ object WidgetUpdater {
             val labelCap = plan.labelCap
             val size = minOf(fitSp(context, jamaat?.time ?: "—", w, valueH, timeCap, true, typography = appearance.typography, minimumPreferred = 24),
                 fitSp(context, salah?.time ?: "—", w, valueH, timeCap, true, typography = appearance.typography, minimumPreferred = 24))
-            val primarySp = fitSp(context, primaryLabel, w, labelH, labelCap, typography = appearance.typography, minimumPreferred = 12)
+            val primarySp = if (inline) inlineSp else fitSp(context, primaryLabel, w, labelH, labelCap, typography = appearance.typography, minimumPreferred = 12)
             val secondarySp = fitSp(context, secondaryLabel, w, labelH, labelCap, typography = appearance.typography, minimumPreferred = 12)
             // At short heights the two-line data pair is the simpler representation:
             // do not squeeze the hero or its labels into unreadable sizes.
@@ -490,15 +484,14 @@ object WidgetUpdater {
                 setTextViewText(R.id.widget_status, summary)
                 setViewVisibility(R.id.widget_status, View.VISIBLE)
                 font(R.id.widget_status, 12f)
-                setContentDescription(R.id.widget_status, "$summary. $fullPrimaryLabel")
+                setContentDescription(R.id.widget_status, "$summary. $primaryLabel")
             }
             font(R.id.widget_next_jamaat, size.coerceAtLeast(minimumTime))
             font(R.id.widget_next_salah, size.coerceAtLeast(minimumTime))
             font(R.id.widget_next_jamaat_label, primarySp.coerceAtLeast(12f))
             font(R.id.widget_next_salah_label, secondarySp.coerceAtLeast(12f))
 
-            setContentDescription(R.id.widget_next_jamaat, "$fullPrimaryLabel, ${jamaat?.time ?: "—"}, ${jamaat?.date ?: eventDate}." +
-                if (appearance.showCountdown && snapshot.jamaatCountdown != null) " Estimate as of ${snapshot.updated}" else "")
+            setContentDescription(R.id.widget_next_jamaat, "$primaryLabel, ${jamaat?.time ?: "—"}, ${jamaat?.date ?: eventDate}.")
             setContentDescription(R.id.widget_next_salah, "$secondaryLabel, ${salah?.time ?: "—"}, ${salah?.date ?: eventDate}")
             attachActions(context, this, UpcomingPrayerWidget::class.java)
         }
@@ -540,17 +533,18 @@ object WidgetUpdater {
             setViewVisibility(R.id.widget_updated, if (stale) View.VISIBLE else View.GONE)
             val label = event?.let { "${it.name} Jamaat" } ?: "Next Jamaat"
             val time = event?.time ?: "—"
-            val countdown = snapshot.jamaatCountdown?.takeIf { appearance.showCountdown }?.let { "in ~$it" }
+            val base = WidgetTiming.base(context, snapshot.jamaatTarget,
+                appearance.showCountdown && event != null && !snapshot.stale)
             val labelSp = fitSp(context, label, width, 26f, WidgetSizing.squareLabelCap(heightDp),
                 typography = appearance.typography, minimumPreferred = 12).coerceAtLeast(12f)
-            val countdownSp = fitSp(context, countdown.orEmpty(), width, 26f, WidgetSizing.squareCountdownCap(heightDp),
+            val countdownSp = fitSp(context, "in ${WidgetTiming.SAMPLE}", width, 26f, WidgetSizing.squareCountdownCap(heightDp),
                 typography = appearance.typography, minimumPreferred = 12)
             // Reserve a full measured line and 4dp gap for each optional role. The
             // smallest launcher bounds cannot fit a 48dp action plus all event lines.
             val labelBudget = labelSp * context.resources.configuration.fontScale * 1.25f + 4f
             val countdownBudget = countdownSp * context.resources.configuration.fontScale * 1.25f + 4f
             val showLabel = body >= labelBudget + 32f
-            val showCountdown = showLabel && countdown != null && countdownSp >= 12f &&
+            val showCountdown = showLabel && base != null && countdownSp >= 12f &&
                 body >= labelBudget + countdownBudget + 32f
             val timeBudget = body - (if (showLabel) labelBudget else 4f) -
                 (if (showCountdown) countdownBudget else 0f)
@@ -571,14 +565,13 @@ object WidgetUpdater {
             setViewVisibility(R.id.widget_square_label, if (showLabel) View.VISIBLE else View.GONE)
             setTextViewText(R.id.widget_square_time, time)
             font(R.id.widget_square_time, timeSp.coerceAtLeast(24f))
-            setTextViewText(R.id.widget_square_countdown, countdown.orEmpty())
+            WidgetTiming.bind(this, R.id.widget_square_countdown, base?.takeIf { showCountdown && status.isEmpty() }, "in %s")
             setTextColor(R.id.widget_square_countdown, colors.muted)
             font(R.id.widget_square_countdown, countdownSp.coerceAtLeast(12f))
-            setViewVisibility(R.id.widget_square_countdown, if (showCountdown) View.VISIBLE else View.GONE)
-            val description = "$label, $time, $date. ${countdown?.let { "Approximate countdown $it as of ${snapshot.updated}" } ?: ""}"
+            val description = "$label, $time, $date."
             setContentDescription(R.id.widget_events, description)
             setContentDescription(R.id.widget_status, if (canShowHero || event == null) status else description)
-            WidgetCoverage.refreshLabel(this, snapshot.coverage)
+            resetRefreshLabel(this)
             attachActions(context, this, SquareJamaatWidget::class.java)
         }
 
@@ -623,10 +616,7 @@ object WidgetUpdater {
             R.layout.widget_jamaat_strip_both else R.layout.widget_jamaat_strip).apply {
             val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
             val dated = snapshot.dailyDate.isNotEmpty() && snapshot.dailyDate != snapshot.date
-            val warning = snapshot.coverage?.takeUnless { it.ended }
-            val sideNotice = warning != null && !dated && heightDp < 112
-            val headerNotice = warning != null && !sideNotice
-            val plan = WidgetLayoutPolicy.strip(widthDp, heightDp, both, dated || headerNotice)
+            val plan = WidgetLayoutPolicy.strip(widthDp, heightDp, both, dated)
             val narrow = plan.fallback
             val beginningOnly = appearance.stripContent == WidgetAppearance.StripContent.BEGINNING
             val title = if (both) "Begins / Jamaat" else if (beginningOnly) "Begins" else "Jamaat"
@@ -639,10 +629,7 @@ object WidgetUpdater {
             val showDate = hasRows && !narrow && dated
             setTextViewText(R.id.widget_mosque, if (showDate) snapshot.dailyDate else "")
             setViewVisibility(R.id.widget_mosque, if (showDate) View.VISIBLE else View.GONE)
-            WidgetCoverage.label(context, this, warning?.takeIf { headerNotice }, colors.accent, 110f)
-            WidgetCoverage.label(context, this, warning?.takeIf { sideNotice }, colors.accent, 34f,
-                R.id.widget_short_coverage, stacked = true)
-            setViewVisibility(R.id.widget_strip_header, if (showDate || plan.showRefresh || headerNotice) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_strip_header, if (showDate || plan.showRefresh) View.VISIBLE else View.GONE)
             font(R.id.widget_refresh, 15f)
             setViewVisibility(R.id.widget_refresh, if (plan.showRefresh) View.VISIBLE else View.GONE)
 
@@ -674,7 +661,7 @@ object WidgetUpdater {
             // Keep an ink-free gutter between adjacent columns even if every time fits.
             // The 4dp layout gutter plus 2dp measurement reserve prevents a continuous
             // string of bold digits on dense launchers.
-            val cellWidth = plan.cellWidth - if (sideNotice) 34f / 5 else 0f
+            val cellWidth = plan.cellWidth
             val labelCap = plan.labelCap
             val timeCap = plan.timeCap
             val allTimes = snapshot.rows.flatMap { row ->
@@ -685,34 +672,20 @@ object WidgetUpdater {
             fun formatted(value: String) = stripTime(value, split)
             val labelHeight = plan.labelHeight
             val timeHeight = plan.timeHeight
-            fun displayName(name: String, state: WidgetSnapshot.RowState?): String {
-                val full = stripName(name, state)
-                if (!sideNotice || fitSp(context, full, cellWidth, labelHeight, 12, true) >= 12f) return full
-                return stripName(when (name) {
-                    "Maghrib" -> "Mag."
-                    "Jumu'ah" -> "Jum."
-                    "Dhuhr" -> if (full == name) name else "Dhu."
-                    else -> name
-                }, state)
-            }
             val labelSize = snapshot.rows.minOfOrNull { row ->
                 val state = if (beginningOnly) row.beginningState else row.state
-                fitSp(context, displayName(row.name, state), cellWidth, labelHeight, labelCap, true, typography = appearance.typography, minimumPreferred = 12)
+                fitSp(context, stripName(row.name, state), cellWidth, labelHeight, labelCap, true, typography = appearance.typography, minimumPreferred = 12)
             } ?: 12f
             val minimumTime = if (both || allTimes.any { it.contains(' ') }) 10f else 14f
             val valueSize = allTimes.minOfOrNull { time ->
                 fitSp(context, formatted(time), cellWidth, timeHeight, timeCap, true, if (split) 2 else 1, appearance.typography, minimumTime.toInt())
             } ?: 12f
-            val fallbackRequired = labelSize < 12f || valueSize < minimumTime
-            if (sideNotice && (!hasRows || narrow || fallbackRequired)) {
-                setTextViewText(R.id.widget_status, "${warning?.notice}\n$fallback")
-            }
-            if (hasRows && !narrow && fallbackRequired) {
+            if (hasRows && !narrow && (labelSize < 12f || valueSize < minimumTime)) {
                 setViewVisibility(R.id.widget_events, View.GONE)
                 setViewVisibility(R.id.widget_status, View.VISIBLE)
                 setContentDescription(R.id.widget_status, "$fallback. Resize for all five prayers.")
                 setViewVisibility(R.id.widget_mosque, View.GONE)
-                setViewVisibility(R.id.widget_strip_header, if (plan.showRefresh || headerNotice) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.widget_strip_header, if (plan.showRefresh) View.VISIBLE else View.GONE)
             }
             val columns = intArrayOf(R.id.widget_strip_column_0, R.id.widget_strip_column_1,
                 R.id.widget_strip_column_2, R.id.widget_strip_column_3, R.id.widget_strip_column_4)
@@ -726,7 +699,7 @@ object WidgetUpdater {
                 setTextColor(labels[i], if (selected) colors.highlightInk else ink(state))
                 setInt(ids[i], "setBackgroundResource", 0)
                 setTextColor(ids[i], if (selected) colors.highlightInk else ink(state))
-                setTextViewText(labels[i], displayName(name, state))
+                setTextViewText(labels[i], stripName(name, state))
                 setTextViewText(ids[i], formatted(time))
                 font(labels[i], labelSize.coerceAtLeast(12f))
                 font(ids[i], valueSize.coerceAtLeast(minimumTime))
@@ -758,9 +731,10 @@ object WidgetUpdater {
             val requestedDaily = appearance.shows(WidgetAppearance.HubModule.DAILY)
             val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
             val beginningOnly = appearance.stripContent == WidgetAppearance.StripContent.BEGINNING
-            val estimate = snapshot.jamaatCountdown?.takeIf { appearance.showCountdown && snapshot.jamaatDisplay != null }
+            val base = WidgetTiming.base(context, snapshot.jamaatTarget,
+                appearance.showCountdown && snapshot.jamaatDisplay != null && !snapshot.stale)
             val plan = WidgetLayoutPolicy.hub(widthDp, heightDp, requestedUp, requestedTimer,
-                requestedStrip, requestedDaily && snapshot.rows.isNotEmpty(), both, estimate != null,
+                requestedStrip, requestedDaily && snapshot.rows.isNotEmpty(), both, base != null,
                 snapshot.stale && snapshot.updated.isNotEmpty(), context.resources.configuration.fontScale)
             val up = plan.upcoming
             val timer = plan.countdown
@@ -783,25 +757,21 @@ object WidgetUpdater {
             visible(R.id.hub_strip_one, strip && !both)
             visible(R.id.hub_strip_both, strip && both)
             visible(R.id.hub_daily, daily)
-            visible(R.id.hub_upcoming_estimate, plan.estimate)
+            WidgetTiming.bind(this, R.id.hub_upcoming_estimate, base?.takeIf { active && plan.estimate }, "Next Jamaat · in %s")
+            WidgetTiming.bind(this, R.id.hub_countdown_time, base?.takeIf { active && timer }, "in %s")
+            visible(R.id.hub_published_time, timer && base == null)
             visible(R.id.hub_compact_notice, plan.compact)
             val width = (widthDp - 24).coerceAtLeast(48).toFloat()
             val headerWidth = (width - 96).coerceAtLeast(20f)
             val bonus = WidgetSizing.metadataBonus(WidgetSizing.MetadataHost.HUB, widthDp, heightDp)
             font(R.id.widget_mosque, fitSp(context, "My Mosque", headerWidth, 21f, 14 + bonus, true))
-            val noticeWidth = (headerWidth - 85f).coerceIn(56f, 110f)
-            WidgetCoverage.label(context, this, snapshot.coverage, colors.accent, noticeWidth)
-            val dateWidth = if (snapshot.coverage != null) headerWidth - noticeWidth - 6f else headerWidth
-            font(R.id.widget_date, fitSp(context, date, dateWidth, 18f, 12 + bonus))
+            font(R.id.widget_date, fitSp(context, date, headerWidth, 18f, 12 + bonus))
             val compactNotice = "Compact view · resize for all sections"
             setTextViewText(R.id.hub_compact_notice, compactNotice)
             setTextColor(R.id.hub_compact_notice, colors.muted)
             font(R.id.hub_compact_notice, fitSp(context, compactNotice, width, 16f, 11))
-            val estimateText = estimate?.let { "Next Jamaat · in ~$it" } ?: ""
-            setTextViewText(R.id.hub_upcoming_estimate, estimateText)
             setTextColor(R.id.hub_upcoming_estimate, colors.accent)
-            font(R.id.hub_upcoming_estimate, fitSp(context, estimateText, width, 18f, 13))
-            setContentDescription(R.id.hub_upcoming_estimate, "Approximate next Jamaat countdown $estimateText as of ${snapshot.updated}")
+            font(R.id.hub_upcoming_estimate, fitSp(context, "Next Jamaat · in ${WidgetTiming.SAMPLE}", width, 18f, 13))
             val stripWeight = plan.stripWeight
             fun section(w: Float) = plan.section(w)
             fun cell(id: Int, text: CharSequence, sp: Float, ink: Int = colors.ink) {
@@ -837,20 +807,24 @@ object WidgetUpdater {
             }
             if (active && timer) {
                 val event = snapshot.jamaatDisplay
-                val countdown = snapshot.jamaatCountdown?.takeIf { appearance.showCountdown && event != null }
                 val title = label(event, "Next Jamaat", "Jamaat") +
-                    (event?.time?.takeIf { countdown != null }?.let { " · $it" } ?: "")
-                val value = countdown?.let { "in ~$it" } ?: event?.time ?: "—"
+                    (event?.time?.takeIf { base != null }?.let { " · $it" } ?: "")
+                val value = if (base != null) "in ${WidgetTiming.SAMPLE}" else event?.time ?: "—"
                 val h = section(2.5f)
                 val labelCap = WidgetSizing.grow(13, 17, h, 46f, 10f)
                 // A dedicated countdown module is a primary value, unlike a small
                 // supporting estimate; use its allotted space instead of a 14sp cap.
-                val timerCap = if (countdown != null) WidgetSizing.grow(20, 34, h, 48f, 5f)
+                val timerCap = if (base != null) WidgetSizing.grow(20, 34, h, 48f, 5f)
                     else WidgetSizing.grow(34, 48, h, 48f, 5f)
                 cell(R.id.hub_countdown_label, title, fitSp(context, title, width, h * 0.4f, labelCap, typography = appearance.typography), colors.accent)
-                cell(R.id.hub_countdown_time, value, fitSp(context, value, width, h * 0.6f, timerCap, true, typography = appearance.typography))
-                setContentDescription(R.id.hub_countdown_time, "$title, $value" +
-                    if (countdown != null) ", approximate countdown as of ${snapshot.updated}" else "")
+                val sp = fitSp(context, value, width, h * 0.6f, timerCap, true, typography = appearance.typography)
+                if (base != null) {
+                    font(R.id.hub_countdown_time, sp)
+                    setTextColor(R.id.hub_countdown_time, colors.ink)
+                } else {
+                    cell(R.id.hub_published_time, value, sp)
+                    setContentDescription(R.id.hub_published_time, "$title, $value")
+                }
             }
             if (active && strip) {
                 val labels = snapshot.rows.map { row ->

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail the build if app or merged manifest requests permissions or enables backups."""
+"""Fail the build if app or merged manifest requests unapproved permissions or enables backups."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -22,6 +22,10 @@ def inspect(path: Path) -> None:
     overlay = path == ROOT / 'app/src/debug/AndroidManifest.xml'
     preview = overlay or package == PREVIEW
     allowed = (UPDATE_PERMISSIONS if preview else set()) | ({internal_receiver} if package else set())
+    if not overlay:
+        for permission in ("android.permission.SCHEDULE_EXACT_ALARM", "android.permission.POST_NOTIFICATIONS"):
+            allowed.add(permission)
+            assert grants.count(permission) == 1, f'{path}: expected exactly one {permission}'
     unexpected = [name for name in grants if name not in allowed]
     if preview:
         assert UPDATE_PERMISSIONS <= set(grants), f'{path}: missing approved Preview updater permissions'

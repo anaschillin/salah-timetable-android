@@ -25,9 +25,9 @@
             android:layout_marginTop="4dp" android:gravity="center" android:textColor="@color/widget_ink" android:includeFontPadding="false"
             android:textSize="34sp" android:textStyle="bold" android:fontFeatureSettings="tnum"
             android:maxLines="1" android:breakStrategy="simple"/>
-        <TextView android:id="@+id/widget_square_countdown" android:layout_width="match_parent" android:layout_height="wrap_content"
+        <Chronometer android:id="@+id/widget_square_countdown" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="4dp" android:gravity="center" android:textColor="@color/widget_muted" android:includeFontPadding="false"
-            android:textSize="14sp" android:maxLines="1" android:breakStrategy="simple"/>
+            android:textSize="14sp" android:maxLines="1" android:breakStrategy="simple" android:countDown="true"/>
     </LinearLayout>
 </LinearLayout>
         <TextView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_gravity="top|end" android:layout_height="48dp"
