@@ -7,9 +7,15 @@
             <TextView android:id="@+id/widget_mosque" android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false"
                 android:ellipsize="end" android:maxLines="1"/>
-            <TextView android:id="@+id/mosque_full_stamp" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:gravity="end" android:textSize="11sp" android:includeFontPadding="false"
-                android:maxLines="2" android:fontFeatureSettings="tnum"/>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="vertical" android:gravity="end">
+                <TextView android:id="@+id/mosque_full_stamp" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:gravity="end" android:textSize="11sp" android:includeFontPadding="false"
+                    android:maxLines="2" android:fontFeatureSettings="tnum"/>
+                <Chronometer android:id="@+id/mosque_full_clock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:countDown="true" android:visibility="gone" android:includeFontPadding="false"
+                    android:maxLines="1" android:fontFeatureSettings="tnum"/>
+            </LinearLayout>
         </LinearLayout>
         <LinearLayout android:id="@+id/mosque_compact_header" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">

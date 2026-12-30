@@ -26,7 +26,7 @@ class MosqueWidgetModelTest {
         assertEquals(0, early.nextIndex)
         assertEquals("Fajr Jamaat 07:00", early.headline)
         assertEquals("Fajr begins 06:09", early.subline)
-        assertEquals("~6h", early.countdown)
+        assertEquals(Duration.ofMinutes(361), Duration.between(early.now, early.next!!.jamaatAt))
         assertEquals(listOf(null, "6h", "2h", "1h 1m", "2h 14m"), early.gapLabels)
         assertEquals(59f / 420f, early.progress!!, .0001f)
         val between = model("06:30")
@@ -59,13 +59,15 @@ class MosqueWidgetModelTest {
         assertNull(d.gapLabels[3])
         assertEquals("—", d.cells[2].jamaat)
     }
-    @Test fun countdownRoundsAtSpecifiedBoundaries() {
-        fun m(minutes: Long) = MosqueWidgetModel.countdown(Duration.ofMinutes(minutes))
-        assertEquals("<5m", m(4))
-        assertEquals("~5m", m(5))
-        assertEquals("~10m", m(8))
-        assertEquals("~90m", m(89))
-        assertEquals("~2h", m(90))
-        assertEquals("~6h", m(361))
+    @Test fun countdownTargetsPreserveExactDurationsAtFormerRoundingBoundaries() {
+        val fajr = Instant.parse("2026-12-28T07:00:00Z")
+        val table = Timetable(listOf(DayRow(date, times)), "test")
+        for (minutes in listOf(4L, 5L, 8L, 89L, 90L, 361L)) {
+            val at = fajr.minusSeconds(minutes * 60)
+            val live = MosqueWidgetModel.create(table, zone, at, true).jamaat
+            assertEquals(fajr, live.next!!.jamaatAt)
+            assertEquals(Duration.ofMinutes(minutes), Duration.between(live.now, live.next!!.jamaatAt))
+            assertEquals(fajr, WidgetSnapshot.create(table, "Test", zone, at, true).jamaatTarget)
+        }
     }
 }

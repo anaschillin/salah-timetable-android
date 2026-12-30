@@ -2,6 +2,11 @@ package io.github.anaschillin.salah.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.view.Gravity
@@ -145,6 +150,21 @@ internal class SettingsPane(
         toggle(formats, "Use 24-hour clock", "use_24h")
         val widgets = group(root, "Home-screen widgets")
         action(widgets, "Manage widgets") { WidgetConfigActivity.showPicker(activity) }
+        if (Build.VERSION.SDK_INT >= 31) {
+            info(widgets, "Allow Alarms & reminders for live widget countdowns and timely prayer changes. " +
+                "Without access, widgets show published times and highlights may update later. No sound or notification is sent.")
+            action(widgets, "Alarms & reminders") {
+                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + activity.packageName))
+                try {
+                    activity.startActivity(intent)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(activity, "Open Alarms & reminders in Android settings.", Toast.LENGTH_LONG).show()
+                } catch (_: SecurityException) {
+                    Toast.makeText(activity, "Android blocked the settings screen.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         val source = group(root, "Approved timetable")
         if (table == null) info(source, "No approved timetable. Import a supported local PDF.")
         else {

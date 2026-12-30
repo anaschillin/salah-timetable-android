@@ -111,7 +111,7 @@ class WidgetConfigStartupTest {
                 assertTrue(large.isChecked)
                 val expected = when (kind) {
                     WidgetKind.DAILY, WidgetKind.STRIP -> "Dim passed prayers"
-                    else -> "Show approximate countdown"
+                    else -> "Show live countdown when available"
                 }
                 val toggle = views.filterIsInstance<MaterialSwitch>().single { it.text.toString() == expected }
                 toggle.performClick()

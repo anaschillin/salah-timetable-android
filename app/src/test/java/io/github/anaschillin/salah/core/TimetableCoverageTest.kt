@@ -15,22 +15,28 @@ class TimetableCoverageTest {
     @Test fun warningsUseInclusiveMosqueLocalDatesAndExpireAfterFinalDay() {
         val zone = ZoneId.of("Asia/Dubai")
         fun at(instant: String) = WidgetSnapshot.create(table, "Test", zone, Instant.parse(instant), true)
-        assertNull(at("2026-12-17T19:59:59Z").coverage)
-        val first = at("2026-12-17T20:00:00Z")
-        assertEquals("Timetable ends Thu 31 Dec. Import the next one.", first.coverage?.message)
-        assertEquals("Ends Thu 31 Dec", first.coverage?.notice)
+        fun today(instant: String) = TimetableCoverage.noticeFor(table, Instant.parse(instant).atZone(zone).toLocalDate())
+        for (before in listOf("2026-12-17T19:59:59Z", "2026-12-17T20:00:00Z", "2026-12-23T19:59:59Z")) {
+            assertNull(today(before))
+            assertNull(at(before).coverage)
+        }
+        val midnight = "2026-12-23T20:00:00Z"
+        val first = at(midnight)
+        assertEquals("Timetable ends Thu 31 Dec. Import the next one.", today(midnight)?.message)
+        assertNull(first.coverage)
         assertEquals("06:08", first.rows.first().beginning)
         assertEquals("07:00", first.jamaatDisplay?.time)
         assertEquals("", first.status)
         val last = at("2026-12-31T19:59:59Z")
-        assertEquals(false, last.coverage?.ended)
+        assertEquals(false, today("2026-12-31T19:59:59Z")?.ended)
+        assertNull(last.coverage)
         assertEquals(Instant.parse("2026-12-31T20:00:00Z"), last.nextBoundary)
         val expired = at("2026-12-31T20:00:00Z")
         assertEquals("Timetable ended. Import a new one.", expired.coverage?.message)
         assertTrue(expired.rows.isEmpty())
         assertNull(expired.salahDisplay)
         assertNull(expired.jamaatDisplay)
-        assertNull(expired.jamaatCountdown)
+        assertNull(expired.jamaatTarget)
         assertNull(expired.nextBoundary)
     }
 
@@ -39,7 +45,8 @@ class TimetableCoverageTest {
         val gap = WidgetSnapshot.create(partial, "Test", ZoneId.of("Europe/London"),
             Instant.parse("2026-12-23T12:00:00Z"), true)
         assertEquals("No approved times for this date", gap.status)
-        assertEquals(false, gap.coverage?.ended)
+        assertNull(gap.coverage)
+        assertEquals(false, TimetableCoverage.noticeFor(partial, end.minusDays(2))?.ended)
         assertTrue(gap.rows.isEmpty())
     }
 }

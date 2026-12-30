@@ -24,20 +24,16 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 
 ### W1 — Event-driven refresh and automatic transitions
 
-Validate the permission-free inexact scheduling implementation on physical launchers. Reuse the existing approved timetable model; keep next Salah and next Jamaat independent. Exact transition delivery is not guaranteed.
+Validate the single non-waking RTC alarm on physical launchers. Keep next Salah and next Jamaat independent. Exercise both exact scheduling and the ten-minute window when special access is unavailable.
 
-- Determine the next relevant published event or mosque-local midnight, whichever occurs first. Recompute on delivery using current time and approved data, not cached target assumptions.
-- Investigate Android-supported scheduling mechanisms and their delivery, battery and permission constraints before choosing one. Prefer permission-free, inexact scheduling where practical; exact alarm access is a separate opt-in decision, not assumed as part of this roadmap.
-- Recalculate after import/replacement/deletion, settings or timezone changes, clock changes, device reboot where supported and necessary, and widget add/remove/resize. Cancel obsolete schedules when no widgets remain. No idle wakeups or foreground service; best-effort one-shot minute refreshes are requested only when an upcoming or square countdown widget exists and the screen is interactive; My Mosque additionally requests a best-effort 15-minute refresh while installed. Reboot rescheduling without a boot permission depends on the launcher or app being restarted.
-- Handle delayed or skipped callbacks, Doze, Samsung battery restrictions, DST gaps/overlaps, day rollover and end-of-coverage. After Isha, show tomorrow's published Fajr only if the next civil day's row and event are known.
-
-**Acceptance:** transition each event independently; stale callbacks cannot restore obsolete values; Friday/next-day rollover and changed Jamaat times use the approved row. Device tests show actual scheduling behaviour rather than promising exact or guaranteed refresh. No new permission without review and privacy-CI coverage.
+- With access granted and battery saver off, check a screen-on transition within five seconds. Repeat after a screen-off boundary and check within five seconds of unlocking. Record delayed callbacks under Doze and Samsung battery restrictions.
+- Verify rescheduling after access is granted, clock/timezone changes, app upgrades, import, replacement, deletion, widget resize and the first widget update after reboot. Confirm cancellation after the last widget is removed. No boot permission or wake-up alarm is used.
+- Check DST gaps and overlaps, Friday, Isha rollover and expiry. Confirm callbacks always use the current approved data.
 
 ### W2 — Live countdowns
 
-- Validate the approximate hours/minutes (e.g. `in ~18 min` or `in ~1 h 25 min`) Jamaat countdown and explore reliable live countdown alternatives. Show the published event date explicitly when not today; normal headers omit the timestamp, while the estimate remains labelled and read failures expose the last successful refresh if known.
-- Investigate native RemoteViews Chronometer countdown support (including launcher/API differences) and use a monotonic time base where appropriate. Do not run per-second app background jobs. Validate how counters behave when clock/timezone changes, the display sleeps or the launcher delays refreshing.
-- Integrate with W1: a countdown must stop or transition safely when a target is reached. Never display a negative countdown, continue counting an expired event as upcoming, or imply a new event if its published value is unavailable. If reliable rollover cannot be achieved, retain static times and an honest snapshot label.
+- Verify native countdowns on compact and expanded upcoming, square, dashboard and My Mosque widgets, including both timeline focuses. Confirm no frozen or persistent negative clock, no minute alarm and no new app background loop.
+- Decline access and check published times remain visible without a countdown. Grant access in Settings and confirm clocks resume. Check revocation and the next widget refresh after restarting the app. Confirm there are no repeated prompts.
 - Consider non-colour-only urgent emphasis in the final 10 minutes (e.g. amber and a label), with adequate contrast; make this optional.
 
 **Acceptance:** verify before/at/after target, overdue refresh, midnight, DST, time changes, missing/expired data, screen-off/resume, manual refresh, 12/24-hour preference, and Samsung/stock Android launcher behaviour. Countdown urgency must stay meaningful under large text and accessibility settings.
@@ -46,7 +42,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 - Differentiate a stale rendered snapshot from missing/expired approved source coverage and from storage/read failures. A local annual PDF is not inherently stale merely because it was imported months ago.
 - Verify the conditional last-successful timestamp and retry on read failures. Investigate missed-refresh detection and ways to signal a stale host snapshot without relying on app execution. Investigate host-side expiry limitations: if background execution is suspended, do not promise that a stale banner appears automatically.
-- Verify the 13-day warning, final day, expiry and renewal on all six widgets on a launcher. Check compact and expanded layouts for readable end dates, preserved prayer times and removal of the warning after import. Verify that expired widgets open the app and show no times after refresh.
+- On all six widgets, check compact and expanded placements during the last week and on the final day. Verify that expiry labels stay off the widgets, refresh actions remain usable and published times and tomorrow dates fit. After expiry, verify that the import prompt opens the app and replaces all times and clocks until renewal.
 
 **Acceptance:** simulate missed refresh, date change, failed database load, deletion, replacement, expired annual coverage and missing internal dates. Never silently fall back to fabricated prayer times.
 
