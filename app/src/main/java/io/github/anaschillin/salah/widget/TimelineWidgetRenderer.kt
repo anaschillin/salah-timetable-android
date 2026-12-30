@@ -237,14 +237,14 @@ internal object TimelineWidgetRenderer {
             // Move the visible single-line header closer to the timeline
             // within its unchanged 48dp action row, not by shrinking the hit area.
             val metadataInset = if (compactHeaderInset) (if (polishedMedium) 10 else 6) else 0
-            val refreshInset = if (compactHeaderInset && snapshot.coverage == null) (if (polishedMedium) 8 else 4) else 0
+            val refreshInset = if (compactHeaderInset) (if (polishedMedium) 8 else 4) else 0
             setInt(R.id.mosque_header, "setGravity", headerGravity or Gravity.START)
             setInt(R.id.mosque_full_header, "setGravity", headerGravity or Gravity.START)
             setViewPadding(R.id.mosque_full_header, 0, (metadataInset * density).toInt(), 0, 0)
             setInt(R.id.widget_refresh, "setGravity", headerGravity or Gravity.CENTER_HORIZONTAL)
             setViewPadding(R.id.widget_refresh, 0, (refreshInset * density).toInt(), 0, 0)
             visible(R.id.widget_refresh, plan.refresh)
-            WidgetCoverage.refreshLabel(this, snapshot.coverage)
+            WidgetUpdater.resetRefreshLabel(this)
             setTextColor(R.id.widget_refresh, colors.accent)
             val clockSp = fit(WidgetTiming.SAMPLE, headerWidth * .58f, 17f, 13)
             val showClock = tableVisible && base != null && legible(clockSp)
@@ -455,17 +455,14 @@ internal object TimelineWidgetRenderer {
             }
             setInt(R.id.widget_body, "setBackgroundResource", colors.background)
             visible(R.id.widget_refresh, refresh)
-            val warning = snapshot.coverage?.takeUnless { it.ended }
             if (combinedAction) {
-                val actionText = warning?.let { "Ends ${it.shortDate}" } ?: "↻"
-                text(R.id.mosque_short_refresh_icon, actionText, colors.accent,
-                    fit(actionText, 48f, 20f, 18).coerceAtLeast(4f))
+                text(R.id.mosque_short_refresh_icon, "↻", colors.accent,
+                    fit("↻", 48f, 20f, 18).coerceAtLeast(4f))
                 val modeText = if (jamaat) "Jamaat" else "Beginning"
                 setContentDescription(R.id.widget_refresh, "Refresh prayer widget · $modeText" +
-                    (if (contextText.isNotEmpty()) " · $contextText" else "") +
-                    (warning?.let { ". ${it.message}" } ?: ""))
+                    (if (contextText.isNotEmpty()) " · $contextText" else ""))
             } else {
-                WidgetCoverage.refreshLabel(this, warning)
+                WidgetUpdater.resetRefreshLabel(this)
                 setTextColor(R.id.widget_refresh, colors.accent)
                 visible(R.id.mosque_short_summary, !grid)
             }
@@ -501,11 +498,8 @@ internal object TimelineWidgetRenderer {
                 }
                 text(R.id.mosque_short_context, contextText.takeIf { legible(contextSp) }.orEmpty(), colors.accent, contextSp.takeIf { it > 0f } ?: 1f)
                 setContentDescription(R.id.mosque_short_context, if (d.tomorrow) d.dateLabel else contextText)
-                val prefix = if (combinedAction && warning != null) "↻ " else ""
-                val modeSp = if (prefix.isEmpty()) rowLabelSp else
-                    minOf(fit("↻ Beg.", labelWidth, labelHeight, 12), fit("↻ Jam.", labelWidth, labelHeight, 12))
-                text(R.id.mosque_begin_labels, prefix + "Beg.", colors.muted, modeSp)
-                text(R.id.mosque_jamaat_labels, prefix + "Jam.", colors.muted, modeSp)
+                text(R.id.mosque_begin_labels, "Beg.", colors.muted, rowLabelSp)
+                text(R.id.mosque_jamaat_labels, "Jam.", colors.muted, rowLabelSp)
                 setContentDescription(R.id.mosque_begin_labels, "Beginning")
                 setContentDescription(R.id.mosque_jamaat_labels, "Jamaat")
                 visible(R.id.mosque_begin_labels, beginning)

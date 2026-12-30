@@ -39,7 +39,7 @@ class ImportCoverageTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
-            var now = Instant.parse("2026-12-17T23:59:59Z")
+            var now = Instant.parse("2026-12-23T23:59:59Z")
             val dashboard = OfflineDashboard(activity, table, "My Mosque", zone, nowProvider = { now })
             val root = dashboard.view()
             assertFalse(labels(root).any { "Timetable ends" in it.text })

@@ -41,7 +41,7 @@ Open Settings in the fixed top bar for Appearance, Today layout and timeline foc
 
 ## Coverage reminders
 
-Today offers **Import PDF** from 13 days before the last saved date through the final day, using the mosque timezone. All six widgets show an end date, abbreviated on compact layouts. After the final day, Today and the widgets show “Timetable ended. Import a new one.” The Timetable tab still shows historical dates. A missing date inside the saved range stays a missing day. Widgets reflect changes on their next refresh and Android can delay that refresh. No notification is sent.
+Today offers **Import PDF** starting seven days before the last saved date through the final day, using the mosque timezone. The widgets keep the usual prayer times, dates and refresh controls throughout the week. They show no advance expiry message. After the final day, Today and the widgets show “Timetable ended. Import a new one.” The Timetable tab still shows historical dates. A missing date inside the saved range stays a missing day. Widgets reflect changes on their next refresh and Android can delay that refresh. No notification is sent.
 
 ## Home-screen widgets
 

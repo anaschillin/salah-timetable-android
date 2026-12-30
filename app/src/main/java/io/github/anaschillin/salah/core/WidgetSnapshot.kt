@@ -126,7 +126,7 @@ data class WidgetSnapshot(
                 compactEvent(live.nextBeginning), compactEvent(live.nextJamaat),
                 display(live.nextBeginning), display(live.nextJamaat), dailyDate.format(dateFormat), boundary,
                 mosqueWidget = MosqueWidgetModel.create(table, zone, now, use24Hour),
-                coverage = TimetableCoverage.noticeFor(table, today),
+                coverage = TimetableCoverage.noticeFor(table, today)?.takeIf { it.ended },
                 jamaatTarget = live.nextJamaat?.event?.at?.toInstant(),
                 beginningTarget = live.nextBeginning?.event?.at?.toInstant())
         }

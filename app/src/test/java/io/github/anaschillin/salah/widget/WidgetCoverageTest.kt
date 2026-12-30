@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import io.github.anaschillin.salah.R
 import io.github.anaschillin.salah.core.*
 import java.io.File
 import java.time.Instant
@@ -37,7 +38,7 @@ class WidgetCoverageTest {
         PrayerField.ASR_BEGIN to LocalTime.of(14, 9), PrayerField.ASR_JAMAAT to LocalTime.of(15, 0),
         PrayerField.MAGHRIB_BEGIN to LocalTime.of(15, 55), PrayerField.MAGHRIB_JAMAAT to LocalTime.of(15, 58),
         PrayerField.ISHA_BEGIN to LocalTime.of(18, 3), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
-    private val table = Timetable(listOf(DayRow(end, times)), "a".repeat(64))
+    private val table = Timetable((8L downTo 0L).map { DayRow(end.minusDays(it), times) }, "a".repeat(64))
     private val next = Timetable((1L..31L).map { DayRow(end.plusDays(it),
         times + (PrayerField.FAJR_JAMAAT to LocalTime.of(7, 5))) }, "b".repeat(64))
     private val renewed = Timetable.fromDatabase(table.rows + next.rows, table.sources + next.sources)
@@ -72,43 +73,71 @@ class WidgetCoverageTest {
         return root
     }
 
-    private fun checkWarning(root: View, name: String) {
+    private fun checkActive(root: View, name: String, expected: String = "07:00") {
         val labels = visible(root)
         val text = labels.joinToString(" ") { it.text.toString() }
-        assertTrue("$name must retain Fajr Jamaat: $text", "07:00" in text)
-        val notice = labels.firstOrNull { "Ends" in it.text }
-        assertNotNull("$name must warn about expiry: $text", notice)
-        val label = requireNotNull(notice)
+        assertFalse("$name shows an expiry warning: $text", text.contains("Ends", ignoreCase = true))
+        fun checkDescription(view: View) {
+            if (view.visibility != View.VISIBLE) return
+            assertFalse("$name announces an expiry warning", view.contentDescription?.contains("ends", true) == true)
+            if (view is ViewGroup) for (i in 0 until view.childCount) checkDescription(view.getChildAt(i))
+        }
+        checkDescription(root)
+        val label = requireNotNull(labels.firstOrNull { expected in it.text }) { "$name must retain $expected: $text" }
         val layout = label.layout
-        assertTrue("$name must fit the entire notice: $text", label.width > 0 && layout != null &&
+        assertTrue("$name must fit the published time: $text", label.width > 0 && layout != null &&
             layout.lineCount > 0 && layout.height <= label.height &&
             layout.getLineEnd(layout.lineCount - 1) == label.text.length &&
             (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 &&
                 layout.getLineWidth(it) <= label.width + 1 })
     }
 
-    @Test fun allSixWarnThenClearOnRenewalAndShowTheNewYearsActualTime() {
+    @Test fun allSixKeepTimesWithoutAnEndLabelThroughoutTheFinalWeek() {
+        for (kind in WidgetKind.entries) {
+            for (date in listOf("2026-12-23", "2026-12-24", "2026-12-30")) {
+                val data = snapshot(table, date + "T04:00:00Z")
+                assertNull(data.coverage)
+                checkActive(render(kind, data, date), "$kind $date")
+            }
+        }
+    }
+
+    @Test fun allSixKeepTheFinalDayAndShowTheNewYearsActualTimeOnRenewal() {
         val now = "2026-12-31T04:00:00Z"
         for (kind in WidgetKind.entries) {
-            val root = render(kind, snapshot(table, now), "warning")
-            checkWarning(root, kind.name)
+            val root = render(kind, snapshot(table, now), "final-day")
+            checkActive(root, kind.name)
             val reapplied = render(kind, snapshot(renewed, now), "renewed", previous = root)
-            assertFalse(kind.name, visible(reapplied).any { "Ends" in it.text })
+            checkActive(reapplied, kind.name)
             for (at in listOf("2026-12-31T19:00:00Z", "2027-01-01T00:01:00Z")) {
                 val day = render(kind, snapshot(renewed, at), at.take(10))
-                val text = visible(day).joinToString(" ") { it.text.toString() }
-                assertTrue("$kind at $at: $text", "07:05" in text && "Ends" !in text)
+                checkActive(day, "$kind at $at", "07:05")
             }
         }
     }
 
     @Test fun compactMyMosqueAndTwoRowFilmstripKeepTimes() {
-        for (content in listOf(WidgetAppearance.StripContent.JAMAAT, WidgetAppearance.StripContent.BOTH)) {
+        for (content in WidgetAppearance.StripContent.entries) {
             for (kind in listOf(WidgetKind.TIMELINE, WidgetKind.STRIP)) {
                 val root = render(kind, snapshot(table, "2026-12-31T04:00:00Z"), content.name,
                     if (kind == WidgetKind.TIMELINE) 64 else 76, WidgetAppearance(stripContent = content))
-                checkWarning(root, "$kind $content")
+                checkActive(root, "$kind $content",
+                    if (content == WidgetAppearance.StripContent.BEGINNING) "06:08" else "07:00")
             }
+        }
+    }
+
+    @Test fun upgradesClearOldExpiryTextAndDescriptionsOnReusedRefreshButtons() {
+        val active = snapshot(table, "2026-12-31T04:00:00Z")
+        for (kind in listOf(WidgetKind.SQUARE, WidgetKind.TIMELINE)) {
+            val root = render(kind, active, "before-reapply")
+            val refresh = root.findViewById<TextView>(R.id.widget_refresh)
+            refresh.text = "↻\nEnds\n31/12"
+            refresh.contentDescription = "Refresh prayer widget. Timetable ends Thu 31 Dec."
+            val updated = render(kind, active, "reapplied", previous = root)
+            assertEquals("↻", refresh.text.toString())
+            assertEquals("Refresh prayer widget", refresh.contentDescription)
+            checkActive(updated, kind.name)
         }
     }
 
