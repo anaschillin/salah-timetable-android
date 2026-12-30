@@ -15,7 +15,7 @@
                 android:textColor="@color/widget_muted" android:textSize="12sp" android:maxLines="1" />
             </LinearLayout>
             <TextView android:id="@+id/widget_header_spacer" android:layout_width="match_parent" android:layout_height="28dp"
-                android:visibility="invisible" android:importantForAccessibility="no" />
+                android:visibility="invisible" android:gravity="start|center_vertical" android:includeFontPadding="false" android:maxLines="1" />
             <TextView android:id="@+id/widget_updated" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:includeFontPadding="false" android:textColor="@color/widget_muted" android:textSize="10sp" android:maxLines="2" />
         </LinearLayout>

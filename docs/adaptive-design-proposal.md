@@ -37,7 +37,7 @@ The supplied archive contains nine APK/APKS packages. Read-only ZIP fingerprinti
 * FCPM 4.8 includes local HTML and font asset names; Google Play listing identifies it as a Salawat/Durood resource, pledges and live broadcasts. Direct public website retrieval did not succeed; no public API or permission to reuse content was verified.
 * Islam: Qibla 2.0 base contains place-widget resource names from libraries, which do not establish usable mosque-finder functionality. Treat as reference only.
 
-At the research baseline the app was native AppCompat/Material Views with programmatic dashboard, native list browser, SQLite schema v1 (one mosque, whole-source replacement), SharedPreferences and five RemoteViews providers. No Compose/Glance dependency. `SalahWidgets.kt` (~50 KB) unifies rendering, scheduling and snapshots. Current exact-size mappings (API 31+) and legacy option bounds, `WidgetAppearance` per-instance settings, explicit `fitSp`, native preview rendering and Robolectric visual tests are valuable. Do not replace them just because newer UI libraries exist.
+The app uses native AppCompat/Material Views with a programmatic dashboard, a native list browser, SQLite schema 2 (one mosque with per-year sources), SharedPreferences and six RemoteViews providers. No Compose/Glance dependency. `SalahWidgets.kt` (~50 KB) unifies rendering, scheduling and snapshots. Current exact-size mappings (API 31+) and legacy option bounds, `WidgetAppearance` per-instance settings, explicit `fitSp`, native preview rendering and Robolectric visual tests are valuable. Do not replace them just because newer UI libraries exist.
 
 ### Why current widgets can feel awkward (static diagnosis, not launcher reproduction)
 

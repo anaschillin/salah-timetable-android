@@ -178,7 +178,7 @@ internal class TimetableBrowserPane(
             setPadding(dp(12), dp(12), dp(12), 0)
         }
         root.addView(label(mosqueName, 21f, green, true))
-        root.addView(label("PUBLISHED TIMETABLE  •  " + table.start.year +
+        root.addView(label("PUBLISHED TIMETABLE  •  " + table.sources.keys.joinToString() +
             "  •  " + table.rows.size + " imported dates", 11f, pale).apply { setPadding(0, 0, 0, dp(12)) })
 
         val search = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
@@ -325,7 +325,8 @@ internal class TimetableBrowserPane(
         val window = TimetableBrowserLogic.window(table, selectedDate, range, customDays)
         adapter.days = window.days
         adapter.notifyDataSetChanged()
-        summary.text = window.from.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK)) +
+        val startFormat = if (window.from.year == window.through.year) "d MMM" else "d MMM yyyy"
+        summary.text = window.from.format(DateTimeFormatter.ofPattern(startFormat, Locale.UK)) +
             " – " + window.through.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)) +
             "   •   " + window.publishedCount + " published" +
             (if (window.missingCount > 0) "   •   " + window.missingCount + " missing" else "")
@@ -361,7 +362,7 @@ internal class TimetableBrowserPane(
                 })
             }
             val dateLabel = day.date.format(DateTimeFormatter.ofPattern(
-                "EEEE, d MMMM", Locale.UK))
+                if (table.sources.size > 1) "EEEE, d MMMM yyyy" else "EEEE, d MMMM", Locale.UK))
             root.addView(label(dateLabel, 17f, ink, true))
             if (day.published == null) {
                 root.addView(label("No approved prayer times for this date", 13f, pale).apply {

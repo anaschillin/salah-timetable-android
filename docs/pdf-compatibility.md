@@ -12,11 +12,18 @@ The Android app imports **local, selectable-text PDFs only**. It has no URL impo
 
 These adapters were ported from the MIT-licensed [`home-assistant-salah-timetable` project](https://github.com/anaschillin/home-assistant-salah-timetable/tree/main/custom_components/salah_timetable/parsers). Dates and published 12-hour columns follow each inspected layout's explicit rules. Repeated quotation-mark Jamaat cells resolve from prior published cells **within the same month only**. The app rejects missing rows, inconsistent dates, unexpected headings, unknown layouts, impossible clocks, and ambiguous matches; **no prayer time is calculated or invented**.
 
+## Import review and saved years
+
+- A PDF must cover a single calendar year with at most 366 dated rows. The generic reader checks the order of the available beginnings, Sehri, Sunrise and congregation times. Isha and Isha Jamaat before 12 noon are unsupported even when other fields are missing. A violation rejects the entire file and reports the date and conflicting values. The mosque-specific readers retain their own checks.
+- Check the mosque name and timezone before approval. The review updates the years to add, replace, keep and remove as these fields change. Matching name, timezone and layout preserve other years. Replacing a year requires confirmation and replaces **every date in that year**, even for a shorter PDF. No older year is pruned automatically.
+- Changing any of these three details requires explicit confirmation to remove **all** saved dates, including when switching between annual and monthly layouts. Cancel or reject to keep the current data. A failed save rolls back the whole transaction.
+- SQLite schema 2 adds one source SHA-256, kind and layout per saved year. The upgrade copies the existing source metadata without clearing the settings or published rows.
+
 ## Important limitations
 
 - The Nuneaton Muslim Society 2026 annual source contains 14 pages and 365 days. Desktop PDFBox and pypdf source-order comparisons and a device import support compatibility, but do not establish complete field-by-field Android PDFBox parity. The parser preserves source-order text and accepts degraded ditto glyphs only in established Jamaat columns. The original PDF is not included in the repository. A full comparison against the approved source is required before production distribution.
 - Original mosque PDFs may evolve layout/column placement between years. Such revisions must be explicitly reviewed and tested before being accepted.
-- Khutbah is retained only for explicit generic-table columns; no legacy adapter guesses a sermon start time from Jamaat. The app currently replaces an approved timetable rather than merging annual/monthly/Ramadan sources. Multi-source overrides are future work.
+- Khutbah is retained only for explicit generic-table columns; no legacy adapter guesses a sermon start time from Jamaat. Merging monthly, annual or Ramadan sources within a year remains unsupported.
 - Mosque A has one printed `Istewa` column, which the canonical model does not yet retain. Its published value is still parsed and validated but not displayed. Mosque A's printed Maghrib Jamaat/Iftar time is represented in both corresponding fields.
 - Mosque B does not publish a Maghrib Jamaat time in its inspected layout; the app does **not** create one.
 

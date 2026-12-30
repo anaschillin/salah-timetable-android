@@ -9,12 +9,16 @@
             android:gravity="start|center_vertical" android:textColor="@color/widget_ink" android:includeFontPadding="false"
             android:textSize="15sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp"
             android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp" android:maxLines="1" android:ellipsize="end" />
-    <TextView android:id="@+id/widget_refresh" android:visibility="gone" android:layout_width="48dp" android:layout_height="48dp"
+    <TextView android:id="@+id/widget_coverage" android:layout_width="wrap_content" android:layout_height="16dp"
+            android:gravity="center_vertical" android:visibility="gone" android:includeFontPadding="false" android:maxLines="1"/>
+        <TextView android:id="@+id/widget_refresh" android:visibility="gone" android:layout_width="48dp" android:layout_height="48dp"
     android:gravity="center" android:text="↻" android:textColor="@color/widget_accent" android:textStyle="bold"
     android:textSize="20sp" android:includeFontPadding="false" android:contentDescription="Refresh prayer widget" />
         </LinearLayout>
         <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="14sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp" android:text="Loading timetable…" android:maxLines="3"/>
         <LinearLayout android:id="@+id/widget_events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
+            <TextView android:id="@+id/widget_short_coverage" android:layout_width="34dp" android:layout_height="match_parent"
+                android:gravity="center" android:visibility="gone" android:includeFontPadding="false" android:maxLines="2"/>
             <LinearLayout android:id="@+id/widget_strip_column_0" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:paddingTop="3dp" android:paddingBottom="3dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:orientation="vertical" android:gravity="center_vertical">
                 <TextView android:id="@+id/widget_strip_label_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:breakStrategy="simple"/>
                 <TextView android:fontFeatureSettings="tnum" android:id="@+id/widget_strip_begin_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:textSize="12sp" android:maxLines="2" android:breakStrategy="simple"/>

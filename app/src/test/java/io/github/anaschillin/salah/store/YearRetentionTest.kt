@@ -1,0 +1,187 @@
+package io.github.anaschillin.salah.store
+
+import android.content.Context
+import io.github.anaschillin.salah.core.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class YearRetentionTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val file = "salah_offline.db"
+    private val zone = ZoneId.of("Europe/London")
+    private val name = "Test Masjid"
+    private val december = LocalDate.of(2026, 12, 31)
+    private val january = december.plusDays(1)
+    private val times = mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 8),
+        PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
+        PrayerField.MAGHRIB_BEGIN to LocalTime.of(16, 0),
+        PrayerField.ISHA_BEGIN to LocalTime.of(18, 0),
+        PrayerField.ISHA_JAMAAT to LocalTime.of(19, 0))
+    private fun year(year: Int, hash: String, layout: String = "generic-text-table-v1"): Timetable {
+        val start = LocalDate.of(year, 1, 1)
+        return Timetable((0 until start.lengthOfYear()).map { DayRow(start.plusDays(it.toLong()), times) },
+            hash.repeat(64), layout = layout)
+    }
+
+    @Before fun start() { context.deleteDatabase(file) }
+    @After fun finish() { context.deleteDatabase(file) }
+
+    private fun withDb(block: (TimetableDb) -> Unit) {
+        val db = TimetableDb(context)
+        try { block(db) } finally { db.close() }
+    }
+
+    private fun makeV1(empty: Boolean) {
+        val v1 = context.openOrCreateDatabase(file, Context.MODE_PRIVATE, null)
+        try {
+            v1.execSQL("CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+            v1.execSQL("CREATE TABLE published_times (date TEXT NOT NULL, field TEXT NOT NULL, minute INTEGER NOT NULL CHECK(minute BETWEEN 0 AND 1439), PRIMARY KEY(date,field))")
+            v1.execSQL("INSERT INTO settings VALUES ('custom_setting', 'keep')")
+            if (!empty) {
+                for ((key, value) in mapOf("source_sha256" to "a".repeat(64), "source_kind" to "pdf",
+                    "source_layout" to "mosque_a_annual_v1", "mosque_name" to name, "mosque_zone" to zone.id)) {
+                    v1.execSQL("INSERT INTO settings VALUES (?,?)", arrayOf(key, value))
+                }
+                v1.execSQL("INSERT INTO published_times VALUES ('2026-12-30','FAJR_BEGIN',368), ('2026-12-31','ISHA_JAMAAT',1140)")
+            }
+            v1.version = 1
+        } finally { v1.close() }
+    }
+
+    @Test fun migrationPreservesEverySettingAndPublishedValueAcrossReopen() {
+        makeV1(false)
+        repeat(2) {
+            withDb { db ->
+                val table = requireNotNull(db.load())
+                assertEquals(2, db.readableDatabase.version)
+                assertEquals(listOf(DayRow(december.minusDays(1), mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 8))),
+                    DayRow(december, mapOf(PrayerField.ISHA_JAMAAT to LocalTime.of(19, 0)))), table.rows)
+                assertEquals(YearSource("a".repeat(64), "pdf", "mosque_a_annual_v1"), table.sources[2026])
+                assertEquals(name, db.mosqueName())
+                assertEquals(zone, db.mosqueZone())
+                db.readableDatabase.rawQuery("SELECT key, value FROM settings", null).use { c ->
+                    val settings = mutableMapOf<String, String>()
+                    while (c.moveToNext()) settings[c.getString(0)] = c.getString(1)
+                    assertEquals(mapOf("custom_setting" to "keep", "source_sha256" to "a".repeat(64),
+                        "source_kind" to "pdf", "source_layout" to "mosque_a_annual_v1",
+                        "mosque_name" to name, "mosque_zone" to zone.id), settings)
+                }
+            }
+        }
+    }
+
+    @Test fun emptyV1StillUpgradesAndAcceptsFirstImport() {
+        makeV1(true)
+        withDb { db ->
+            assertNull(db.load())
+            assertEquals(2, db.readableDatabase.version)
+            assertEquals(366, db.approve(year(2028, "a"), name, zone).rows.size)
+        }
+    }
+
+    @Test fun retainedYearsDriveAllRolloverConsumersAndReplacementIsYearScoped() {
+        val a = year(2026, "a")
+        val b = year(2027, "b")
+        withDb { db ->
+            db.approve(a, name, zone)
+            val review = db.saved().review(b, name, zone)
+            assertEquals(setOf(2027), review.added)
+            assertEquals(setOf(2026), review.kept)
+            assertTrue(review.replaced.isEmpty() && review.removed.isEmpty())
+            assertEquals(730, db.approve(b, name, zone, review).rows.size)
+        }
+        withDb { db ->
+            val both = requireNotNull(db.load())
+            assertEquals(a.rows + b.rows, both.rows)
+            assertEquals(a.sources + b.sources, both.sources)
+            val night = Instant.parse("2026-12-31T19:00:00Z")
+            assertEquals(PrayerField.FAJR_BEGIN, PrayerEvents.next(both, zone, night, false)?.field)
+            assertEquals(january, PrayerEvents.next(both, zone, night, true)?.at?.toLocalDate())
+            assertEquals(december, PrayerEvents.previousJamaat(both, zone,
+                Instant.parse("2027-01-01T00:00:00Z"))?.at?.toLocalDate())
+            assertEquals(january, IslamicNight.forEvening(both, december, zone)?.fajr?.toLocalDate())
+            assertEquals(b.rows.first(), DashboardLogic.rowForDate(both, DashboardLogic.selectedDate(december, 1)))
+            val browser = TimetableBrowserLogic.window(both, december.minusDays(1), TimetableBrowserLogic.Range.FIVE)
+            assertEquals(5, browser.publishedCount)
+            assertEquals(january, browser.days[2].date)
+            assertEquals(730, TimetableBrowserLogic.window(both, january, TimetableBrowserLogic.Range.ALL).publishedCount)
+            val snapshot = WidgetSnapshot.create(both, name, zone, night, true)
+            assertEquals("Fri 1 Jan", snapshot.dailyDate)
+            assertEquals("Fajr", snapshot.salahDisplay?.name)
+            assertEquals("07:00", snapshot.jamaatDisplay?.time)
+            assertEquals(january, snapshot.mosqueWidget?.jamaat?.date)
+            assertNull(snapshot.coverage)
+            val replacement = Timetable(b.rows.take(1), "c".repeat(64))
+            val plan = db.saved().review(replacement, name, zone)
+            assertEquals(setOf(2027), plan.replaced)
+            assertEquals(setOf(2026), plan.kept)
+            val latest = db.approve(replacement, name, zone, plan)
+            assertEquals(a.rows + replacement.rows, latest.rows)
+            assertEquals(a.sources + replacement.sources, latest.sources)
+            assertThrows(IllegalStateException::class.java) { db.approve(replacement, name, zone, plan) }
+            assertEquals(latest.rows, db.load()?.rows)
+        }
+    }
+
+    @Test fun mismatchesNeedSeparateConsentAndCancellationIsReadOnly() {
+        withDb { db ->
+            val first = year(2026, "a")
+            db.approve(first, name, zone)
+            val next = year(2027, "b")
+            val saved = db.saved()
+            for ((candidate, mosque, timezone) in listOf(Triple(next, "Other", zone),
+                Triple(next, name, ZoneId.of("Asia/Dubai")), Triple(year(2027, "b", "other"), name, zone))) {
+                val plan = saved.review(candidate, mosque, timezone)
+                assertTrue(plan.replaceAll)
+                assertEquals(setOf(2026), plan.removed)
+                assertTrue(plan.kept.isEmpty())
+                assertThrows(IllegalStateException::class.java) { db.approve(candidate, mosque, timezone, plan) }
+                assertEquals(saved, db.saved())
+                assertEquals(first.rows, db.load()?.rows)
+            }
+            val result = db.approve(next, "Other", zone, saved.review(next, "Other", zone), removalConfirmed = true)
+            assertEquals(next.rows, result.rows)
+            assertEquals(next.sources, result.sources)
+            assertEquals("Other", db.mosqueName())
+            db.erase()
+            assertTrue(db.saved().sources.isEmpty())
+        }
+    }
+
+    @Test fun insertionFailureAfterDeletionRollsBackRowsAndProvenance() {
+        withDb { db ->
+            val first = year(2026, "a")
+            db.approve(first, name, zone)
+            val replacement = year(2026, "c")
+            val plan = db.saved().review(replacement, name, zone)
+            db.writableDatabase.execSQL("""CREATE TRIGGER reject_day BEFORE INSERT ON published_times
+                WHEN NEW.date='2026-01-02' BEGIN SELECT RAISE(ABORT, 'synthetic insert failure'); END""")
+            assertThrows(android.database.SQLException::class.java) {
+                db.approve(replacement, name, zone, plan)
+            }
+            assertEquals(first.rows, db.load()?.rows)
+            assertEquals(first.sources, db.saved().sources)
+        }
+    }
+
+    @Test fun importCandidatesRemainStrictlySingleYear() {
+        assertThrows(IllegalArgumentException::class.java) {
+            Timetable(listOf(DayRow(december, times), DayRow(january, times)), "test")
+        }
+        assertThrows(UnrecognisedTimetable::class.java) {
+            PdfTimetableParser.parse(listOf("Date | Fajr Begin\n2026-12-31 | 06:00\n2027-01-01 | 06:00"), "a".repeat(64))
+        }
+    }
+}
