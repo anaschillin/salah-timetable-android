@@ -324,6 +324,25 @@ class WidgetVisualTest {
         }
     }
 
+    @Test fun dashboardFirstConfirmedPlacementPreview() {
+        val ledger = context.getSharedPreferences("widget_dashboard_placements", 0)
+        ledger.edit().clear().commit()
+        WidgetAppearance.remove(context, intArrayOf(353))
+        try {
+            WidgetAppearance.observeHubPlacements(context, intArrayOf())
+            WidgetAppearance.observeHubPlacements(context, intArrayOf(353))
+            val appearance = WidgetAppearance.read(context, 353, WidgetKind.HUB)
+            val active = snapshot("2026-12-24T14:12:00Z")
+            val root = render("hub-new-dashboard", 320, 390,
+                WidgetUpdater.hubViews(context, active, 320, 390, appearance))
+            assertEquals(View.VISIBLE, root.findViewById<View>(R.id.hub_daily).visibility)
+            assertEquals(View.GONE, root.findViewById<View>(R.id.hub_strip_one).visibility)
+        } finally {
+            ledger.edit().clear().commit()
+            WidgetAppearance.remove(context, intArrayOf(353))
+        }
+    }
+
     @Test fun dashboardSectionsReflowAndKeepPublishedTimes() {
         val active = snapshot("2026-12-24T14:12:00Z")
         val defaults = WidgetAppearance(stripContent = WidgetAppearance.StripContent.BOTH)

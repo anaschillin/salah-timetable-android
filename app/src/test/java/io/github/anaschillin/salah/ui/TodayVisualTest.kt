@@ -148,6 +148,20 @@ class TodayVisualTest {
             assertEquals(SalahPalette.muted(root.context), asrBeginning.currentTextColor)
         }
 
+    @Test fun seasonalAndDetailedViewsUseTheSameApprovedRows() {
+        val fastingDay = LocalDate.of(2026, 2, 25)
+        val values = times + mapOf(PrayerField.SEHRI_END to LocalTime.of(5, 51),
+            PrayerField.IFTAR to LocalTime.of(16, 2))
+        val source = Timetable(listOf(DayRow(fastingDay, values)), "ab".repeat(32))
+        scenario("today-ramadan", 328, "midnight", true, mode = "DETAILED",
+            fixture = source, now = Instant.parse("2026-02-25T13:20:00Z")) { root ->
+            assertPrimaryRow(root, "Asr", setOf("Asr Beginning", "Asr Jamaat"))
+        }
+        scenario("today-source", 328, "ivory", false, mode = "DETAILED") { root ->
+            assertPrimaryRow(root, "Asr", setOf("Maghrib Beginning", "Asr Jamaat"))
+        }
+    }
+
     @Test fun matchingNextEventsHighlightFullAsrRow() =
         scenario("today-midnight-whole-asr", 328, "midnight", true,
             now = Instant.parse("2026-12-25T13:00:00Z")) { root ->
