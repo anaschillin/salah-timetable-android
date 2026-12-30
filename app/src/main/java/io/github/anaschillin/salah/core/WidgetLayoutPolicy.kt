@@ -173,12 +173,13 @@ object WidgetLayoutPolicy {
         val normalEstimate = upcoming && !countdown && estimateAvailable
         val normalBody = (available - if (normalEstimate) 18 else 0).coerceAtLeast(0).toFloat()
         val normalWeight = weight(upcoming, countdown, strip, daily)
-        fun enough(enabled: Boolean, sectionWeight: Float, minimum: Float): Boolean =
-            !enabled || normalBody * sectionWeight / normalWeight >= minimum * scale
+        fun enough(enabled: Boolean, sectionWeight: Float, minimum: Float, fixed: Float = 0f): Boolean =
+            !enabled || normalBody * sectionWeight / normalWeight >= fixed + (minimum - fixed) * scale
         val selected = upcoming || countdown || strip || daily
         val compact = selected && ((!enough(upcoming, 2.5f, 42f) ||
             !enough(countdown, 2.5f, 42f) ||
-            !enough(strip, stripWeight, if (bothStrip) 62f else 52f) ||
+            // The module's 4dp inset and the columns' 6dp padding stay fixed at every font scale.
+            !enough(strip, stripWeight, if (bothStrip) 62f else 52f, fixed = 10f) ||
             !enough(daily, 7.5f, 120f)) ||
             (strip && width < 270) || width < 230)
         if (!compact) return Hub(false, upcoming, countdown, strip, daily,

@@ -100,6 +100,15 @@ class WidgetVisualTest {
                 dateLayout.height <= date.height)
         }
         if (name.startsWith("hub")) {
+            if (root.findViewById<View>(R.id.hub_upcoming).visibility == View.VISIBLE) {
+                for (id in listOf(R.id.hub_salah_label, R.id.hub_jamaat_label)) {
+                    val label = root.findViewById<TextView>(id)
+                    val layout = label.layout
+                    assertTrue("$name: complete upcoming label ${label.text}", layout.height <= label.height &&
+                        layout.getLineEnd(0) == label.text.length && layout.getEllipsisCount(0) == 0 &&
+                        layout.getLineWidth(0) <= label.width + 1)
+                }
+            }
             val settings = root.findViewById<View>(R.id.hub_settings)
             val settingsBounds = android.graphics.Rect(0, 0, settings.width, settings.height)
             root.offsetDescendantRectToMyCoords(settings, settingsBounds)
