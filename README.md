@@ -6,7 +6,7 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Current status
 
-**Development Preview — not a public release.** The current build configuration is version `0.2.74-poc-preview` (version code 78). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
+**Development Preview — not a public release.** The current build configuration is version `0.2.75-poc-preview` (version code 79). The app supports offline PDF import, dashboard, full timetable browser and home-screen widgets. A full field-by-field annual comparison against the source PDF and PDF parser security assessment remain release blockers.
 
 ## What works in the preview
 

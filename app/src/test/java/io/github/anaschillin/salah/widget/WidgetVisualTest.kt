@@ -326,7 +326,23 @@ class WidgetVisualTest {
         }
     }
 
-    @Test fun timeHeadingsFitTheirPublishedRowsAndColumnsInEveryMode() {
+    @Test fun timeHeadingsFitTheirPublishedRowsAndColumnsInEveryMode() = checkTimeHeadings("", 460)
+
+    @Test fun timeHeadingsFitWithLargerSystemText() {
+        val resources = context.resources
+        val old = android.content.res.Configuration(resources.configuration)
+        val large = android.content.res.Configuration(old).apply { fontScale = 1.5f }
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(large, resources.displayMetrics)
+        try {
+            checkTimeHeadings("-large-system", 520)
+        } finally {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(old, resources.displayMetrics)
+        }
+    }
+
+    private fun checkTimeHeadings(suffix: String, hubHeight: Int) {
         fun heading(root: android.view.ViewGroup, id: Int, title: String, value: Int, strip: Boolean, show: Boolean = true) {
             val label = root.findViewById<TextView>(id)
             assertEquals(title, if (show) View.VISIBLE else View.GONE, label.visibility)
@@ -350,7 +366,7 @@ class WidgetVisualTest {
         }
         for (use24h in listOf(true, false)) {
             val data = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T14:12:00Z"), use24h).forHostClock()
-            val key = if (use24h) "24h" else "12h"
+            val key = (if (use24h) "24h" else "12h") + suffix
             val daily = render("daily-headings-$key", 330, 300, WidgetUpdater.dailyViews(context, data, 330, 300))
             heading(daily, R.id.widget_heading_begin, "Begins", R.id.widget_begin_0, false)
             heading(daily, R.id.widget_heading_jamaat, "Jamaat", R.id.widget_jamaat_0, false)
@@ -365,7 +381,7 @@ class WidgetVisualTest {
                 assertEquals(View.VISIBLE, strip.findViewById<View>(R.id.widget_events).visibility)
                 heading(strip, R.id.strip_heading_begin, "Begins", if (both) R.id.widget_strip_begin_0 else R.id.widget_strip_0, true, begin)
                 heading(strip, R.id.strip_heading_jamaat, "Jamaat", R.id.widget_strip_0, true, jamaat)
-                val hub = render("hub-$slug", 330, 460, WidgetUpdater.hubViews(context, data, 330, 460, style))
+                val hub = render("hub-$slug", 330, hubHeight, WidgetUpdater.hubViews(context, data, 330, hubHeight, style))
                 heading(hub, R.id.hub_table_header_begin, "Begins", R.id.hub_table_begin_0, false, begin)
                 heading(hub, R.id.hub_table_header_jamaat, "Jamaat", R.id.hub_table_jamaat_0, false, jamaat)
                 if (both) {
