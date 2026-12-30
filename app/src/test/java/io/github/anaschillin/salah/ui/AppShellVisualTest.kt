@@ -139,6 +139,16 @@ class AppShellVisualTest {
             body.addView(OfflineDashboard(activity, table, "My Mosque", local, nowProvider = { now }).view())
             measure(activity, 360, 708)
             render(root, "phone-friday-1080")
+            val fields = descendants(body).filterIsInstance<TextView>()
+            assertFalse(fields.any { it.text == local.id })
+            val cells = fields.filter { it.contentDescription?.toString()?.matches(Regex(".* (Beginning|Jamaat), .*")) == true }
+            assertEquals(10, cells.size)
+            val bottom = bounds(root, scroll).bottom
+            assertEquals(0, scroll.scrollY)
+            for (cell in cells) {
+                val row = bounds(root, cell.parent.parent as View)
+                assertTrue("Every Friday row above navigation. ${cell.contentDescription} $row / $bottom", row.bottom <= bottom)
+            }
             root.findViewById<View>(R.id.app_toolbar_action).performClick()
             measure(activity, 360, 708)
             assertSettingsHorizontalFit(root)
@@ -146,6 +156,22 @@ class AppShellVisualTest {
             val source = descendants(settings).filterIsInstance<TextView>().single { it.text == "Approved timetable" }
             settings.scrollTo(0, source.top)
             render(root, "phone-approved-timetable")
+            val labels = descendants(settings).filterIsInstance<TextView>()
+            assertTrue(labels.any { "generic-text-table-v1" in it.text })
+            assertTrue(labels.any { "a".repeat(64) in it.text })
+            val remove = labels.filterIsInstance<MaterialButton>().single { it.text == "Delete saved timetable" }
+            val replace = labels.single { it.text == "Import / replace PDF" }
+            assertTrue(bounds(root, replace).bottom < bounds(root, remove).top)
+            val tint = requireNotNull(remove.backgroundTintList).defaultColor
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(remove.currentTextColor, tint) >= 4.5)
+            assertNotEquals((replace as MaterialButton).backgroundTintList?.defaultColor, tint)
+            remove.performClick()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            assertTrue(dialog.isShowing)
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val retained = TimetableDb(activity)
+            try { assertNotNull(retained.load()) } finally { retained.close() }
         } finally { controller.pause().stop().destroy() }
     }
 

@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.shape.MaterialShapeDrawable
@@ -108,7 +109,7 @@ internal class SettingsPane(
         fun mode() = runCatching {
             DashboardLogic.Mode.valueOf(prefs.getString("mode", "STANDARD") ?: "STANDARD")
         }.getOrDefault(DashboardLogic.Mode.STANDARD)
-        val modeNames = listOf("Compact — optional daily table", "Standard — daily table", "Detailed — published metadata")
+        val modeNames = listOf("Compact — optional daily table", "Standard — daily table", "Detailed — additional published information")
         lateinit var modeButton: com.google.android.material.button.MaterialButton
         modeButton = action(display, "Layout · ${mode().name.lowercase().replaceFirstChar { it.uppercase() }}") {
             var selection = modes.indexOf(mode())
@@ -169,7 +170,8 @@ internal class SettingsPane(
         else {
             info(source, "${table.start} – ${table.end} · ${table.rows.size} published dates")
             table.sources.forEach { (year, pdf) ->
-                info(source, "$year · ${pdf.layout} · SHA-256 ${pdf.sha256.take(12)}…")
+                info(source, "$year · PDF layout · ${pdf.layout}")
+                info(source, "SHA-256\n${pdf.sha256}")
             }
         }
         action(source, if (table == null) "Choose PDF" else "Import / replace PDF", onImport)
@@ -177,7 +179,13 @@ internal class SettingsPane(
             info(source, "Allow one silent Android notification seven days before the last saved date, " +
                 "around 9 am in the mosque’s timezone.")
             action(source, "Expiry notification", activity::manageExpiryNotification)
-            action(source, "Delete saved timetable", onErase)
+            source.addView(View(activity).apply { setBackgroundColor(SalahPalette.outline(activity)) },
+                LinearLayout.LayoutParams(full, dp(1)).apply { topMargin = dp(14); bottomMargin = dp(10) })
+            action(source, "Delete saved timetable", onErase).apply {
+                backgroundTintList = ColorStateList.valueOf(MaterialColors.getColor(this, androidx.appcompat.R.attr.colorError))
+                setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnError))
+                strokeWidth = 0
+            }
         }
         val update = group(root, "App")
         val version = runCatching { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName }

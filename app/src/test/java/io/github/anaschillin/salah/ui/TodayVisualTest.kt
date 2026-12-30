@@ -156,9 +156,44 @@ class TodayVisualTest {
         scenario("today-ramadan", 328, "midnight", true, mode = "DETAILED",
             fixture = source, now = Instant.parse("2026-02-25T13:20:00Z")) { root ->
             assertPrimaryRow(root, "Asr", setOf("Asr Beginning", "Asr Jamaat"))
+            val items = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(items.containsAll(listOf("Sehri ends", "05:51", "Iftar", "16:02")))
+            assertTrue(items.indexOf("NEXT JAMAAT") < items.indexOf("Sehri ends"))
+            assertTrue(items.indexOf("Iftar") < items.indexOf("Fajr"))
+            assertTrue(items.indexOf("Isha") < items.indexOf("Prayer day"))
         }
         scenario("today-source", 328, "ivory", false, mode = "DETAILED") { root ->
             assertPrimaryRow(root, "Asr", setOf("Maghrib Beginning", "Asr Jamaat"))
+            val items = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(items.none { "SHA-256" in it || "generic-text-table" in it || it == "Iftar" })
+            assertTrue(items.any { it.startsWith("Sehri ends") })
+            assertTrue(items.any { "moonsighting" in it })
+            assertTrue(items.any { "Maghrib begins at sunset" in it })
+        }
+    }
+
+    @Test fun coincidentDotsKeepAllFiveLabelsClearAndPublishedTimesAccessible() {
+        val clustered = times.mapValues { LocalTime.NOON }
+        val fixture = Timetable(listOf(DayRow(date, clustered)), "overlap")
+        scenario("today-clustered", 288, "emerald", true, fixture = fixture) { root ->
+            for (rail in descendants(root).filterIsInstance<PrayerDayRail>()) {
+                assertEquals(listOf("F", "D", "A", "M", "I"), rail.labels.map { it.initial })
+                assertEquals(5, rail.labels.map { it.row }.distinct().size)
+                assertEquals(1, rail.labels.map { it.center }.distinct().size)
+                assertTrue("Jumu'ah 12:00" in rail.contentDescription)
+                assertTrue("Isha 12:00" in rail.contentDescription)
+            }
+        }
+    }
+
+    @Test fun ramadanWithoutIftarUsesOnlyPublishedMaghribBeginning() {
+        val fastingDay = LocalDate.of(2026, 2, 25)
+        scenario("today-ramadan-fallback", 328, "ivory", false,
+            fixture = Timetable(listOf(DayRow(fastingDay, times)), "fallback"),
+            now = Instant.parse("2026-02-25T13:20:00Z")) { root ->
+            val items = descendants(root)
+            assertTrue(items.any { it.contentDescription?.toString()?.equals("Iftar (Maghrib begins), 3:57 pm", true) == true })
+            assertTrue(items.any { it.contentDescription == "Sehri ends, not published" })
         }
     }
 
@@ -210,6 +245,7 @@ class TodayVisualTest {
             assertTrue(labels.contains("Fajr · Tomorrow"))
             assertTrue(labels.any { it.equals("7:00 am", ignoreCase = true) })
             assertFalse(labels.contains("DAILY PRAYER TIMES"))
+            assertTrue(prayerCells(root).isEmpty())
         }
 
     @Test

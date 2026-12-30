@@ -5,7 +5,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoField
 import java.util.Locale
 
 /**
@@ -33,6 +35,23 @@ object DashboardLogic {
         val effectiveWidth = contentWidthDp / fontScale.coerceAtLeast(1f)
         return if (showNext && showNextJamaat && effectiveWidth >= 320f)
             SummaryArrangement.PAIRED else SummaryArrangement.STACKED
+    }
+
+    data class FastingTimes(val sehriEnd: LocalTime?, val iftar: LocalTime?, val usesMaghrib: Boolean)
+
+    /** Only visibility depends on the calculated calendar. Both values come from this date's PDF row. */
+    fun fastingTimes(day: DayRow): FastingTimes? {
+        val nearRamadan = listOf(0L, -2L, 2L).any { offset ->
+            try {
+                HijrahDate.from(day.date.plusDays(offset)).get(ChronoField.MONTH_OF_YEAR) == 9
+            } catch (_: java.time.DateTimeException) {
+                false
+            }
+        }
+        if (!nearRamadan) return null
+        val published = day.times[PrayerField.IFTAR]
+        val sunset = day.times[PrayerField.MAGHRIB_BEGIN]
+        return FastingTimes(day.times[PrayerField.SEHRI_END], published ?: sunset, published == null && sunset != null)
     }
 
     data class PrayerLine(

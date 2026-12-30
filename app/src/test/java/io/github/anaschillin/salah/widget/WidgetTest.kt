@@ -50,7 +50,7 @@ class WidgetTest {
         // A subsequent new placement gets the two-section preset; unknown IDs
         // never change the legacy read fallback.
         WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
-        assertEquals(9, WidgetAppearance.read(context, 103).hubModules)
+        assertEquals(10, WidgetAppearance.read(context, 103).hubModules)
         assertEquals(15, WidgetAppearance.read(context, 104).hubModules)
         WidgetAppearance.save(context, 103, WidgetAppearance(hubModules = 15))
         WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
@@ -61,7 +61,7 @@ class WidgetTest {
         assertEquals(15, WidgetAppearance.read(context, 103).hubModules)
         WidgetAppearance.forgetHubPlacements(context, intArrayOf(103))
         WidgetAppearance.observeHubPlacements(context, intArrayOf(101, 102, 103))
-        assertEquals(9, WidgetAppearance.read(context, 103).hubModules)
+        assertEquals(10, WidgetAppearance.read(context, 103).hubModules)
         ledger.edit().clear().commit()
         WidgetAppearance.clear(context)
     }
@@ -72,8 +72,10 @@ class WidgetTest {
         WidgetAppearance.clear(context)
         WidgetAppearance.observeHubPlacements(context, intArrayOf())
         WidgetAppearance.save(context, 202, WidgetAppearance(hubModules = 0))
-        WidgetAppearance.observeHubPlacements(context, intArrayOf(201, 202))
-        assertEquals(9, WidgetAppearance.read(context, 201).hubModules)
+        WidgetAppearance.save(context, 203, WidgetAppearance(hubModules = 9))
+        WidgetAppearance.observeHubPlacements(context, intArrayOf(201, 202, 203))
+        assertEquals(9, WidgetAppearance.read(context, 203).hubModules)
+        assertEquals(10, WidgetAppearance.read(context, 201).hubModules)
         assertEquals(0, WidgetAppearance.read(context, 202).hubModules)
         ledger.edit().clear().commit()
         WidgetAppearance.clear(context)

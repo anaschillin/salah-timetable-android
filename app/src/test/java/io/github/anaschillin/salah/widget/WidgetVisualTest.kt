@@ -336,7 +336,11 @@ class WidgetVisualTest {
             val root = render("hub-new-dashboard", 320, 390,
                 WidgetUpdater.hubViews(context, active, 320, 390, appearance))
             assertEquals(View.VISIBLE, root.findViewById<View>(R.id.hub_daily).visibility)
+            assertEquals(View.VISIBLE, root.findViewById<View>(R.id.hub_header).visibility)
+            assertEquals(View.VISIBLE, root.findViewById<View>(R.id.hub_countdown).visibility)
+            assertEquals(View.GONE, root.findViewById<View>(R.id.hub_upcoming).visibility)
             assertEquals(View.GONE, root.findViewById<View>(R.id.hub_strip_one).visibility)
+            assertEquals(View.GONE, root.findViewById<View>(R.id.hub_strip_both).visibility)
         } finally {
             ledger.edit().clear().commit()
             WidgetAppearance.remove(context, intArrayOf(353))
@@ -722,7 +726,9 @@ class WidgetVisualTest {
         assertTrue(complete(daily, R.id.widget_fajr_context, 13).text.contains("Sunrise"))
         assertTrue(complete(daily, R.id.widget_friday_context, 13).text.contains("Khutbah"))
         assertTrue(daily.findViewById<View>(R.id.widget_daily_context).visibility == View.GONE)
-        assertTrue(daily.findViewById<View>(R.id.widget_table_headings).visibility == View.GONE)
+        assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_table_headings).visibility)
+        assertEquals("Begins", daily.findViewById<TextView>(R.id.widget_heading_begin).text.toString())
+        assertEquals("Jamaat", daily.findViewById<TextView>(R.id.widget_heading_jamaat).text.toString())
 
         val square = render("square-roomy-one-ui", 160, 190,
             WidgetUpdater.squareViews(context, data, style, 160, 190))
@@ -777,7 +783,9 @@ class WidgetVisualTest {
             stripContent = WidgetAppearance.StripContent.BOTH)
         val daily = render("daily-sunrise-in-fajr-after-fajr", 330, 400,
             WidgetUpdater.dailyViews(context, data, 330, 400, style))
-        assertTrue(daily.findViewById<View>(R.id.widget_table_headings).visibility == View.GONE)
+        assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_table_headings).visibility)
+        assertEquals("Begins", daily.findViewById<TextView>(R.id.widget_heading_begin).text.toString())
+        assertEquals("Jamaat", daily.findViewById<TextView>(R.id.widget_heading_jamaat).text.toString())
         val strip = render("strip-both-clean-one-ui", 330, 84, WidgetUpdater.stripViews(context, data, 330, style, 84))
         assertTrue(strip.findViewById<View>(R.id.widget_strip_header).visibility == View.GONE)
         assertTrue(strip.findViewById<View>(R.id.widget_strip_column_1).background != null)

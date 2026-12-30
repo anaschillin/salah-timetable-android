@@ -83,7 +83,7 @@ internal data class WidgetAppearance(
         // data resets settings but must not turn an existing placement into a new one.
         private const val HUB_LEDGER = "widget_dashboard_placements"
         private const val KNOWN_DASHBOARDS = "known"
-        private const val NEW_DASHBOARD_MODULES = 9
+        private val NEW_DASHBOARD_MODULES = HubModule.COUNTDOWN.bit or HubModule.DAILY.bit
 
         /** Bootstrap from a complete provider enumeration before assigning any
          * default. On first observation every current ID is conservatively legacy.
