@@ -310,6 +310,8 @@ class WidgetVisualTest {
                 val visible = texts(root).filter { it.visibility == View.VISIBLE }
                 if (name != "strip") assertTrue("$name contains sample date", visible.any { it.text.contains("Thu 24 Dec") })
                 else assertTrue("Strip has no routine date header", visible.none { it.text.contains("Thu 24 Dec") })
+                if (name == "daily" || name == "hub") assertTrue(visible.any { it.text == "Begins" })
+                if (name in listOf("daily", "hub", "strip")) assertTrue(visible.any { it.text == "Jamaat" })
                 assertTrue("$name contains sample time", visible.any { it.text.contains("15:00") })
                 assertTrue("$name contains no live loading status", visible.none { it.text.contains("Loading") })
                 val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -321,6 +323,59 @@ class WidgetVisualTest {
                 }
                 bitmap.recycle()
             } finally { parser.close() }
+        }
+    }
+
+    @Test fun timeHeadingsFitTheirPublishedRowsAndColumnsInEveryMode() {
+        fun heading(root: android.view.ViewGroup, id: Int, title: String, value: Int, strip: Boolean, show: Boolean = true) {
+            val label = root.findViewById<TextView>(id)
+            assertEquals(title, if (show) View.VISIBLE else View.GONE, label.visibility)
+            if (!show) return
+            val time = root.findViewById<TextView>(value)
+            assertEquals(title, label.text.toString())
+            for (v in listOf(label, time)) {
+                val layout = v.layout
+                assertTrue("Complete ${v.text}", v.width > 0 && layout.height <= v.height &&
+                    layout.getLineEnd(layout.lineCount - 1) == v.text.length &&
+                    (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 && layout.getLineWidth(it) <= v.width + 1 })
+            }
+            fun bounds(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also {
+                root.offsetDescendantRectToMyCoords(v, it)
+            }
+            val h = bounds(label)
+            val b = bounds(time)
+            assertTrue("$title $h aligns with ${time.text} $b", if (strip)
+                h.right <= b.left && b.centerY() in h.top..h.bottom
+            else h.bottom <= b.top && b.centerX() in h.left..h.right)
+        }
+        for (use24h in listOf(true, false)) {
+            val data = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T14:12:00Z"), use24h).forHostClock()
+            val key = if (use24h) "24h" else "12h"
+            val daily = render("daily-headings-$key", 330, 300, WidgetUpdater.dailyViews(context, data, 330, 300))
+            heading(daily, R.id.widget_heading_begin, "Begins", R.id.widget_begin_0, false)
+            heading(daily, R.id.widget_heading_jamaat, "Jamaat", R.id.widget_jamaat_0, false)
+            for (mode in WidgetAppearance.StripContent.values()) {
+                val style = WidgetAppearance(stripContent = mode, hubDailyContent = mode,
+                    typography = WidgetAppearance.Typography.EXTRA_LARGE)
+                val begin = mode != WidgetAppearance.StripContent.JAMAAT
+                val jamaat = mode != WidgetAppearance.StripContent.BEGINNING
+                val both = begin && jamaat
+                val slug = "${mode.name.lowercase()}-headings-$key"
+                val strip = render("strip-$slug", 330, 164, WidgetUpdater.stripViews(context, data, 330, style, 164))
+                assertEquals(View.VISIBLE, strip.findViewById<View>(R.id.widget_events).visibility)
+                heading(strip, R.id.strip_heading_begin, "Begins", if (both) R.id.widget_strip_begin_0 else R.id.widget_strip_0, true, begin)
+                heading(strip, R.id.strip_heading_jamaat, "Jamaat", R.id.widget_strip_0, true, jamaat)
+                val hub = render("hub-$slug", 330, 460, WidgetUpdater.hubViews(context, data, 330, 460, style))
+                heading(hub, R.id.hub_table_header_begin, "Begins", R.id.hub_table_begin_0, false, begin)
+                heading(hub, R.id.hub_table_header_jamaat, "Jamaat", R.id.hub_table_jamaat_0, false, jamaat)
+                if (both) {
+                    heading(hub, R.id.hub_strip_both_heading_begin, "Begins", R.id.hub_strip_both_begin_0, true)
+                    heading(hub, R.id.hub_strip_both_heading_jamaat, "Jamaat", R.id.hub_strip_both_time_0, true)
+                } else {
+                    heading(hub, R.id.hub_strip_one_heading_begin, "Begins", R.id.hub_strip_one_time_0, true, begin)
+                    heading(hub, R.id.hub_strip_one_heading_jamaat, "Jamaat", R.id.hub_strip_one_time_0, true, jamaat)
+                }
+            }
         }
     }
 

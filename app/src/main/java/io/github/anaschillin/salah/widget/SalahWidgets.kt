@@ -576,8 +576,6 @@ object WidgetUpdater {
             attachActions(context, this, SquareJamaatWidget::class.java)
         }
 
-    /** Keep secondary status/meridiem glyphs from setting the numeric time size.
-     * Preserve the complete text and use identical spans for measurement and display. */
     private fun RemoteViews.tableLabels(context: Context, colors: WidgetColors, timeWidth: Float,
         prayer: Int, begins: Int, jamaat: Int) {
         val sp = listOf("Begins", "Jamaat").minOf {
@@ -615,6 +613,24 @@ object WidgetUpdater {
             setInt(id, "setHeight", height)
             font(id, labelSp)
         }
+    }
+
+    // Spans are also used during measurement, so the actual launcher text keeps its gutters.
+    private fun condensed(text: CharSequence, factor: Float) = android.text.SpannableString(text).apply {
+        setSpan(android.text.style.ScaleXSpan(factor), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    private fun stripLabel(name: String, state: WidgetSnapshot.RowState?, fit: (CharSequence) -> Float): CharSequence {
+        val full = stripName(name, state)
+        if (fit(full) >= 12f) return full
+        val narrower = condensed(full, .82f)
+        if (fit(narrower) >= 12f) return narrower
+        return stripName(when (name) {
+            "Jumu'ah" -> "Jum."
+            "Maghrib" -> "Mag."
+            "Dhuhr" -> "Dhu."
+            else -> name
+        }, state)
     }
 
     private fun stripTime(value: String, split: Boolean = false): CharSequence {
@@ -712,17 +728,11 @@ object WidgetUpdater {
             fun formatted(value: String) = stripTime(value, split)
             val labelHeight = plan.labelHeight
             val timeHeight = plan.timeHeight
-            fun nameFit(value: String) = fitSp(context, value, cellWidth, labelHeight, labelCap,
+            fun nameFit(value: CharSequence) = fitSp(context, value, cellWidth, labelHeight, labelCap,
                 true, typography = appearance.typography, minimumPreferred = 12)
             val displayedNames = snapshot.rows.map { row ->
                 val state = if (beginningOnly) row.beginningState else row.state
-                val full = stripName(row.name, state)
-                if (nameFit(full) >= 12f) full else stripName(when (row.name) {
-                    "Jumu'ah" -> "Jum."
-                    "Maghrib" -> "Mag."
-                    "Dhuhr" -> "Dhu."
-                    else -> row.name
-                }, state)
+                stripLabel(row.name, state, ::nameFit)
             }
             val labelSize = displayedNames.minOfOrNull(::nameFit) ?: 12f
             val minimumTime = if (both || allTimes.any { it.contains(' ') }) 10f else 14f
@@ -878,9 +888,6 @@ object WidgetUpdater {
                 }
             }
             if (active && strip) {
-                val labels = snapshot.rows.map { row ->
-                    stripName(row.name, if (beginningOnly) row.beginningState else row.state)
-                }
                 val begins = snapshot.rows.map { stripBeginning(it) }
                 val times = snapshot.rows.map { row ->
                     if (beginningOnly) row.beginning else row.jamaat
@@ -896,9 +903,19 @@ object WidgetUpdater {
                 val beginIds = intArrayOf(R.id.hub_strip_both_begin_0, R.id.hub_strip_both_begin_1, R.id.hub_strip_both_begin_2, R.id.hub_strip_both_begin_3, R.id.hub_strip_both_begin_4)
                 val stripLabelCap = WidgetSizing.grow(14, 18, rowH, 18f, 4f)
                 val stripTimeCap = WidgetSizing.grow(16, 24, rowH, 18f, 3f)
-                val peerLabels = (labels.ifEmpty { listOf("—") }).minOf { fitSp(context, it, stripWidth, rowH, stripLabelCap, true, typography = appearance.typography, minimumPreferred = 12) }
+                fun nameFit(name: CharSequence) = fitSp(context, name, stripWidth, rowH, stripLabelCap, true,
+                    typography = appearance.typography, minimumPreferred = 12)
+                val labels = snapshot.rows.map { row ->
+                    stripLabel(row.name, if (beginningOnly) row.beginningState else row.state, ::nameFit)
+                }
+                val peerLabels = labels.minOfOrNull(::nameFit) ?: 12f
+                // When fewer modules are selected, allow taller digits without losing the row headings.
+                fun timeText(value: String): CharSequence {
+                    val text = stripTime(value)
+                    return if (rowH >= 26f) condensed(text, .90f) else text
+                }
                 val peerTimes = ((if (both) times + begins else times).ifEmpty { listOf("—") })
-                    .minOf { fitSp(context, stripTime(it), stripWidth, rowH, stripTimeCap, true, typography = appearance.typography, minimumPreferred = 14) }
+                    .minOf { fitSp(context, timeText(it), stripWidth, rowH, stripTimeCap, true, typography = appearance.typography, minimumPreferred = 14) }
                 if (both) stripLabels(context, colors, appearance.stripContent,
                     R.id.hub_strip_both_heading_offset, R.id.hub_strip_both_heading_begin,
                     R.id.hub_strip_both_heading_jamaat, peerLabels, peerTimes)
@@ -912,11 +929,12 @@ object WidgetUpdater {
                     setInt(columnIds[i], "setBackgroundResource", if (selected) colors.highlightBackground else 0)
                     cell(labelIds[i], labels.getOrNull(i) ?: "—", peerLabels, if (selected) colors.highlightInk else rowInk(state))
                     setInt(timeIds[i], "setBackgroundResource", 0)
-                    cell(timeIds[i], stripTime(times.getOrNull(i) ?: "—"), peerTimes, if (isNext(state)) colors.highlightInk else rowInk(state))
+                    setContentDescription(labelIds[i], row?.name.orEmpty() + stripStateDescription(state))
+                    cell(timeIds[i], timeText(times.getOrNull(i) ?: "—"), peerTimes, if (isNext(state)) colors.highlightInk else rowInk(state))
                     setContentDescription(timeIds[i], "${row?.name ?: "Prayer"} ${if (beginningOnly) "beginning" else "Jamaat"}, ${(if (beginningOnly) row?.beginning else row?.jamaat) ?: "—"}${stripStateDescription(state)}")
                     if (both) {
                         setInt(beginIds[i], "setBackgroundResource", 0)
-                        cell(beginIds[i], stripTime(begins.getOrNull(i) ?: "—"), peerTimes, if (selected && row?.beginningState != WidgetSnapshot.RowState.PAST) colors.highlightInk else rowInk(row?.beginningState))
+                        cell(beginIds[i], timeText(begins.getOrNull(i) ?: "—"), peerTimes, if (selected && row?.beginningState != WidgetSnapshot.RowState.PAST) colors.highlightInk else rowInk(row?.beginningState))
                         setContentDescription(beginIds[i], "${row?.name ?: "Prayer"} beginning, ${row?.beginning ?: "—"}${stripStateDescription(row?.beginningState)}")
                     }
                 }
