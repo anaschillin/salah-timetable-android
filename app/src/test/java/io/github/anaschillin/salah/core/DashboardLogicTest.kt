@@ -314,4 +314,25 @@ class DashboardLogicTest {
         assertEquals(DashboardLogic.SummaryArrangement.STACKED,
             DashboardLogic.summaryPlacement(300, 1f, true, true, true))
     }
+
+    @Test fun fastingCardIncludesTwoDaysEachSideAndNeverSubstitutesJamaat() {
+        val start = LocalDate.from(java.time.chrono.HijrahDate.of(1447, 9, 1))
+        val end = LocalDate.from(java.time.chrono.HijrahDate.of(1447, 10, 1)).minusDays(1)
+        val first = LocalTime.of(4, 21)
+        val last = LocalTime.of(18, 3)
+        val data = mapOf(PrayerField.SEHRI_END to first, PrayerField.IFTAR to last,
+            PrayerField.MAGHRIB_BEGIN to last.minusMinutes(3), PrayerField.MAGHRIB_JAMAAT to last.plusMinutes(5))
+        fun card(date: LocalDate) = DashboardLogic.fastingTimes(DayRow(date, data))
+        assertNull(card(start.minusDays(3)))
+        assertNull(card(end.plusDays(3)))
+        var day = start.minusDays(2)
+        while (!day.isAfter(end.plusDays(2))) {
+            assertEquals(DashboardLogic.FastingTimes(first, last, false), card(day))
+            day = day.plusDays(1)
+        }
+        assertEquals(DashboardLogic.FastingTimes(first, last.minusMinutes(3), true),
+            DashboardLogic.fastingTimes(DayRow(start, data - PrayerField.IFTAR)))
+        assertEquals(DashboardLogic.FastingTimes(null, null, false), DashboardLogic.fastingTimes(DayRow(start,
+            mapOf(PrayerField.FAJR_BEGIN to first, PrayerField.MAGHRIB_JAMAAT to last))))
+    }
 }

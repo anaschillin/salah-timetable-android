@@ -117,6 +117,77 @@ class AppShellVisualTest {
         }
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-night-xxhdpi")
+    fun phoneWithSystemBarsShowsTodayAndApprovedSource() {
+        fixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            // 1080 × 2340, allowing 24dp above and 48dp below the app.
+            val root = measure(activity, 360, 708)
+            assertNavigation(root, false)
+            val scroll = descendants(root).filterIsInstance<ScrollView>().single()
+            val body = scroll.getChildAt(0) as LinearLayout
+            val friday = LocalDate.of(2026, 12, 25)
+            val db = TimetableDb(activity)
+            val times = try { requireNotNull(db.load()).rows.first().times } finally { db.close() }
+            val table = Timetable((-1L..1L).map { DayRow(friday.plusDays(it), times) }, "ab".repeat(32))
+            val local = ZoneId.systemDefault()
+            val now = friday.atTime(14, 55).atZone(local).toInstant()
+            body.removeAllViews()
+            body.addView(OfflineDashboard(activity, table, "My Mosque", local, nowProvider = { now }).view())
+            measure(activity, 360, 708)
+            render(root, "phone-friday-1080")
+            val fields = descendants(body).filterIsInstance<TextView>()
+            assertFalse(fields.any { it.text == local.id })
+            val cells = fields.filter { it.contentDescription?.toString()?.matches(Regex(".* (Beginning|Jamaat), .*")) == true }
+            assertEquals(10, cells.size)
+            val bottom = bounds(root, scroll).bottom
+            assertEquals(0, scroll.scrollY)
+            for (cell in cells) {
+                val row = bounds(root, cell.parent.parent as View)
+                assertTrue("Every Friday row above navigation. ${cell.contentDescription} $row / $bottom", row.bottom <= bottom)
+            }
+            // A different mosque timezone requires a visible extra line, even in 12-hour mode.
+            val remote = if (local.rules == zone.rules) ZoneId.of("Asia/Dubai") else zone
+            app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().putBoolean("use_24h", false).commit()
+            body.removeAllViews()
+            body.addView(OfflineDashboard(activity, table, "My Mosque", remote,
+                nowProvider = { friday.atTime(14, 55).atZone(remote).toInstant() }).view())
+            measure(activity, 360, 708)
+            render(root, "phone-friday-1080-12h-away")
+            val away = descendants(body).filterIsInstance<TextView>()
+            assertTrue(away.any { it.text == remote.id })
+            val isha = away.single { it.contentDescription?.startsWith("Isha Jamaat,") == true }
+            assertTrue(isha.text.endsWith("pm", ignoreCase = true))
+            assertTrue("Isha visible when travelling", bounds(root, isha.parent.parent as View).bottom <= bottom)
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 708)
+            assertSettingsHorizontalFit(root)
+            val settings = descendants(root).filterIsInstance<ScrollView>().single()
+            val source = descendants(settings).filterIsInstance<TextView>().single { it.text == "Approved timetable" }
+            settings.scrollTo(0, source.top)
+            render(root, "phone-approved-timetable")
+            val labels = descendants(settings).filterIsInstance<TextView>()
+            assertTrue(labels.any { "generic-text-table-v1" in it.text })
+            assertTrue(labels.any { "a".repeat(64) in it.text })
+            val remove = labels.filterIsInstance<MaterialButton>().single { it.text == "Delete saved timetable" }
+            val replace = labels.single { it.text == "Import / replace PDF" }
+            assertTrue(bounds(root, replace).bottom < bounds(root, remove).top)
+            val tint = requireNotNull(remove.backgroundTintList).defaultColor
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(remove.currentTextColor, tint) >= 4.5)
+            assertNotEquals((replace as MaterialButton).backgroundTintList?.defaultColor, tint)
+            remove.performClick()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            assertTrue(dialog.isShowing)
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val retained = TimetableDb(activity)
+            try { assertNotNull(retained.load()) } finally { retained.close() }
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun phoneKeepsNavFixedAndSettingsReturnToSelectedDay() {
         fixture()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()

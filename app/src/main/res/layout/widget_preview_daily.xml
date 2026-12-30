@@ -6,6 +6,11 @@
         <TextView android:layout_width="48dp" android:layout_height="48dp" android:text="↻" android:textSize="20sp" android:textColor="@color/widget_accent" android:includeFontPadding="false" android:maxLines="1" android:gravity="center" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:orientation="vertical" android:layout_weight="1" android:layout_marginTop="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="18dp" android:orientation="horizontal" android:paddingStart="6dp" android:paddingEnd="6dp">
+            <TextView android:layout_width="0dp" android:layout_weight="1.8" android:layout_height="match_parent" android:gravity="start|center_vertical" android:text="Prayer" android:textColor="@color/widget_muted" android:textSize="12sp" android:includeFontPadding="false" />
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="end|center_vertical" android:text="Begins" android:textColor="@color/widget_muted" android:textSize="12sp" android:includeFontPadding="false" />
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="end|center_vertical" android:text="Jamaat" android:textColor="@color/widget_muted" android:textSize="12sp" android:includeFontPadding="false" />
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_vertical" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="6dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="Fajr" android:textSize="14sp" android:textColor="@color/widget_past" android:includeFontPadding="false" android:maxLines="1" android:gravity="start" android:textStyle="bold" android:layout_weight="1.8" />

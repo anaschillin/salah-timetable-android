@@ -22,6 +22,15 @@ internal class PrayerDayRail(
     private val track = SalahPalette.outline(context)
     private val surface = SalahPalette.container(context)
     private var current = now
+    private val initials = listOf("F", "D", "A", "M", "I")
+    private val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    internal data class Label(val initial: String, val center: Float, val row: Int, val selected: Boolean)
+    internal var labels: List<Label> = emptyList()
+        private set
+    private var lineHeight = 0f
     private fun dp(value: Float) = value * resources.displayMetrics.density
 
     init {
@@ -44,11 +53,37 @@ internal class PrayerDayRail(
         invalidate()
     }
 
+    // Allocate lanes for the letters only. The markers keep their exact time positions,
+    // including coincident values and the Friday midday slot.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val available = MeasureSpec.getSize(widthMeasureSpec)
+        letters.textSize = android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
+        lineHeight = kotlin.math.ceil(letters.descent() - letters.ascent() + dp(2f))
+        val half = initials.maxOf { letters.measureText(it) } / 2f + dp(2f)
+        val rightEdges = mutableListOf<Float>()
+        labels = lane.points.mapIndexedNotNull { index, point ->
+            val fraction = point.fraction ?: return@mapIndexedNotNull null
+            val x = (dp(10f) + (available - dp(20f)).coerceAtLeast(0f) * fraction)
+                .coerceIn(half, (available - half).coerceAtLeast(half))
+            val row = rightEdges.indexOfFirst { it <= x - half }.let { if (it < 0) rightEdges.size else it }
+            if (row == rightEdges.size) rightEdges.add(x + half) else rightEdges[row] = x + half
+            Label(initials[index], x, row, point.state == PrayerTimeline.State.NEXT)
+        }
+        val desired = kotlin.math.ceil(dp(31f) + lineHeight * rightEdges.size).toInt()
+        setMeasuredDimension(available, resolveSize(desired, heightMeasureSpec))
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val left = dp(10f)
         val right = (width - left).coerceAtLeast(left)
-        val middle = height / 2f
+        val middle = dp(18f)
+        for (label in labels) {
+            letters.color = if (label.selected) accent else ink
+            val baseline = middle + dp(10f) + lineHeight * label.row - letters.ascent()
+            canvas.drawText(label.initial, label.center, baseline, letters)
+        }
         fun x(f: Float) = left + (right - left) * f
         paint.strokeCap = Paint.Cap.ROUND
         paint.style = Paint.Style.STROKE

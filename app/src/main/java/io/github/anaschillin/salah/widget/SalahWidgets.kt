@@ -304,13 +304,12 @@ object WidgetUpdater {
             styleInsets(context, heightDp)
             setViewVisibility(R.id.widget_table, if (snapshot.rows.isEmpty()) View.GONE else View.VISIBLE)
             val showMosque = appearance.showMosque && snapshot.mosque.isNotEmpty()
-            setViewVisibility(R.id.widget_header_spacer, View.INVISIBLE)
             val width = (widthDp.takeIf { it > 0 } ?: 286).toFloat()
             val bonus = WidgetSizing.metadataBonus(WidgetSizing.MetadataHost.DAILY, widthDp, heightDp)
             val dateSp = when {
                 !showMosque -> fitSp(context, snapshot.dailyDate, width - 80f, 20f, 16)
                 bonus > 0 -> fitSp(context, snapshot.dailyDate, width - 84f - 56f, 20f, 12 + bonus)
-                else -> 12f
+                else -> fitSp(context, snapshot.dailyDate, width - 84f, 20f, 12)
             }
             font(R.id.widget_date, dateSp)
             val sunrise = snapshot.rows.getOrNull(0)?.context
@@ -321,12 +320,13 @@ object WidgetUpdater {
             // Context is part of the prayer row, never a detached footer.
             // At short heights prioritise Sunrise, then Khutbah, only if the
             // remaining main-line height is sufficient for readable times.
+            val heading = WidgetLayoutPolicy.TABLE_HEADING_HEIGHT
             val showSunrise = sunrise != null && heightDp >= 180 && inlineSp >= 11f &&
-                WidgetSizing.dailyRowHeight(heightDp, 1, showMosque, 18) >= 20f
+                WidgetSizing.dailyRowHeight(heightDp, 1, showMosque, heading + 18) >= 20f
             val showKhutbah = khutbah != null && heightDp >= 180 && inlineSp >= 11f &&
                 WidgetSizing.dailyRowHeight(heightDp, if (showSunrise) 2 else 1, showMosque,
-                    if (showSunrise) 36 else 18) >= 20f
-            val budget = (if (showSunrise) 18 else 0) + (if (showKhutbah) 18 else 0)
+                    heading + if (showSunrise) 36 else 18) >= 20f
+            val budget = heading + (if (showSunrise) 18 else 0) + (if (showKhutbah) 18 else 0)
             fun contextLine(id: Int, value: String?, visible: Boolean, index: Int) {
                 setTextViewText(id, value.orEmpty())
                 val state = snapshot.rows.getOrNull(index)?.state
@@ -341,29 +341,32 @@ object WidgetUpdater {
             contextLine(R.id.widget_fajr_context, sunrise, showSunrise, 0)
             contextLine(R.id.widget_friday_context, khutbah, showKhutbah, 1)
             setViewVisibility(R.id.widget_daily_context, View.GONE)
-            setViewVisibility(R.id.widget_table_headings, View.GONE)
-            val size = WidgetSizing.dailyTextSp(widthDp, heightDp, if (budget > 0) details.size else 0,
+            setViewVisibility(R.id.widget_table_headings, View.VISIBLE)
+            val size = WidgetSizing.dailyTextSp(widthDp, heightDp, if (budget > heading) details.size else 0,
                 showMosque, appearance.typography.factor, budget)
             val preferredName = (14 * appearance.typography.factor).coerceIn(12f, 15f)
-            val nameSp = if (bonus > 0) fitSp(context, "Ag", width - 84f, 20f,
-                (preferredName + bonus).toInt(), bold = true) else preferredName
+            val nameSp = fitSp(context, "Ag", width - 84f, 20f, (preferredName + bonus).toInt(), bold = true)
             font(R.id.widget_mosque, minOf(size, nameSp))
             val names = intArrayOf(R.id.widget_name_0, R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3, R.id.widget_name_4)
             val beginnings = intArrayOf(R.id.widget_begin_0, R.id.widget_begin_1, R.id.widget_begin_2, R.id.widget_begin_3, R.id.widget_begin_4)
             val jamaats = intArrayOf(R.id.widget_jamaat_0, R.id.widget_jamaat_1, R.id.widget_jamaat_2, R.id.widget_jamaat_3, R.id.widget_jamaat_4)
             val backgrounds = intArrayOf(R.id.widget_highlight_0, R.id.widget_highlight_1, R.id.widget_highlight_2, R.id.widget_highlight_3, R.id.widget_highlight_4)
             val timeWidth = ((widthDp.takeIf { it > 0 } ?: 286) - 36) / 3.85f
-            val rowHeight = WidgetSizing.dailyRowHeight(heightDp, if (budget > 0) details.size else 0, showMosque, budget)
+            tableLabels(context, colors, timeWidth, R.id.widget_heading_prayer,
+                R.id.widget_heading_begin, R.id.widget_heading_jamaat)
+            val rowHeight = WidgetSizing.dailyRowHeight(heightDp, if (budget > heading) details.size else 0, showMosque, budget)
+            val scaledText = context.resources.configuration.fontScale > 1f
             val timeSize = snapshot.rows.flatMap { listOf(it.beginning, it.jamaat) }
                 .ifEmpty { listOf("—") }.minOf { value ->
                     minOf(WidgetSizing.dailyTimeSp(widthDp, size, value.length > 5),
-                        fitSp(context, value, timeWidth, rowHeight, size.toInt(), true))
+                        fitSp(context, value, timeWidth, rowHeight, size.toInt(), true, fineGrained = scaledText))
                 }
             val nameSize = snapshot.rows.map { it.name }.ifEmpty { listOf("—") }.minOf { name ->
                 fitSp(context, name, timeWidth * 1.85f, rowHeight, (size - 2f).toInt().coerceAtLeast(12),
-                    true, minimumPreferred = 12)
+                    true, minimumPreferred = 12, fineGrained = scaledText)
             }
-            val dailyFits = widthDp <= 0 || heightDp <= 0 || (timeSize >= 14f && nameSize >= 12f)
+            val dailyFits = widthDp <= 0 || heightDp <= 0 ||
+                (readable(context, timeSize, 14f) && readable(context, nameSize, 12f))
             if (!dailyFits && snapshot.rows.isNotEmpty()) {
                 setViewVisibility(R.id.widget_table, View.GONE)
                 setViewVisibility(R.id.widget_daily_context, View.GONE)
@@ -385,7 +388,7 @@ object WidgetUpdater {
                 setInt(backgrounds[index], "setBackgroundResource", colors.highlightBackground)
                 setViewVisibility(backgrounds[index], if (highlight) View.VISIBLE else View.GONE)
                 for (id in intArrayOf(names[index], beginnings[index], jamaats[index])) {
-                    val cellSize = if (id == names[index]) nameSize.coerceAtLeast(12f) else timeSize.coerceAtLeast(14f)
+                    val cellSize = (if (id == names[index]) nameSize else timeSize).coerceAtLeast(4f)
                     setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, cellSize)
                     setTextColor(id, if (id == beginnings[index] && row?.state != WidgetSnapshot.RowState.PAST && !highlight)
                         colors.muted else ink)
@@ -575,8 +578,71 @@ object WidgetUpdater {
             attachActions(context, this, SquareJamaatWidget::class.java)
         }
 
-    /** Keep secondary status/meridiem glyphs from setting the numeric time size.
-     * Preserve the complete text and use identical spans for measurement and display. */
+    // Larger system type can meet the same readability floor with a smaller nominal sp value.
+    // Use Android's own conversion, which accounts for non-linear scaling on newer devices.
+    private fun readable(context: Context, sp: Float, minimum: Float): Boolean {
+        val metrics = context.resources.displayMetrics
+        return sp >= minimum || TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) >= minimum * metrics.density
+    }
+
+    private fun RemoteViews.tableLabels(context: Context, colors: WidgetColors, timeWidth: Float,
+        prayer: Int, begins: Int, jamaat: Int) {
+        val sp = listOf("Begins", "Jamaat").minOf {
+            fitSp(context, it, timeWidth, WidgetLayoutPolicy.TABLE_HEADING_HEIGHT.toFloat(), 12, fineGrained = true).coerceAtLeast(4f)
+        }
+        for ((id, title) in listOf(prayer to "Prayer", begins to "Begins", jamaat to "Jamaat")) {
+            setTextViewText(id, title)
+            setTextColor(id, colors.muted)
+            font(id, sp)
+        }
+    }
+
+    // The gutter follows the actual prayer name and value heights, including split AM/PM.
+    private fun RemoteViews.stripLabels(context: Context, colors: WidgetColors,
+        mode: WidgetAppearance.StripContent, offset: Int, begins: Int, jamaat: Int,
+        nameSp: Float, timeSp: Float, split: Boolean = false) {
+        val metrics = context.resources.displayMetrics
+        val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        fun line(sp: Float): Int {
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
+            return paint.fontMetricsInt.run { descent - ascent }
+        }
+        val height = line(timeSp) + if (split) line(timeSp * .65f) else 0
+        setInt(offset, "setHeight", line(nameSp))
+        val labelSp = listOf("Begins", "Jamaat").minOf {
+            fitSp(context, it, WidgetLayoutPolicy.STRIP_LABEL_WIDTH - 1f, height / metrics.density + 1.5f, 12,
+                fineGrained = true)
+        }.coerceAtLeast(4f)
+        for ((id, title) in listOf(begins to "Begins", jamaat to "Jamaat")) {
+            val show = if (id == begins) mode != WidgetAppearance.StripContent.JAMAAT
+                else mode != WidgetAppearance.StripContent.BEGINNING
+            setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
+            setTextViewText(id, title)
+            setTextColor(id, colors.muted)
+            setInt(id, "setHeight", height)
+            font(id, labelSp)
+        }
+    }
+
+    // Spans are also used during measurement, so the actual launcher text keeps its gutters.
+    private fun condensed(text: CharSequence, factor: Float) = android.text.SpannableString(text).apply {
+        setSpan(android.text.style.ScaleXSpan(factor), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    private fun stripLabel(context: Context, name: String, state: WidgetSnapshot.RowState?, fit: (CharSequence) -> Float): CharSequence {
+        val full = stripName(name, state)
+        if (readable(context, fit(full), 12f)) return full
+        val narrower = condensed(full, .82f)
+        if (readable(context, fit(narrower), 12f)) return narrower
+        // Keep the complete midday name on narrow Friday strips, including the date after Isha.
+        if (name == "Jumu'ah") return condensed(full, .76f)
+        return stripName(when (name) {
+            "Maghrib" -> "Mag."
+            "Dhuhr" -> "Dhu."
+            else -> name
+        }, state)
+    }
+
     private fun stripTime(value: String, split: Boolean = false): CharSequence {
         val display = if (split) value.replace(' ', '\n') else value
         val result = android.text.SpannableStringBuilder(display)
@@ -672,21 +738,27 @@ object WidgetUpdater {
             fun formatted(value: String) = stripTime(value, split)
             val labelHeight = plan.labelHeight
             val timeHeight = plan.timeHeight
-            val labelSize = snapshot.rows.minOfOrNull { row ->
+            val scaledText = context.resources.configuration.fontScale > 1f
+            fun nameFit(value: CharSequence) = fitSp(context, value, cellWidth, labelHeight, labelCap,
+                true, typography = appearance.typography, minimumPreferred = 12, fineGrained = scaledText)
+            val displayedNames = snapshot.rows.map { row ->
                 val state = if (beginningOnly) row.beginningState else row.state
-                fitSp(context, stripName(row.name, state), cellWidth, labelHeight, labelCap, true, typography = appearance.typography, minimumPreferred = 12)
-            } ?: 12f
+                stripLabel(context, row.name, state, ::nameFit)
+            }
+            val labelSize = displayedNames.minOfOrNull(::nameFit) ?: 12f
             val minimumTime = if (both || allTimes.any { it.contains(' ') }) 10f else 14f
             val valueSize = allTimes.minOfOrNull { time ->
-                fitSp(context, formatted(time), cellWidth, timeHeight, timeCap, true, if (split) 2 else 1, appearance.typography, minimumTime.toInt())
+                fitSp(context, formatted(time), cellWidth, timeHeight, timeCap, true, if (split) 2 else 1, appearance.typography, minimumTime.toInt(), fineGrained = scaledText)
             } ?: 12f
-            if (hasRows && !narrow && (labelSize < 12f || valueSize < minimumTime)) {
+            if (hasRows && !narrow && (!readable(context, labelSize, 12f) || !readable(context, valueSize, minimumTime))) {
                 setViewVisibility(R.id.widget_events, View.GONE)
                 setViewVisibility(R.id.widget_status, View.VISIBLE)
                 setContentDescription(R.id.widget_status, "$fallback. Resize for all five prayers.")
                 setViewVisibility(R.id.widget_mosque, View.GONE)
                 setViewVisibility(R.id.widget_strip_header, if (plan.showRefresh) View.VISIBLE else View.GONE)
             }
+            stripLabels(context, colors, appearance.stripContent, R.id.strip_heading_offset, R.id.strip_heading_begin,
+                R.id.strip_heading_jamaat, labelSize.coerceAtLeast(4f), valueSize.coerceAtLeast(4f), split)
             val columns = intArrayOf(R.id.widget_strip_column_0, R.id.widget_strip_column_1,
                 R.id.widget_strip_column_2, R.id.widget_strip_column_3, R.id.widget_strip_column_4)
             for (i in ids.indices) {
@@ -699,10 +771,10 @@ object WidgetUpdater {
                 setTextColor(labels[i], if (selected) colors.highlightInk else ink(state))
                 setInt(ids[i], "setBackgroundResource", 0)
                 setTextColor(ids[i], if (selected) colors.highlightInk else ink(state))
-                setTextViewText(labels[i], stripName(name, state))
+                setTextViewText(labels[i], displayedNames.getOrNull(i) ?: "—")
                 setTextViewText(ids[i], formatted(time))
-                font(labels[i], labelSize.coerceAtLeast(12f))
-                font(ids[i], valueSize.coerceAtLeast(minimumTime))
+                font(labels[i], labelSize.coerceAtLeast(4f))
+                font(ids[i], valueSize.coerceAtLeast(4f))
                 setContentDescription(ids[i], "$name ${if (beginningOnly) "beginning" else "Jamaat"}, $time${description(state)}, ${snapshot.dailyDate}")
                 setContentDescription(labels[i], name + description(state))
                 if (both) {
@@ -711,7 +783,7 @@ object WidgetUpdater {
                     setInt(begins[i], "setBackgroundResource", 0)
                     setTextColor(begins[i], if (selected && beginState != WidgetSnapshot.RowState.PAST) colors.highlightInk else ink(beginState))
                     setTextViewText(begins[i], formatted(stripBeginning(row)))
-                    font(begins[i], valueSize.coerceAtLeast(minimumTime))
+                    font(begins[i], valueSize.coerceAtLeast(4f))
                     setContentDescription(begins[i], "$name beginning, $begin${description(beginState)}, ${snapshot.dailyDate}")
                 }
             }
@@ -827,9 +899,6 @@ object WidgetUpdater {
                 }
             }
             if (active && strip) {
-                val labels = snapshot.rows.map { row ->
-                    stripName(row.name, if (beginningOnly) row.beginningState else row.state)
-                }
                 val begins = snapshot.rows.map { stripBeginning(it) }
                 val times = snapshot.rows.map { row ->
                     if (beginningOnly) row.beginning else row.jamaat
@@ -837,8 +906,7 @@ object WidgetUpdater {
                 val h = section(stripWeight)
                 val lines = if (both) 3f else 2f
                 val rowH = (h - 6f) / lines
-                setViewVisibility(R.id.hub_strip_one_title, View.GONE)
-                setViewVisibility(R.id.hub_strip_both_title, View.GONE)
+                val stripWidth = (width - WidgetLayoutPolicy.STRIP_LABEL_WIDTH) / 5f - 6f
                 val columnIds = if (both) intArrayOf(R.id.hub_strip_both_column_0, R.id.hub_strip_both_column_1, R.id.hub_strip_both_column_2, R.id.hub_strip_both_column_3, R.id.hub_strip_both_column_4)
                     else intArrayOf(R.id.hub_strip_one_column_0, R.id.hub_strip_one_column_1, R.id.hub_strip_one_column_2, R.id.hub_strip_one_column_3, R.id.hub_strip_one_column_4)
                 val labelIds = if (both) intArrayOf(R.id.hub_strip_both_label_0, R.id.hub_strip_both_label_1, R.id.hub_strip_both_label_2, R.id.hub_strip_both_label_3, R.id.hub_strip_both_label_4) else intArrayOf(R.id.hub_strip_one_label_0, R.id.hub_strip_one_label_1, R.id.hub_strip_one_label_2, R.id.hub_strip_one_label_3, R.id.hub_strip_one_label_4)
@@ -846,9 +914,25 @@ object WidgetUpdater {
                 val beginIds = intArrayOf(R.id.hub_strip_both_begin_0, R.id.hub_strip_both_begin_1, R.id.hub_strip_both_begin_2, R.id.hub_strip_both_begin_3, R.id.hub_strip_both_begin_4)
                 val stripLabelCap = WidgetSizing.grow(14, 18, rowH, 18f, 4f)
                 val stripTimeCap = WidgetSizing.grow(16, 24, rowH, 18f, 3f)
-                val peerLabels = (labels.ifEmpty { listOf("—") }).minOf { fitSp(context, it, width / 5 - 8f, rowH, stripLabelCap, true, typography = appearance.typography, minimumPreferred = 12) }
+                fun nameFit(name: CharSequence) = fitSp(context, name, stripWidth, rowH, stripLabelCap, true,
+                    typography = appearance.typography, minimumPreferred = 12)
+                val labels = snapshot.rows.map { row ->
+                    stripLabel(context, row.name, if (beginningOnly) row.beginningState else row.state, ::nameFit)
+                }
+                val peerLabels = labels.minOfOrNull(::nameFit) ?: 12f
+                // When fewer modules are selected, allow taller digits without losing the row headings.
+                fun timeText(value: String): CharSequence {
+                    val text = stripTime(value)
+                    return if (rowH >= 26f) condensed(text, .90f) else text
+                }
                 val peerTimes = ((if (both) times + begins else times).ifEmpty { listOf("—") })
-                    .minOf { fitSp(context, stripTime(it), width / 5 - 8f, rowH, stripTimeCap, true, typography = appearance.typography, minimumPreferred = 14) }
+                    .minOf { fitSp(context, timeText(it), stripWidth, rowH, stripTimeCap, true, typography = appearance.typography, minimumPreferred = 14) }
+                if (both) stripLabels(context, colors, appearance.stripContent,
+                    R.id.hub_strip_both_heading_offset, R.id.hub_strip_both_heading_begin,
+                    R.id.hub_strip_both_heading_jamaat, peerLabels, peerTimes)
+                else stripLabels(context, colors, appearance.stripContent,
+                    R.id.hub_strip_one_heading_offset, R.id.hub_strip_one_heading_begin,
+                    R.id.hub_strip_one_heading_jamaat, peerLabels, peerTimes)
                 for (i in 0..4) {
                     val row = snapshot.rows.getOrNull(i)
                     val state = if (beginningOnly) row?.beginningState else row?.state
@@ -856,17 +940,18 @@ object WidgetUpdater {
                     setInt(columnIds[i], "setBackgroundResource", if (selected) colors.highlightBackground else 0)
                     cell(labelIds[i], labels.getOrNull(i) ?: "—", peerLabels, if (selected) colors.highlightInk else rowInk(state))
                     setInt(timeIds[i], "setBackgroundResource", 0)
-                    cell(timeIds[i], stripTime(times.getOrNull(i) ?: "—"), peerTimes, if (isNext(state)) colors.highlightInk else rowInk(state))
+                    setContentDescription(labelIds[i], row?.name.orEmpty() + stripStateDescription(state))
+                    cell(timeIds[i], timeText(times.getOrNull(i) ?: "—"), peerTimes, if (isNext(state)) colors.highlightInk else rowInk(state))
                     setContentDescription(timeIds[i], "${row?.name ?: "Prayer"} ${if (beginningOnly) "beginning" else "Jamaat"}, ${(if (beginningOnly) row?.beginning else row?.jamaat) ?: "—"}${stripStateDescription(state)}")
                     if (both) {
                         setInt(beginIds[i], "setBackgroundResource", 0)
-                        cell(beginIds[i], stripTime(begins.getOrNull(i) ?: "—"), peerTimes, if (selected && row?.beginningState != WidgetSnapshot.RowState.PAST) colors.highlightInk else rowInk(row?.beginningState))
+                        cell(beginIds[i], timeText(begins.getOrNull(i) ?: "—"), peerTimes, if (selected && row?.beginningState != WidgetSnapshot.RowState.PAST) colors.highlightInk else rowInk(row?.beginningState))
                         setContentDescription(beginIds[i], "${row?.name ?: "Prayer"} beginning, ${row?.beginning ?: "—"}${stripStateDescription(row?.beginningState)}")
                     }
                 }
             }
             if (active && daily) {
-                val h = section(7.5f)
+                val h = section(7.5f) - WidgetLayoutPolicy.TABLE_HEADING_HEIGHT
                 val sunrise = snapshot.rows.getOrNull(0)?.context
                 val khutbah = snapshot.rows.getOrNull(1)?.context
                 val details = listOfNotNull(sunrise, khutbah)
@@ -880,7 +965,7 @@ object WidgetUpdater {
                 visible(R.id.hub_fajr_context, showSunrise)
                 visible(R.id.hub_friday_context, showKhutbah)
                 visible(R.id.hub_daily_context, false)
-                visible(R.id.hub_table_headings, false)
+                visible(R.id.hub_table_headings, true)
                 val tableWidth = (width - 12f).coerceAtLeast(36f)
                 val showBeginning = appearance.hubDailyContent != WidgetAppearance.StripContent.JAMAAT
                 val showJamaat = appearance.hubDailyContent != WidgetAppearance.StripContent.BEGINNING
@@ -893,8 +978,10 @@ object WidgetUpdater {
                 val rows = intArrayOf(R.id.hub_table_row_0, R.id.hub_table_row_1, R.id.hub_table_row_2, R.id.hub_table_row_3, R.id.hub_table_row_4)
                 for (id in starts) visible(id, showBeginning)
                 for (id in jamaats) visible(id, showJamaat)
-                visible(R.id.hub_table_header_begin, false)
-                visible(R.id.hub_table_header_jamaat, false)
+                tableLabels(context, colors, timeW, R.id.hub_table_header_name,
+                    R.id.hub_table_header_begin, R.id.hub_table_header_jamaat)
+                visible(R.id.hub_table_header_begin, showBeginning)
+                visible(R.id.hub_table_header_jamaat, showJamaat)
                 val tableTimeCap = WidgetSizing.grow(16, 28, rowH, 20f, 2.6f)
                 val tableNameCap = WidgetSizing.grow(14, 26, rowH, 20f, 2.6f)
                 val timeSize = snapshot.rows.flatMap {
