@@ -1,5 +1,10 @@
 package io.github.anaschillin.salah.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import android.content.Intent
 import android.net.Uri
@@ -22,6 +27,7 @@ import io.github.anaschillin.salah.core.PdfTimetableParser
 import io.github.anaschillin.salah.core.UnrecognisedTimetable
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
+import io.github.anaschillin.salah.reminder.TimetableReminder
 import io.github.anaschillin.salah.store.ImportReview
 import io.github.anaschillin.salah.store.SavedTimetable
 import io.github.anaschillin.salah.store.TimetableDb
@@ -31,13 +37,17 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.Executors
 
-/** Deliberately dependency-light native prototype: no runtime permissions required. */
+/** The dashboard and PDF import work without any optional permissions. */
 class MainActivity : AppCompatActivity() {
     private val backgroundColor by lazy { SalahPalette.background(this) }
     private val foregroundColor by lazy { SalahPalette.onSurface(this) }
     private val accent by lazy { SalahPalette.primary(this) }
     private val muted by lazy { SalahPalette.muted(this) }
     private val pickPdfCode = 201
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) TimetableReminder.refresh(this)
+        message(if (granted) "Timetable notifications allowed" else "Timetable notifications are off")
+    }
     private lateinit var db: TimetableDb
     private lateinit var body: LinearLayout
     private lateinit var shell: AdaptiveAppShell
@@ -108,7 +118,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStart() { super.onStart(); handler.post(tick); WidgetUpdater.refresh(this); PreviewUpdater.onStart(this) }
-    override fun onResume() { super.onResume(); PreviewUpdater.onResume(this) }
+    override fun onResume() {
+        super.onResume()
+        if (active != null) TimetableReminder.refresh(this)
+        PreviewUpdater.onResume(this)
+    }
     override fun onStop() { handler.removeCallbacks(tick); super.onStop() }
     override fun onDestroy() { io.shutdown(); db.close(); super.onDestroy() }
 
@@ -230,6 +244,26 @@ class MainActivity : AppCompatActivity() {
             }.show()
     }
 
+    internal fun manageExpiryNotification() {
+        val settings = getSharedPreferences(OfflineDashboard.PREFS, MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !settings.getBoolean("expiry_permission_requested", false)) {
+            settings.edit().putBoolean("expiry_permission_requested", true).apply()
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        // After a denial, an explicit tap lets the user change the decision in Android.
+        try {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        } catch (_: android.content.ActivityNotFoundException) {
+            message("Open Notifications in this app’s Android settings.")
+        } catch (_: SecurityException) {
+            message("Android blocked the notification settings screen.")
+        }
+    }
+
     private fun confirmErase() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Delete all local Salah data?")
@@ -238,6 +272,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Delete") { _, _ ->
                 try {
                     db.erase()
+                    TimetableReminder.refresh(this)
                     getSharedPreferences(OfflineDashboard.PREFS, MODE_PRIVATE).edit().clear().apply()
                     getSharedPreferences(TimetableBrowserActivity.PREFS, MODE_PRIVATE).edit().clear().apply()
                     WidgetAppearance.clear(this)
@@ -379,6 +414,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveApproved(table: Timetable, plan: ImportReview, removalConfirmed: Boolean = false) {
         try {
             active = db.approve(table, plan.name, plan.zone, plan, removalConfirmed)
+            TimetableReminder.refresh(this)
             pending = null
             WidgetUpdater.refresh(this)
             showHome()

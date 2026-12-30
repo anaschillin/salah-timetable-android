@@ -243,7 +243,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         body.addView(text("Content", 18f))
         if (kind != WidgetKind.STRIP) toggle("Show mosque name", appearance.showMosque) { appearance = appearance.copy(showMosque = it) }
         if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE)
-            toggle("Show approximate countdown", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
+            toggle("Show live countdown when available", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
         if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE)
             toggle("Dim passed prayers", appearance.dimPast) { appearance = appearance.copy(dimPast = it) }
         if (kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE) {

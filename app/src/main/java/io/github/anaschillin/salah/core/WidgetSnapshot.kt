@@ -1,8 +1,6 @@
 package io.github.anaschillin.salah.core
 
 import java.time.Instant
-import java.time.Duration
-import java.time.temporal.ChronoUnit
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -21,11 +19,12 @@ data class WidgetSnapshot(
     val salahDisplay: EventDisplay? = null,
     val jamaatDisplay: EventDisplay? = null,
     val dailyDate: String = date,
-    val jamaatCountdown: String? = null,
     val nextBoundary: Instant? = null,
     val stale: Boolean = false,
     val mosqueWidget: MosqueWidgetModel? = null,
     val coverage: TimetableCoverage? = null,
+    val jamaatTarget: Instant? = null,
+    val beginningTarget: Instant? = null,
 ) {
 
     data class EventDisplay(val name: String, val time: String, val date: String?)
@@ -34,13 +33,11 @@ data class WidgetSnapshot(
         val state: RowState = RowState.NORMAL, val context: String? = null,
         val beginningState: RowState = RowState.NORMAL)
 
-    /** Non-waking best-effort minute ticks only when the screen is interactive. */
-    fun nextRefresh(now: Instant, interactive: Boolean, upcoming: Boolean,
-        mosqueWidgetPlaced: Boolean = false): Instant? {
-        val minute = if (interactive && upcoming && jamaatCountdown != null)
-            now.truncatedTo(ChronoUnit.MINUTES).plusSeconds(60) else null
-        val quarter = if (mosqueWidgetPlaced) now.plusSeconds(15 * 60) else null
-        return listOfNotNull(nextBoundary, minute, quarter).filter { it.isAfter(now) }.minOrNull()
+    /** Timeline progress is sampled periodically. Native countdowns need no minute alarm. */
+    fun nextRefresh(now: Instant, mosqueWidgetPlaced: Boolean = false): Instant? {
+        val quarter = if (mosqueWidgetPlaced && mosqueWidget?.let { it.jamaat.valid || it.beginning.valid } == true)
+            now.plusSeconds(15 * 60) else null
+        return listOfNotNull(nextBoundary, quarter).filter { it.isAfter(now) }.minOrNull()
     }
 
     companion object {
@@ -119,17 +116,6 @@ data class WidgetSnapshot(
                 return EventDisplay(data.name, DashboardLogic.displayTime(at.toLocalTime(), use24Hour),
                     if (at.toLocalDate() == today) null else at.format(dateFormat))
             }
-            fun countdown(event: DashboardLogic.Highlight?) = event?.event?.at?.toInstant()?.let {
-                val seconds = Duration.between(now, it).seconds
-                val minutes = maxOf(1L, (seconds + 59L) / 60L)
-                val hours = minutes / 60
-                val remainder = minutes % 60
-                when {
-                    hours == 0L -> "$minutes min"
-                    remainder == 0L -> "$hours h"
-                    else -> "$hours h $remainder min"
-                }
-            }
             val midnight = if (day != null || today.isBefore(table.end))
                 tomorrow.atStartOfDay(zone).toInstant() else null
             val boundary = listOfNotNull(midnight, live.nextBeginning?.event?.at?.toInstant(),
@@ -138,9 +124,11 @@ data class WidgetSnapshot(
                 lines, event(live.nextBeginning), event(live.nextJamaat),
                 if (day == null) "No approved times for this date" else "",
                 compactEvent(live.nextBeginning), compactEvent(live.nextJamaat),
-                display(live.nextBeginning), display(live.nextJamaat), dailyDate.format(dateFormat), countdown(live.nextJamaat), boundary,
+                display(live.nextBeginning), display(live.nextJamaat), dailyDate.format(dateFormat), boundary,
                 mosqueWidget = MosqueWidgetModel.create(table, zone, now, use24Hour),
-                coverage = TimetableCoverage.noticeFor(table, today))
+                coverage = TimetableCoverage.noticeFor(table, today)?.takeIf { it.ended },
+                jamaatTarget = live.nextJamaat?.event?.at?.toInstant(),
+                beginningTarget = live.nextBeginning?.event?.at?.toInstant())
         }
     }
 }

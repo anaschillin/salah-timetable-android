@@ -188,15 +188,13 @@ class OfflineDashboard(
         add(root, space(12))
         dateTitle(date)
         val coverage = TimetableCoverage.noticeFor(table, today)
-        if (coverage != null && offset == 0) {
+        if (coverage?.ended == true && offset == 0) {
             add(root, card(12).apply {
                 add(this, text(coverage.message, 15f, ink, true))
                 add(this, action("Import PDF", onClick = activity::choosePdf), 4)
             }, 10)
-            if (coverage.ended) {
-                clock?.visibility = View.GONE
-                return
-            }
+            clock?.visibility = View.GONE
+            return
         }
         if (offset == 0 && placement != SummaryArrangement.HIDDEN) {
             add(root, space(12))

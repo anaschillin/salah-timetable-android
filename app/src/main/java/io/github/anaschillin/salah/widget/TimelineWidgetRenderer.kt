@@ -61,6 +61,8 @@ internal object TimelineWidgetRenderer {
         val showBeginning = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
         val data = snapshot.mosqueWidget?.let { if (jamaatFocus) it.jamaat else it.beginning }
         val healthy = data?.valid == true && !snapshot.stale && snapshot.status.isEmpty()
+        val base = WidgetTiming.base(context, if (jamaatFocus) snapshot.jamaatTarget else snapshot.beginningTarget,
+            healthy && appearance.showCountdown)
         val plan = WidgetLayoutPolicy.mosque(width, height, both)
         val w = (width - 2 * plan.horizontalInset).coerceAtLeast(1).toFloat()
         val headerWidth = (w - if (plan.refresh) 48f else 0f).coerceAtLeast(1f)
@@ -77,7 +79,7 @@ internal object TimelineWidgetRenderer {
         val track = if (midnight) context.getColor(R.color.mosque_widget_track) else colors.muted
         if (WidgetLayoutPolicy.mosqueShort(height)) {
             return shortViews(context, snapshot, width, height, appearance,
-                data?.takeIf { healthy }, colors, track)
+                data?.takeIf { healthy }, colors, track, base)
         }
         val metrics = context.resources.displayMetrics
         val density = metrics.density
@@ -116,9 +118,8 @@ internal object TimelineWidgetRenderer {
         // narrow reflow, 130dp minimum, short strip and full layout stay intact.
         val polishedMedium = medium && width >= 280 && height >= 150
         val gridRailWidth = (w - plan.labelColumn).coerceAtLeast(1f)
-        val gapText = if (healthy) data!!.gapLabels.mapIndexed { i, gap ->
-            if (i == data.nextIndex && appearance.showCountdown) data.countdown else gap
-        } else emptyList()
+        // The rail contains only published intervals. Remaining time belongs to a live host clock.
+        val gapText = if (healthy) data!!.gapLabels else emptyList()
         val gapSize = maxOf(10f, physical(11f * appearance.typography.factor))
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = gapSize; typeface = Typeface.DEFAULT }
         val gapCandidateFits = healthy && plan.grid && plan.railHeight == 24 &&
@@ -236,15 +237,20 @@ internal object TimelineWidgetRenderer {
             // Move the visible single-line header closer to the timeline
             // within its unchanged 48dp action row, not by shrinking the hit area.
             val metadataInset = if (compactHeaderInset) (if (polishedMedium) 10 else 6) else 0
-            val refreshInset = if (compactHeaderInset && snapshot.coverage == null) (if (polishedMedium) 8 else 4) else 0
+            val refreshInset = if (compactHeaderInset) (if (polishedMedium) 8 else 4) else 0
             setInt(R.id.mosque_header, "setGravity", headerGravity or Gravity.START)
             setInt(R.id.mosque_full_header, "setGravity", headerGravity or Gravity.START)
             setViewPadding(R.id.mosque_full_header, 0, (metadataInset * density).toInt(), 0, 0)
             setInt(R.id.widget_refresh, "setGravity", headerGravity or Gravity.CENTER_HORIZONTAL)
             setViewPadding(R.id.widget_refresh, 0, (refreshInset * density).toInt(), 0, 0)
             visible(R.id.widget_refresh, plan.refresh)
-            WidgetCoverage.refreshLabel(this, snapshot.coverage)
+            WidgetUpdater.resetRefreshLabel(this)
             setTextColor(R.id.widget_refresh, colors.accent)
+            val clockSp = fit(WidgetTiming.SAMPLE, headerWidth * .58f, 17f, 13)
+            val showClock = tableVisible && base != null && legible(clockSp)
+            WidgetTiming.bind(this, R.id.mosque_full_clock, base?.takeIf { showClock })
+            setTextColor(R.id.mosque_full_clock, colors.accent)
+            font(R.id.mosque_full_clock, clockSp)
             visible(R.id.mosque_full_header, tableVisible)
             visible(R.id.mosque_compact_header, !tableVisible)
             visible(R.id.mosque_compact_subline, !tableVisible && compactSub && compactContentFits)
@@ -265,7 +271,8 @@ internal object TimelineWidgetRenderer {
                 val candidateStamps = if (data?.tomorrow == true) listOf(fullStamp,
                     "${data.dateLabel.substringAfter(' ')} times", data.dateLabel.substringAfter(' '))
                     else listOf(stamp)
-                val stampHeight = if (compactHeaderInset && polishedMedium) 38f else 42f
+                val stampHeight = if (showClock && data?.tomorrow == true) 28f
+                    else if (showClock) 20f else if (compactHeaderInset && polishedMedium) 38f else 42f
                 val visibleStamp = candidateStamps.firstOrNull { legible(fit(it, stampWidth, stampHeight, 12, lines = 2, min = 10)) }
                     ?: candidateStamps.last()
                 text(R.id.widget_mosque, if (appearance.showMosque) snapshot.mosque else "", colors.ink,
@@ -299,7 +306,6 @@ internal object TimelineWidgetRenderer {
                         if (jamaatFocus) "Jamaat ${cell.jamaat}" else null).joinToString(", ")
                 }
                 val desc = "${d.dateLabel}. Next $focus: ${d.headline}. " +
-                    (if (appearance.showCountdown) "Estimated time left ${d.countdown}. " else "") +
                     "$detail. Equal prayer positions, not clock scale. Progress within current interval. $fullStamp."
                 setContentDescription(R.id.widget_body, desc)
                 if (showRail) {
@@ -387,7 +393,7 @@ internal object TimelineWidgetRenderer {
      * and vertically centred even when the launcher gives a taller view.
      */
     private fun shortViews(context: Context, snapshot: WidgetSnapshot, width: Int, height: Int,
-        appearance: WidgetAppearance, data: MosqueWidgetModel.Display?, colors: WidgetColors, track: Int): RemoteViews {
+        appearance: WidgetAppearance, data: MosqueWidgetModel.Display?, colors: WidgetColors, track: Int, base: Long?): RemoteViews {
         val both = appearance.stripContent == WidgetAppearance.StripContent.BOTH
         val jamaat = appearance.stripContent != WidgetAppearance.StripContent.BEGINNING
         val beginning = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
@@ -401,10 +407,10 @@ internal object TimelineWidgetRenderer {
         val nameHeight = tableRows.name
         val timeHeight = tableRows.time
         val shareRefresh = !both && refresh
-        val labelWidth = if (shareRefresh) 48f else 32f
+        val labelWidth = if (shareRefresh) 48f else 42f
         val labelHeight = if (shareRefresh) 14f else timeHeight
         val contextHeight = if (shareRefresh) 14f else nameHeight
-        val railWidth = (contentWidth - if (shareRefresh) 0 else 32).coerceAtLeast(1f)
+        val railWidth = (contentWidth - if (shareRefresh) 0 else 42).coerceAtLeast(1f)
         val cellWidth = railWidth / 5f
         fun physical(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density
         fun fit(text: String, w: Float, h: Float, max: Int, min: Int = 10, bold: Boolean = false, lines: Int = 1): Float {
@@ -433,7 +439,6 @@ internal object TimelineWidgetRenderer {
         val contextText = when {
             dateLabel.isNotEmpty() -> if (legible(fit(dateLabel, labelWidth, contextHeight, 11))) dateLabel
                 else data!!.date.let { "${it.dayOfMonth}/${it.monthValue}" }
-            appearance.showCountdown -> data?.countdown.orEmpty()
             else -> ""
         }
         val contextSp = fit(contextText, labelWidth, contextHeight, 11)
@@ -450,19 +455,25 @@ internal object TimelineWidgetRenderer {
             }
             setInt(R.id.widget_body, "setBackgroundResource", colors.background)
             visible(R.id.widget_refresh, refresh)
-            val warning = snapshot.coverage?.takeUnless { it.ended }
             if (combinedAction) {
-                val actionText = warning?.let { "Ends ${it.shortDate}" } ?: "↻"
-                text(R.id.mosque_short_refresh_icon, actionText, colors.accent,
-                    fit(actionText, 48f, 20f, 18).coerceAtLeast(4f))
+                text(R.id.mosque_short_refresh_icon, "↻", colors.accent,
+                    fit("↻", 48f, 20f, 18).coerceAtLeast(4f))
                 val modeText = if (jamaat) "Jamaat" else "Beginning"
                 setContentDescription(R.id.widget_refresh, "Refresh prayer widget · $modeText" +
-                    (if (contextText.isNotEmpty()) " · $contextText" else "") +
-                    (warning?.let { ". ${it.message}" } ?: ""))
+                    (if (contextText.isNotEmpty()) " · $contextText" else ""))
             } else {
-                WidgetCoverage.refreshLabel(this, warning)
+                WidgetUpdater.resetRefreshLabel(this)
                 setTextColor(R.id.widget_refresh, colors.accent)
                 visible(R.id.mosque_short_summary, !grid)
+            }
+            val clockSp = fit(WidgetTiming.SAMPLE, labelWidth, contextHeight, 11, min = 9)
+            val showClock = grid && base != null && dateLabel.isEmpty() && physical(clockSp) >= 9f
+            WidgetTiming.bind(this, R.id.mosque_short_clock, base?.takeIf { showClock })
+            visible(R.id.mosque_short_context, !showClock)
+            setTextColor(R.id.mosque_short_clock, colors.accent)
+            setTextViewTextSize(R.id.mosque_short_clock, TypedValue.COMPLEX_UNIT_SP, clockSp.coerceAtLeast(4f))
+            if (!combinedAction) {
+                WidgetTiming.bind(this, R.id.mosque_summary_clock, base?.takeIf { !grid && dateLabel.isEmpty() })
             }
             visible(R.id.mosque_short_strip, grid)
             if (grid) {
@@ -474,23 +485,21 @@ internal object TimelineWidgetRenderer {
                         if (jamaat) "Jamaat ${cell.jamaat}" else null).joinToString(", ")
                 }
                 val desc = "${d.dateLabel}. As of ${d.sampleTime}. Next $focus: ${d.headline}. " +
-                    (if (appearance.showCountdown) "Estimated time left ${d.countdown}. " else "") + detail
+                    detail
                 setContentDescription(R.id.widget_body, desc)
                 setImageViewBitmap(R.id.mosque_rail_tiny, railBitmap(railWidth,
                     10, d, emptyList(), null, colors, track))
                 setContentDescription(R.id.mosque_rail_tiny, desc)
                 if (!combinedAction) {
                     rowHeight(R.id.mosque_short_context, nameHeight, metrics.density)
+                    rowHeight(R.id.mosque_short_clock, nameHeight, metrics.density)
                     rowHeight(R.id.mosque_begin_labels, timeHeight, metrics.density)
                     rowHeight(R.id.mosque_jamaat_labels, timeHeight, metrics.density)
                 }
                 text(R.id.mosque_short_context, contextText.takeIf { legible(contextSp) }.orEmpty(), colors.accent, contextSp.takeIf { it > 0f } ?: 1f)
                 setContentDescription(R.id.mosque_short_context, if (d.tomorrow) d.dateLabel else contextText)
-                val prefix = if (combinedAction && warning != null) "↻ " else ""
-                val modeSp = if (prefix.isEmpty()) rowLabelSp else
-                    minOf(fit("↻ Beg.", labelWidth, labelHeight, 12), fit("↻ Jam.", labelWidth, labelHeight, 12))
-                text(R.id.mosque_begin_labels, prefix + "Beg.", colors.muted, modeSp)
-                text(R.id.mosque_jamaat_labels, prefix + "Jam.", colors.muted, modeSp)
+                text(R.id.mosque_begin_labels, "Beg.", colors.muted, rowLabelSp)
+                text(R.id.mosque_jamaat_labels, "Jam.", colors.muted, rowLabelSp)
                 setContentDescription(R.id.mosque_begin_labels, "Beginning")
                 setContentDescription(R.id.mosque_jamaat_labels, "Jamaat")
                 visible(R.id.mosque_begin_labels, beginning)
@@ -523,19 +532,21 @@ internal object TimelineWidgetRenderer {
                 }
             } else {
                 // A truly narrow host cannot show five readable columns.
-                // Keep the actual time(s), date and estimate instead of an
+                // Keep the actual time(s), date and live clock instead of an
                 // unlabeled five-dot rail that offers no useful information.
                 val main = data?.headline ?: "Timetable out of date. Tap refresh."
                 val secondary = data?.subline?.takeIf { both }.orEmpty()
-                val meta = listOfNotNull(data?.takeIf { it.tomorrow }?.dateLabel,
-                    data?.countdown?.takeIf { appearance.showCountdown }?.let { "in $it" }).joinToString(" · ")
+                val meta = data?.takeIf { it.tomorrow }?.dateLabel.orEmpty()
                 val showMeta = meta.isNotEmpty()
-                val lineCount = 1 + (if (secondary.isNotEmpty()) 1 else 0) + (if (showMeta) 1 else 0)
+                val lineCount = 1 + (if (secondary.isNotEmpty()) 1 else 0) + (if (showMeta || base != null) 1 else 0)
                 val lineHeight = safeHeight / lineCount
                 val mainSize = fit(main, contentWidth, if (data == null) safeHeight else lineHeight, 21,
                     min = 11, bold = true, lines = if (data == null) 2 else 1)
                 val subSize = fit(secondary, contentWidth, lineHeight, 16, min = 11)
                 val metaSize = fit(meta, contentWidth, lineHeight, 12)
+                setTextColor(R.id.mosque_summary_clock, colors.accent)
+                setTextViewTextSize(R.id.mosque_summary_clock, TypedValue.COMPLEX_UNIT_SP,
+                    fit(WidgetTiming.SAMPLE, contentWidth, lineHeight, 12).coerceAtLeast(4f))
                 text(R.id.mosque_compact_headline, main, colors.ink, mainSize.takeIf { it > 0f } ?: 7f)
                 text(R.id.mosque_compact_subline, secondary, colors.ink, subSize.takeIf { it > 0f } ?: 7f)
                 text(R.id.mosque_compact_stamp, meta, colors.muted, metaSize.takeIf { it > 0f } ?: 7f)
@@ -600,7 +611,7 @@ internal object TimelineWidgetRenderer {
             val baseline = (if (heightDp == 22) 0f else 2f) - paint.fontMetrics.ascent
             for (i in gaps.indices) {
                 val label = gaps[i] ?: continue
-                paint.color = if (i == index && label == data.countdown) colors.accent else colors.muted
+                paint.color = colors.muted
                 val start = if (i == 0) 0f else x(i - 1)
                 c.drawText(label, (start + x(i)) / 2f, baseline, paint)
             }
