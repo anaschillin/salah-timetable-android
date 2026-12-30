@@ -691,7 +691,7 @@ object WidgetUpdater {
                 return stripName(when (name) {
                     "Maghrib" -> "Mag."
                     "Jumu'ah" -> "Jum."
-                    "Dhuhr" -> "Dhu."
+                    "Dhuhr" -> if (full == name) name else "Dhu."
                     else -> name
                 }, state)
             }
