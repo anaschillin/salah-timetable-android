@@ -52,7 +52,9 @@ internal object TimetableReminder {
         val operation = PendingIntent.getBroadcast(context, NOTIFICATION_ID,
             Intent(context, TimetableReminderReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
         val prefs = context.getSharedPreferences(CHANNEL, Context.MODE_PRIVATE)
-        val saved = TimetableDb(context).use { it.approvedEndAndZone() }
+        // SQLiteOpenHelper does not implement AutoCloseable on API 26.
+        val db = TimetableDb(context)
+        val saved = try { db.approvedEndAndZone() } finally { db.close() }
         alarms.cancel(operation)
         if (saved == null) {
             manager.cancel(NOTIFICATION_ID)

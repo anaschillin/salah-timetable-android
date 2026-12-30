@@ -41,9 +41,15 @@ class TimetableReminderTest {
     private fun sync(at: Instant) = TimetableReminder.sync(app, at)
     private fun save(date: LocalDate = end, mosqueZone: ZoneId = zone) {
         val table = Timetable(listOf(DayRow(date, mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 0)))), "fixture")
-        TimetableDb(app).use { db ->
+        val db = TimetableDb(app)
+        try {
             db.approve(table, "My Mosque", mosqueZone, db.saved().review(table, "My Mosque", mosqueZone))
-        }
+        } finally { db.close() }
+    }
+
+    private fun erase() {
+        val db = TimetableDb(app)
+        try { db.erase() } finally { db.close() }
     }
 
     @Before fun reset() {
@@ -118,7 +124,7 @@ class TimetableReminderTest {
         save(end.minusDays(1))
         sync(due.plusSeconds(120))
         assertEquals(nextDue.toEpochMilli(), alarms.scheduledAlarms.single().triggerAtMs)
-        TimetableDb(app).use { it.erase() }
+        erase()
         sync(due.plusSeconds(180))
         assertTrue(alarms.scheduledAlarms.isEmpty())
         sync(nextDue)
@@ -126,7 +132,7 @@ class TimetableReminderTest {
         save()
         sync(due)
         assertEquals(1, manager.activeNotifications.size)
-        TimetableDb(app).use { it.erase() }
+        erase()
         sync(due)
         assertTrue(manager.activeNotifications.isEmpty())
     }
