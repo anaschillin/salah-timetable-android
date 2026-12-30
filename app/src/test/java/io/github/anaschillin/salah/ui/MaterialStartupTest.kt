@@ -45,24 +45,26 @@ class MaterialStartupTest {
 
     private fun approvedTimetable() {
         val today = LocalDate.now(ZoneId.of("Europe/London"))
-        val timetable = Timetable(
-            listOf(
-                DayRow(today, mapOf(
-                    PrayerField.FAJR_BEGIN to LocalTime.of(5, 30),
-                    PrayerField.FAJR_JAMAAT to LocalTime.of(6, 15),
-                    PrayerField.MAGHRIB_BEGIN to LocalTime.of(17, 20),
-                    PrayerField.MAGHRIB_JAMAAT to LocalTime.of(17, 25)
-                )),
-                DayRow(today.plusDays(1), mapOf(
-                    PrayerField.FAJR_BEGIN to LocalTime.of(5, 31),
-                    PrayerField.FAJR_JAMAAT to LocalTime.of(6, 15)
-                ))
-            ),
-            "a".repeat(64)
+        val rows = listOf(
+            DayRow(today, mapOf(
+                PrayerField.FAJR_BEGIN to LocalTime.of(5, 30),
+                PrayerField.FAJR_JAMAAT to LocalTime.of(6, 15),
+                PrayerField.MAGHRIB_BEGIN to LocalTime.of(17, 20),
+                PrayerField.MAGHRIB_JAMAAT to LocalTime.of(17, 25)
+            )),
+            DayRow(today.plusDays(1), mapOf(
+                PrayerField.FAJR_BEGIN to LocalTime.of(5, 31),
+                PrayerField.FAJR_JAMAAT to LocalTime.of(6, 15)
+            ))
         )
         val db = TimetableDb(app)
-        try { db.approve(timetable, "Test Masjid", ZoneId.of("Europe/London")) }
-        finally { db.close() }
+        try {
+            val zone = ZoneId.of("Europe/London")
+            for (days in rows.groupBy { it.date.year }.values) {
+                val candidate = Timetable(days, "a".repeat(64))
+                db.approve(candidate, "Test Masjid", zone, db.saved().review(candidate, "Test Masjid", zone))
+            }
+        } finally { db.close() }
     }
 
     private fun containsText(root: View, value: String): Boolean {

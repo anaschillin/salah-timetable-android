@@ -29,7 +29,7 @@ The optional card displays the night following the selected date, using publishe
 
 The **Today** and **Timetable** destinations share a fixed navigation bar below the content in compact windows and a side rail from 600dp of available width. The top bar opens Settings and returns from Settings or import; the primary destinations remain hidden until a timetable is approved. The selected day, browser date and list position survive destination changes and Activity recreation. The browser uses approved private SQLite rows, not the original PDF or online data.
 
-- Jump to a date or month within source coverage.
+- Jump to a date or month across the saved years. The whole timetable includes every retained year.
 - View the next 5, 10, 14, 30 or 60 days, a custom 1–366 day window, or the entire approved timetable. The selected starting date is included and windows end at the last covered date.
 - The full timetable uses a recycled native `ListView` grouped by month; missing dates are shown explicitly.
 - Displays five published prayer pairs, with Sunrise and Sehri Ends below Fajr where available. Missing cells stay a dash.
@@ -37,7 +37,11 @@ The **Today** and **Timetable** destinations share a fixed navigation bar below 
 
 ## Settings and source actions
 
-Open Settings in the fixed top bar for Appearance, Today layout and timeline focus, optional summary/Hijri/night settings, time format, Home-screen widgets, approved timetable import/delete, installed version and app updates. Switches save immediately; selector dialogs apply on confirmation. Back returns to the previous working destination. The PDF review/approval flow is unchanged, and rejecting an import returns to the prior screen without replacing approved data.
+Open Settings in the fixed top bar for Appearance, Today layout and timeline focus, optional summary/Hijri/night settings, time format, Home-screen widgets, approved timetable import/delete, installed version and app updates. Switches save immediately; selector dialogs apply on confirmation. Back returns to the previous working destination. Settings shows the saved source details for each approved year. The [PDF review](pdf-compatibility.md#import-review-and-saved-years) lists how each year will change. Rejecting an import returns to the prior screen with the saved data intact.
+
+## Coverage reminders
+
+Today offers **Import PDF** from 13 days before the last saved date through the final day, using the mosque timezone. All six widgets show an end date, abbreviated on compact layouts. After the final day, Today and the widgets show “Timetable ended. Import a new one.” The Timetable tab still shows historical dates. A missing date inside the saved range stays a missing day. Widgets reflect changes on their next refresh and Android can delay that refresh. No notification is sent.
 
 ## Home-screen widgets
 

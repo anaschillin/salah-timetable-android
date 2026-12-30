@@ -20,19 +20,35 @@ enum class PrayerField(val title: String, val congregation: Boolean = false) {
 
 data class DayRow(val date: LocalDate, val times: Map<PrayerField, LocalTime>)
 
-data class Timetable(
+data class YearSource(val sha256: String, val kind: String, val layout: String)
+
+class Timetable private constructor(
     val rows: List<DayRow>,
-    val sourceHash: String,
-    val sourceType: String = "pdf",
-    val layout: String = "generic-text-table-v1",
+    val sources: Map<Int, YearSource>,
 ) {
+    /** Import candidates always describe a single file and one civil year. */
+    constructor(rows: List<DayRow>, sourceHash: String, sourceType: String = "pdf",
+        layout: String = "generic-text-table-v1") : this(rows,
+        mapOf(requireNotNull(rows.firstOrNull()).date.year to YearSource(sourceHash, sourceType, layout))) {
+        require(rows.size <= 366)
+    }
+
     init {
         require(rows.isNotEmpty())
-        require(rows.size <= 366)
-        require(rows.map { it.date }.distinct().size == rows.size)
         require(rows.zipWithNext().all { (a, b) -> a.date.isBefore(b.date) })
-        require(rows.map { it.date.year }.distinct().size == 1)
+        require(rows.map { it.date.year }.toSet() == sources.keys)
+        require(sources.values.map { it.layout }.distinct().size == 1)
     }
+
+    companion object {
+        /** The database associates each saved year with its own approved PDF. */
+        internal fun fromDatabase(rows: List<DayRow>, sources: Map<Int, YearSource>) =
+            Timetable(rows, sources.toSortedMap())
+    }
+
+    val sourceHash: String get() = sources.values.single().sha256
+    val sourceType: String get() = sources.values.single().kind
+    val layout: String get() = sources.values.first().layout
     val start: LocalDate get() = rows.first().date
     val end: LocalDate get() = rows.last().date
     val missingDates: Long get() = java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1 - rows.size

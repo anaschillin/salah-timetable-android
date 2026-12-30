@@ -50,8 +50,13 @@ class WidgetConfigStartupTest {
                 PrayerField.MAGHRIB_JAMAAT to LocalTime.of(16, 0), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15)))
         }
         val db = TimetableDb(app)
-        try { db.approve(Timetable(rows, "a".repeat(64)), "Test Masjid", ZoneId.of("Europe/London")) }
-        finally { db.close() }
+        try {
+            val zone = ZoneId.of("Europe/London")
+            for (days in rows.groupBy { it.date.year }.values) {
+                val candidate = Timetable(days, "a".repeat(64))
+                db.approve(candidate, "Test Masjid", zone, db.saved().review(candidate, "Test Masjid", zone))
+            }
+        } finally { db.close() }
     }
 
     @After fun cleanup() {

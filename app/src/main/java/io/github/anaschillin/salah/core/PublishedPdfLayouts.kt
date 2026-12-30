@@ -265,11 +265,14 @@ object PdfTimetableParser {
             PublishedPdfLayouts::mosqueAMonthly,
             PublishedPdfLayouts::mosqueBAnnual,
         )
+        var orderError: InvalidPrayerOrder? = null
         val matches = parsers.mapNotNull { parser ->
             try { parser(pages, pdfHash) }
+            catch (error: InvalidPrayerOrder) { orderError = error; null }
             catch (_: UnrecognisedTimetable) { null }
             catch (_: IllegalArgumentException) { null }
         }
+        orderError?.let { throw it }
         return when (matches.size) {
             1 -> matches.single()
             0 -> throw UnrecognisedTimetable("PDF layout is not supported yet. This app currently recognises a limited set of text-based mosque calendars. Please share this PDF for a verified adapter; no data was saved.")

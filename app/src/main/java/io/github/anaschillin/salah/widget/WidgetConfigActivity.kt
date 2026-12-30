@@ -35,8 +35,9 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
     HUB("Salah dashboard", DashboardHubWidget::class.java, 320, 360),
     TIMELINE("My Mosque", PrayerTimelineWidget::class.java, 360, 235);
 
-    fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance, widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews =
-        when (this) {
+    fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance, widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews {
+        snapshot.coverage?.takeIf { it.ended }?.let { return WidgetCoverage.ended(context, it, appearance, w, h) }
+        return when (this) {
             DAILY -> WidgetUpdater.dailyViews(context, snapshot, w, h, appearance)
             UPCOMING -> WidgetUpdater.upcomingViews(context, snapshot, w, h, appearance)
             SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance, w, h)
@@ -44,6 +45,7 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
             HUB -> WidgetUpdater.hubViews(context, snapshot, w, h, appearance, widgetId)
             TIMELINE -> TimelineWidgetRenderer.views(context, snapshot, w, h, appearance)
         }
+    }
 
     companion object {
         // Launcher-configurable activity is exported. Accept only IDs actually

@@ -6,7 +6,8 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 
-class UnrecognisedTimetable(message: String) : IllegalArgumentException(message)
+open class UnrecognisedTimetable(message: String) : IllegalArgumentException(message)
+internal class InvalidPrayerOrder(message: String) : UnrecognisedTimetable(message)
 
 /**
  * Strict generic adapter for explicit ISO-date PDF text tables only.
@@ -101,7 +102,48 @@ object TextTableParser {
             }
             if (!sawPageHeader || rowsOnPage == 0) throw UnrecognisedTimetable("No dated table on page ${pageNumber + 1}")
         }
+        // Only diagnose prayer order after the entire file has matched this layout.
+        days.forEach(::validateOrder)
         return Timetable(days, pdfHash)
+    }
+
+    private val beginnings = listOf(PrayerField.FAJR_BEGIN, PrayerField.SUNRISE, PrayerField.DHUHR_BEGIN,
+        PrayerField.ASR_BEGIN, PrayerField.MAGHRIB_BEGIN, PrayerField.ISHA_BEGIN)
+
+    private fun validateOrder(row: DayRow) {
+        val times = row.times
+        val present = beginnings.filter { it in times }
+        for (field in listOf(PrayerField.ISHA_BEGIN, PrayerField.ISHA_JAMAAT)) {
+            val value = times[field] ?: continue
+            if (value < LocalTime.NOON) {
+                val previous = if (field == PrayerField.ISHA_JAMAAT && PrayerField.ISHA_BEGIN in times)
+                    PrayerField.ISHA_BEGIN else present.lastOrNull { it != PrayerField.ISHA_BEGIN }
+                val reference = previous?.let { "${it.title} ${times.getValue(it)}. " }.orEmpty()
+                throw InvalidPrayerOrder("Isha after midnight is not supported yet. " +
+                    "${row.date}: $reference${field.title} $value is before the supported cutoff of 12:00.")
+            }
+        }
+        fun checkPair(first: PrayerField, second: PrayerField, strict: Boolean = false) {
+            val a = times[first] ?: return
+            val b = times[second] ?: return
+            if (a > b || strict && a == b) {
+                val rule = if (strict) "before" else "at or before"
+                throw InvalidPrayerOrder("${row.date}: ${first.title} $a must be $rule ${second.title} $b.")
+            }
+        }
+        present.zipWithNext().forEach { (a, b) -> checkPair(a, b, strict = true) }
+        checkPair(PrayerField.SEHRI_END, PrayerField.FAJR_BEGIN)
+        checkPair(PrayerField.FAJR_BEGIN, PrayerField.FAJR_JAMAAT)
+        checkPair(PrayerField.FAJR_JAMAAT, PrayerField.SUNRISE)
+        for (midday in listOf(PrayerField.DHUHR_JAMAAT, PrayerField.JUMUAH_JAMAAT)) {
+            checkPair(PrayerField.DHUHR_BEGIN, midday)
+            checkPair(midday, PrayerField.MAGHRIB_BEGIN, strict = true)
+        }
+        checkPair(PrayerField.ASR_BEGIN, PrayerField.ASR_JAMAAT)
+        checkPair(PrayerField.ASR_JAMAAT, PrayerField.MAGHRIB_BEGIN, strict = true)
+        checkPair(PrayerField.MAGHRIB_BEGIN, PrayerField.MAGHRIB_JAMAAT)
+        checkPair(PrayerField.MAGHRIB_JAMAAT, PrayerField.ISHA_BEGIN, strict = true)
+        checkPair(PrayerField.ISHA_BEGIN, PrayerField.ISHA_JAMAAT)
     }
 
     fun sha256(data: ByteArray): String = MessageDigest.getInstance("SHA-256")

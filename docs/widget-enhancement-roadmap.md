@@ -46,7 +46,7 @@ Validate the permission-free inexact scheduling implementation on physical launc
 
 - Differentiate a stale rendered snapshot from missing/expired approved source coverage and from storage/read failures. A local annual PDF is not inherently stale merely because it was imported months ago.
 - Verify the conditional last-successful timestamp and retry on read failures. Investigate missed-refresh detection and ways to signal a stale host snapshot without relying on app execution. Investigate host-side expiry limitations: if background execution is suspended, do not promise that a stale banner appears automatically.
-- For missing days or source expiry, show no approved times and open the app to review/import a new PDF. Consider an opt-in renewal warning before coverage ends, based on actual coverage rather than elapsed time since import.
+- Verify the 13-day warning, final day, expiry and renewal on all six widgets on a launcher. Check compact and expanded layouts for readable end dates, preserved prayer times and removal of the warning after import. Verify that expired widgets open the app and show no times after refresh.
 
 **Acceptance:** simulate missed refresh, date change, failed database load, deletion, replacement, expired annual coverage and missing internal dates. Never silently fall back to fabricated prayer times.
 
@@ -134,4 +134,4 @@ Real-device gates: Samsung Galaxy S24 Ultra / One UI (current feedback device), 
 
 ## Out of scope
 
-General app UI redesign, multi-mosque and multi-year storage, new PDF source adapters, monthly calendar, Qibla and prayer tracking remain in the [overall implementation roadmap](implementation-roadmap.md). They should not be bundled into widget follow-up PRs except when a separately approved prerequisite is necessary.
+General app UI redesign, multi-mosque storage, new PDF source adapters, monthly calendar, Qibla and prayer tracking remain in the [overall implementation roadmap](implementation-roadmap.md). They should not be bundled into widget follow-up PRs except when a separately approved prerequisite is necessary.

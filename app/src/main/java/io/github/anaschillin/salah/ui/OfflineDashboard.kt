@@ -1,6 +1,5 @@
 package io.github.anaschillin.salah.ui
 
-import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -23,6 +22,7 @@ import io.github.anaschillin.salah.core.IslamicNight
 import io.github.anaschillin.salah.core.PrayerTimeline
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
+import io.github.anaschillin.salah.core.TimetableCoverage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -36,7 +36,7 @@ import java.util.Locale
  * image downloads or background services. Uses native Material 3 Views.
  */
 class OfflineDashboard(
-    private val activity: Activity,
+    private val activity: MainActivity,
     private val table: Timetable,
     private val mosqueName: String,
     private val zone: ZoneId,
@@ -187,6 +187,17 @@ class OfflineDashboard(
         dateTabs()
         add(root, space(12))
         dateTitle(date)
+        val coverage = TimetableCoverage.noticeFor(table, today)
+        if (coverage != null && offset == 0) {
+            add(root, card(12).apply {
+                add(this, text(coverage.message, 15f, ink, true))
+                add(this, action("Import PDF", onClick = activity::choosePdf), 4)
+            }, 10)
+            if (coverage.ended) {
+                clock?.visibility = View.GONE
+                return
+            }
+        }
         if (offset == 0 && placement != SummaryArrangement.HIDDEN) {
             add(root, space(12))
             highlights(placement, summary)
@@ -538,7 +549,7 @@ class OfflineDashboard(
         add(this, text("Sehri ends: ${DashboardLogic.displayTime(day.times[PrayerField.SEHRI_END], use24)}", 15f), 10)
         add(this, text("Maghrib begins at sunset; Maghrib (Iftaar) Jamaat is a separate published column.", 13f, pale), 8)
         add(this, text("PDF: ${table.layout}  •  ${table.rows.size} dates", 12f, pale), 12)
-        add(this, text("SHA-256: ${table.sourceHash.take(16)}…", 11f, pale), 4)
+        add(this, text("SHA-256: ${table.sources.getValue(day.date.year).sha256.take(16)}…", 11f, pale), 4)
         add(this, text("Timezone: ${zone.id}  •  Hijri date is calculated and may differ from moonsighting.", 11f, pale), 6)
     }
 

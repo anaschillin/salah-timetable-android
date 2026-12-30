@@ -100,7 +100,7 @@
                 android:maxLines="1" android:includeFontPadding="false" android:breakStrategy="simple"/>
         </LinearLayout>
     </LinearLayout>
-    <TextView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp"
+    <TextView android:id="@+id/widget_refresh" android:includeFontPadding="false" android:layout_width="48dp" android:layout_height="48dp"
         android:gravity="center" android:text="↻" android:textSize="20sp"
         android:contentDescription="Refresh prayer widget"/>
 </LinearLayout>
