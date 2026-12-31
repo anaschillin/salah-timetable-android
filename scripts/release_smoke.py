@@ -104,7 +104,7 @@ def run():
     tap(wait_for("Month"))
     wait_for("14 published dates · 16 missing", contains=True)
     tap(wait_for("Fasting"))
-    wait_for("Sehri", contains=True)
+    wait_for("Suhoor", contains=True)
     # Bring the first published Sunday into view after the uncovered first week.
     shell("input", "swipe", "525", "1670", "525", "1020", "750")
     wait_for("Sunday, 8 November 2026", contains=True)

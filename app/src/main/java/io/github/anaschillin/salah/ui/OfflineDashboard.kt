@@ -425,8 +425,8 @@ class OfflineDashboard(
             if (pair) fields.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             else add(fields, item, if (fields.childCount == 0) 0 else 8)
         }
-        value("Sehri ends", fasting.sehriEnd, "Fajr begins", PrayerField.FAJR_BEGIN)
-        value(fasting.iftarLabel, fasting.iftar, "Maghrib begins", PrayerField.MAGHRIB_BEGIN.takeUnless { fasting.usesMaghrib })
+        value(PrayerField.SEHRI_END.title, fasting.suhoorEnd, PrayerField.FAJR_BEGIN.title, PrayerField.FAJR_BEGIN)
+        value(fasting.iftarLabel, fasting.iftar, PrayerField.MAGHRIB_BEGIN.title, PrayerField.MAGHRIB_BEGIN.takeUnless { fasting.usesMaghrib })
         add(this, fields, 6)
         if (offset == 0) {
             fastingTargets = DashboardLogic.fastingTargets(day,
@@ -618,7 +618,7 @@ class OfflineDashboard(
     private fun details(day: io.github.anaschillin.salah.core.DayRow, fastingShown: Boolean): View = card(16).apply {
         val use24 = prefs.getBoolean(USE_24H, true)
         add(this, section("ADDITIONAL PUBLISHED INFORMATION"))
-        if (!fastingShown) add(this, text("Sehri ends: ${DashboardLogic.displayTime(day.times[PrayerField.SEHRI_END], use24)}", 15f), 10)
+        if (!fastingShown) add(this, text("${PrayerField.SEHRI_END.title}: ${DashboardLogic.displayTime(day.times[PrayerField.SEHRI_END], use24)}", 15f), 10)
         add(this, text("Maghrib begins at sunset; Maghrib (Iftaar) Jamaat is a separate published column.", 13f, pale), 8)
         add(this, text("The calculated Hijri date may differ from local moonsighting.", 13f, pale), 6)
     }

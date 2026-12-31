@@ -282,8 +282,10 @@ internal class MonthlyTimetable(
         headings.removeAllViews()
         headings.visibility = if (compact || current.isEmpty()) GONE else VISIBLE
         if (headings.visibility != VISIBLE) return
-        val names = if (fasting) listOf("Date", "Sehri\nends", "Fajr\nbegins", "Maghrib\nbegins", "Iftar")
-            else listOf("Date", "Fajr", "Dhuhr /\nJumu’ah", "Asr", "Maghrib", "Isha")
+        val names = if (fasting) {
+            listOf("Date") + listOf(PrayerField.SEHRI_END, PrayerField.FAJR_BEGIN, PrayerField.MAGHRIB_BEGIN,
+                PrayerField.IFTAR).map { it.title.replace(' ', '\n') }
+        } else listOf("Date", "Fajr", "Dhuhr /\nJumu’ah", "Asr", "Maghrib", "Isha")
         for (name in names) headings.addView(label(name, 12f, pale, true).apply {
             gravity = Gravity.CENTER
         }, LayoutParams(0, WRAP, 1f))
@@ -326,8 +328,10 @@ internal class MonthlyTimetable(
             } else {
                 val times = if (fasting) DashboardLogic.publishedFastingTimes(published) else null
                 val values = if (times != null) {
-                    listOf("Sehri ends" to times.sehriEnd, "Fajr begins" to published.times[PrayerField.FAJR_BEGIN],
-                        "Maghrib begins" to published.times[PrayerField.MAGHRIB_BEGIN], times.iftarLabel to times.iftar)
+                    listOf(PrayerField.SEHRI_END.title to times.suhoorEnd,
+                        PrayerField.FAJR_BEGIN.title to published.times[PrayerField.FAJR_BEGIN],
+                        PrayerField.MAGHRIB_BEGIN.title to published.times[PrayerField.MAGHRIB_BEGIN],
+                        times.iftarLabel to times.iftar)
                 } else DashboardLogic.lines(published).map {
                     if (columns == Columns.JAMAAT) it.name + " Jamaat" to it.jamaat
                     else it.name + " begins" to it.beginning

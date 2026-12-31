@@ -418,9 +418,10 @@ internal class TimetableBrowserPane(
                 addPrayerLine(root, prayer.name, DashboardLogic.displayTime(prayer.beginning, use24Hour),
                     DashboardLogic.displayTime(prayer.jamaat, use24Hour), true)
                 if (prayer.name == "Fajr") {
-                    val sehri = day.published!!.times[PrayerField.SEHRI_END]
-                    if (sehri != null) addPrayerLine(root, "↳ Sehri ends",
-                        DashboardLogic.displayTime(sehri, use24Hour), "", false)
+                    day.published.times[PrayerField.SEHRI_END]?.let { suhoor ->
+                        addPrayerLine(root, "↳ ${PrayerField.SEHRI_END.title}",
+                            DashboardLogic.displayTime(suhoor, use24Hour), "", false)
+                    }
                     val sunrise = day.published!!.times[PrayerField.SUNRISE]
                     if (sunrise != null) addPrayerLine(root, "↳ Sunrise",
                         DashboardLogic.displayTime(sunrise, use24Hour), "", false)

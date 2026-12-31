@@ -17,29 +17,6 @@ internal class InvalidPrayerOrder(message: String) : UnrecognisedTimetable(messa
 object TextTableParser {
     private val dateFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT)
     private val timePattern = Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
-    private val headerNames = mapOf(
-        "fajr_begin" to PrayerField.FAJR_BEGIN, "fajr_begins" to PrayerField.FAJR_BEGIN,
-        "fajr_start" to PrayerField.FAJR_BEGIN, "fajr_jamaat" to PrayerField.FAJR_JAMAAT,
-        "fajr_jamah" to PrayerField.FAJR_JAMAAT,
-        "sunrise" to PrayerField.SUNRISE,
-        "dhuhr_begin" to PrayerField.DHUHR_BEGIN, "dhuhr_begins" to PrayerField.DHUHR_BEGIN,
-        "dhuhr_start" to PrayerField.DHUHR_BEGIN, "zuhr_begin" to PrayerField.DHUHR_BEGIN,
-        "zuhr_start" to PrayerField.DHUHR_BEGIN,
-        "dhuhr_jamaat" to PrayerField.DHUHR_JAMAAT, "zuhr_jamaat" to PrayerField.DHUHR_JAMAAT,
-        "jumuah_jamaat" to PrayerField.JUMUAH_JAMAAT, "jummah_jamaat" to PrayerField.JUMUAH_JAMAAT,
-        "asr_begin" to PrayerField.ASR_BEGIN, "asr_begins" to PrayerField.ASR_BEGIN,
-        "asr_start" to PrayerField.ASR_BEGIN, "asr_jamaat" to PrayerField.ASR_JAMAAT,
-        "maghrib_begin" to PrayerField.MAGHRIB_BEGIN, "maghrib_begins" to PrayerField.MAGHRIB_BEGIN,
-        "maghrib_start" to PrayerField.MAGHRIB_BEGIN, "maghrib_jamaat" to PrayerField.MAGHRIB_JAMAAT,
-        "isha_begin" to PrayerField.ISHA_BEGIN, "isha_begins" to PrayerField.ISHA_BEGIN,
-        "isha_start" to PrayerField.ISHA_BEGIN, "isha_jamaat" to PrayerField.ISHA_JAMAAT,
-        "sehri_end" to PrayerField.SEHRI_END, "sehri_ends" to PrayerField.SEHRI_END,
-        "iftar" to PrayerField.IFTAR,
-        "khutbah" to PrayerField.JUMUAH_KHUTBAH, "jumuah_khutbah" to PrayerField.JUMUAH_KHUTBAH,
-        "jumu_ah_khutbah" to PrayerField.JUMUAH_KHUTBAH, "jummah_khutbah" to PrayerField.JUMUAH_KHUTBAH,
-    )
-    private fun normalise(s: String): String = s.trim().lowercase(java.util.Locale.ROOT)
-        .replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
     private fun columns(line: String): List<String> =
         if ('|' in line) line.split('|').map(String::trim)
@@ -71,7 +48,7 @@ object TextTableParser {
                 if (cells.firstOrNull()?.equals("Date", ignoreCase = true) == true) {
                     if (sawPageHeader) throw UnrecognisedTimetable("Repeated header on page ${pageNumber + 1}")
                     if (cells.size !in 2..32) throw UnrecognisedTimetable("Invalid table header width")
-                    val resolved = cells.drop(1).map { headerNames[normalise(it)]
+                    val resolved = cells.drop(1).map { TimetableColumn.resolve(it)
                         ?: throw UnrecognisedTimetable("Unknown or ambiguous column: $it") }
                     if (resolved.size != resolved.distinct().size) throw UnrecognisedTimetable("Duplicate prayer columns")
                     if (headers != null && headers != resolved) throw UnrecognisedTimetable("PDF pages disagree on prayer columns")

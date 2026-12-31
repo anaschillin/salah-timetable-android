@@ -26,7 +26,7 @@ class IslamicNightTest {
         assertEquals(Duration.ofHours(12), Duration.between(period.sunset, period.fajr))
     }
 
-    @Test fun neverUsesJamaatOrSehriAsFallback() {
+    @Test fun neverUsesJamaatOrSuhoorAsFallback() {
         assertNull(IslamicNight.forEvening(table(date,
             sunset = mapOf(PrayerField.MAGHRIB_JAMAAT to LocalTime.of(18, 5))), date, zone))
         assertNull(IslamicNight.forEvening(table(date,

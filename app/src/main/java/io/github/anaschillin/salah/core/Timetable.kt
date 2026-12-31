@@ -15,7 +15,8 @@ enum class PrayerField(val title: String, val congregation: Boolean = false) {
     ASR_BEGIN("Asr begins"), ASR_JAMAAT("Asr Jamaat", true),
     MAGHRIB_BEGIN("Maghrib begins"), MAGHRIB_JAMAAT("Maghrib Jamaat", true),
     ISHA_BEGIN("Isha begins"), ISHA_JAMAAT("Isha Jamaat", true),
-    SEHRI_END("Sehri ends"), IFTAR("Iftar"), JUMUAH_KHUTBAH("Jumu\u0027ah Khutbah")
+    // Enum names are persisted. Keep SEHRI_END readable by every installed version.
+    SEHRI_END("Suhoor ends"), IFTAR("Iftar"), JUMUAH_KHUTBAH("Jumu\u0027ah Khutbah")
 }
 
 data class DayRow(val date: LocalDate, val times: Map<PrayerField, LocalTime>)

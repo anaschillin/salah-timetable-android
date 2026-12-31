@@ -330,6 +330,33 @@ class AppShellVisualTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun referenceSehriHeaderUsesSuhoorInReviewAndDailyView() {
+        val data = PdfTimetableParser.parse(listOf(
+            "Date | Sehri Ends | Fajr Begin | Sunrise | Dhuhr Begin | Asr Begin | Maghrib Begin | Isha Begin\n" +
+                "2026-02-18 | 05:03 | 05:10 | 07:10 | 12:20 | 14:40 | 17:21 | 19:10"), "c".repeat(64))
+        val db = TimetableDb(app)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            activity.showReview(data, db.saved())
+            val root = measure(activity, 360, 800)
+            fun labels() = descendants(root).filterIsInstance<TextView>()
+            assertTrue(labels().any { "Suhoor ends 05:03" in it.text })
+            assertFalse(labels().any { "Sehri" in it.text })
+            render(root, "suhoor-import-review")
+            labels().single { it.text == "Approve and save locally" }.performClick()
+            measure(activity, 360, 800)
+            root.findViewById<View>(R.id.nav_timetable).performClick()
+            measure(activity, 360, 800)
+            assertTrue(labels().any { it.text == "↳ Suhoor ends" })
+            assertFalse(labels().any { "Sehri" in it.text })
+            render(root, "suhoor-daily")
+        } finally {
+            controller.pause().stop().destroy()
+            db.close()
+        }
+    }
+
     private fun fastingFixture() {
         val first = LocalDate.of(2026, 2, 1)
         val days = (0L..58L).map { first.plusDays(it) }.filter { it != LocalDate.of(2026, 2, 21) }
@@ -400,7 +427,7 @@ class AppShellVisualTest {
             assertTrue(rows().count in 29..30)
             val descriptions = (0 until rows().count).map { rows().adapter.getView(it, null, rows()).contentDescription.toString() }
             assertTrue(descriptions.any { "19 February" in it && "Iftar (Maghrib begins)" in it })
-            assertTrue(descriptions.any { "20 February" in it && "Sehri ends, not published" in it })
+            assertTrue(descriptions.any { "20 February" in it && "Suhoor ends, not published" in it })
             assertTrue(descriptions.any { "21 February" in it && "no approved times" in it })
             assertTrue("calculated Ramadan day 1," in descriptions.first())
             assertTrue(descriptions.last().contains("March"))
@@ -411,7 +438,9 @@ class AppShellVisualTest {
             shadowOf(Looper.getMainLooper()).idle()
             val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
             assertTrue(dialog.isShowing)
-            assertTrue(descendants(dialog.window!!.decorView).filterIsInstance<TextView>().any { "Iftar · " in it.text })
+            val detail = descendants(dialog.window!!.decorView).filterIsInstance<TextView>()
+            assertTrue(detail.any { "Iftar · " in it.text })
+            assertTrue(detail.any { it.text == "↳ Suhoor ends" })
             dialog.dismiss()
             controller.recreate()
             root = measure(controller.get(), width, height)

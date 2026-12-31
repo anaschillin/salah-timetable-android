@@ -12,9 +12,25 @@ The Android app imports **local, selectable-text PDFs only**. It has no URL impo
 
 These adapters were ported from the MIT-licensed [`home-assistant-salah-timetable` project](https://github.com/anaschillin/home-assistant-salah-timetable/tree/main/custom_components/salah_timetable/parsers). Dates and published 12-hour columns follow each inspected layout's explicit rules. Repeated quotation-mark Jamaat cells resolve from prior published cells **within the same month only**. The app rejects missing rows, inconsistent dates, unexpected headings, unknown layouts, impossible clocks, and ambiguous matches; **no prayer time is calculated or invented**.
 
+## Column names
+
+The app uses **Suhoor ends** for the published fasting cutoff. Existing approved timetables keep their original values and need no reimport. The time remains separate from Fajr.
+
+| Generic PDF heading | App field |
+| --- | --- |
+| Suhoor, Suhur, Sehri or Sahri, optionally followed by End or Ends | Suhoor ends |
+| Iftar or Iftaar | Iftar |
+| Dhuhr, Zuhr or Zohar with a start or congregation heading | Dhuhr begins or Dhuhr Jamaat |
+| Asr or Asar, Maghrib or Magrib, Isha or Esha with a start or congregation heading | Corresponding prayer beginning or Jamaat |
+| Jumu’ah, Jumuah, Jummah or Jumah with a congregation or Khutbah heading | Jumu’ah Jamaat or Khutbah |
+
+The generic table still starts with **Date**. Beginning columns accept Begin, Begins, Beginning, Start or Starts. Congregation columns accept Jamaat, Jama’at, Jamah, Jamaah or Jama’ah. Case and separators are normalised. The reader matches complete headings, rejects unknown and duplicate fields, and requires the same field order on each page. A bare prayer name such as Fajr is ambiguous.
+
+[TimetableColumn.kt](../app/src/main/java/io/github/anaschillin/salah/core/TimetableColumn.kt) defines spellings and maps them to published fields. Add an equivalent name to the matching entry and cover it in a parser test. Keep display wording in `PrayerField.title` and the persisted key `SEHRI_END` stable. Mosque A and B check their complete printed headers and allow the four fasting names only in the existing fasting slot. Other changes to those layouts require separate review.
+
 ## Import review and saved years
 
-- A PDF must cover a single calendar year with at most 366 dated rows. The generic reader checks the order of the available beginnings, Sehri, Sunrise and congregation times. Isha and Isha Jamaat before 12 noon are unsupported even when other fields are missing. A violation rejects the entire file and reports the date and conflicting values. The mosque-specific readers retain their own checks.
+- A PDF must cover a single calendar year with at most 366 dated rows. The generic reader checks the order of the available beginnings, Suhoor, Sunrise and congregation times. Isha and Isha Jamaat before 12 noon are unsupported even when other fields are missing. A violation rejects the entire file and reports the date and conflicting values. The mosque-specific readers retain their own checks.
 - For the same mosque, choose **Settings → Approved timetable → Add another year**. Check the mosque and dates in the review. This uses the saved name and timezone, rejects a different layout or an existing year, and checks again before saving. It works in either order. If only 2027 is saved, add the original 2026 PDF and verify **Keep: 2027** and **Remove: None**. If the database is empty, choose the current year's PDF first, then add the other year.
 - Use **Import / replace PDF** to change mosque or replace an existing year. Check the mosque name and timezone before approval. The review updates the years to add, replace, keep and remove as these fields change. Matching name, timezone and layout preserve other years. Replacing a year requires confirmation and replaces **every date in that year**, even for a shorter PDF. No older year is pruned automatically.
 - Changing any of these three details requires explicit confirmation to remove **all** saved dates, including when switching between annual and monthly layouts. The warning identifies each difference. Cancel or reject to keep the current data. For a new year with a matching layout, **Use saved mosque** resets the name and timezone and returns to review without saving. A failed save rolls back the whole transaction.
