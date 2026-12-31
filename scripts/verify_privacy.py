@@ -38,6 +38,12 @@ def inspect(path: Path) -> None:
         )
     app = doc.find('application')
     assert app is not None, f'{path}: no application'
+    if not preview:
+        assert app.get(NS + 'debuggable') != 'true', f'{path}: debuggable release'
+        assert not any('PreviewUpdate' in node.get(NS + 'name', '') for node in app), f'{path}: update job'
+        assert not any(node.get(NS + 'authorities', '').endswith('.updates') or
+                       node.get(NS + 'name') == 'androidx.core.content.FileProvider'
+                       for node in app.findall('provider')), f'{path}: update provider'
     if overlay:
         provider = app.find('provider')
         service = app.find('service')

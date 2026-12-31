@@ -34,4 +34,4 @@ The app displays a persistent error dialog explaining that the PDF was not impor
 
 ## Developer checks
 
-Run `gradle :app:testDebugUnitTest :app:assembleDebug` using the Android SDK. `PublishedPdfLayoutsTest` checks synthetic annual/monthly layout recognition, representative prayer times, Friday-only Jumu'ah, missing published values, strict rejection and generic compatibility. Android CI publishes the signed test-only Preview artifact after successful build, tests and privacy checks. No production-APK claim is made until tested on a real device with known source PDFs.
+Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` using the Android SDK. `PublishedPdfLayoutsTest` checks synthetic annual/monthly layout recognition, representative prayer times, Friday-only Jumu'ah, missing published values, strict rejection and generic compatibility. Android CI publishes the signed test-only Preview artifact after successful build, tests and privacy checks. No production-APK claim is made until tested on a real device with known source PDFs.

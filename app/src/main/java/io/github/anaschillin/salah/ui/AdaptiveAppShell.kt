@@ -6,7 +6,6 @@ import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -113,16 +112,7 @@ internal class AdaptiveAppShell(
                 }
             }
         }
-        // targetSdk 35 is edge to edge on Android 15+. Keep content and actions
-        // outside system bars/cutouts; on older versions decor already fits.
-        if (Build.VERSION.SDK_INT >= 35) {
-            root.setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom))
-                insets
-            }
-            root.requestApplyInsets()
-        }
+        SalahPalette.fitSystemInsets(root)
     }
 
     private fun attachNavigation(wide: Boolean) {
