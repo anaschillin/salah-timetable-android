@@ -62,8 +62,8 @@ jobs:
           gradle-version: '8.13'
       - name: Test preview release policy
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
-      - name: Test and assemble debug APK
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin
+      - name: Test Preview and assemble both variants
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
       - name: Upload Android unit-test reports
         if: always()
         uses: actions/upload-artifact@v4

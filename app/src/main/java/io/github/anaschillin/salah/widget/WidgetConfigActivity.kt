@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
-import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -99,14 +98,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         scroll.addView(body)
         setContentView(scroll)
-        if (Build.VERSION.SDK_INT >= 35) {
-            scroll.setOnApplyWindowInsetsListener { view, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars())
-                view.setPadding(0, bars.top, 0, bars.bottom)
-                insets
-            }
-            scroll.requestApplyInsets()
-        }
+        SalahPalette.fitSystemInsets(scroll)
         fun text(label: String, size: Float) = TextView(this).apply {
             text = label
             textSize = size

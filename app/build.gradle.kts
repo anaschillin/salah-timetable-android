@@ -1,17 +1,25 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+// Release credentials are provided only for an explicit signing run on a trusted machine.
+val signRelease = providers.gradleProperty("signRelease").orNull?.toBooleanStrict() ?: false
+fun releaseSetting(name: String) = providers.environmentVariable("SALAH_RELEASE_$name")
+    .orNull?.takeIf { it.isNotBlank() } ?: error("Missing SALAH_RELEASE_$name for signed release")
+
 android {
     namespace = "io.github.anaschillin.salah"
     compileSdk = 36
     defaultConfig {
-        applicationId = "io.github.anaschillin.salah.offline"
+        applicationId = "salah.timetable.com"
         manifestPlaceholders["appDisplayName"] = "Salah Timetable"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 80
-        versionName = "0.2.76-poc"
+        targetSdk = 36
+        versionCode = 81
+        versionName = "0.2.77-poc"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -19,6 +27,23 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     signingConfigs {
+        if (signRelease) {
+            create("production") {
+                val keystore = file(releaseSetting("STORE_FILE"))
+                require(keystore.isFile) { "Release keystore file is unavailable" }
+                storeFile = keystore
+                storePassword = releaseSetting("STORE_PASSWORD")
+                keyAlias = releaseSetting("KEY_ALIAS")
+                keyPassword = releaseSetting("KEY_PASSWORD")
+                val store = KeyStore.getInstance(keystore, storePassword!!.toCharArray())
+                val certificate = requireNotNull(store.getCertificate(keyAlias)) { "Release certificate unavailable" }
+                val fingerprint = MessageDigest.getInstance("SHA-256")
+                    .digest(certificate.encoded).joinToString("") { "%02x".format(it) }
+                require(fingerprint != "84de5179bd9e6fc41b274d0c40908e833e1e82b1284c95a32f66cb30dbc19890") {
+                    "The public Preview certificate cannot sign a production release"
+                }
+            }
+        }
         // A deliberately non-secret, NON-PRODUCTION key; use only for Preview APKs.
         // Never use this signing config for an actual release.
         create("previewDebug") {
@@ -30,15 +55,16 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            // Distinct package ID keeps the previously installed PoC and its data intact.
-            applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
             manifestPlaceholders["appDisplayName"] = "Salah Timetable Preview"
             signingConfig = signingConfigs.getByName("previewDebug")
         }
         release {
-            isMinifyEnabled = false
             isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (signRelease) signingConfig = signingConfigs.getByName("production")
         }
     }
     testOptions {
@@ -48,6 +74,16 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 }
+androidComponents {
+    // The Preview package and its private timetable data predate the production ID.
+    onVariants(selector().withBuildType("debug")) {
+        it.applicationId.set("io.github.anaschillin.salah.offline.preview")
+    }
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.resources.excludes.add("org/bouncycastle/pqc/**")
+    }
+}
+
 dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.google.android.material:material:1.14.0")

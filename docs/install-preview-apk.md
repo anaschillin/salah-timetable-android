@@ -2,7 +2,7 @@
 
 **Do not uninstall Salah Timetable or clear its app data to install an update.** Doing so deletes locally approved timetable data.
 
-The test build is **Salah Timetable Preview**, application ID `io.github.anaschillin.salah.offline.preview`. It can be installed alongside the separate `io.github.anaschillin.salah.offline` application. Each has its own private SQLite database; on first installation of Preview, select and approve the original PDF within Preview itself. Do not delete your other installation unless you explicitly choose to.
+The test build is **Salah Timetable Preview**, application ID `io.github.anaschillin.salah.offline.preview`. It can be installed alongside the original `io.github.anaschillin.salah.offline` app and the separate `salah.timetable.com` release. Each has its own private SQLite database; on first installation of Preview, select and approve the original PDF within Preview itself. Do not delete your other installation unless you explicitly choose to.
 
 ## Download and install
 

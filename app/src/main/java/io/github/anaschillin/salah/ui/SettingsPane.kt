@@ -196,7 +196,7 @@ internal class SettingsPane(
         val version = runCatching { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName }
             .getOrNull() ?: "Unknown"
         info(update, "Installed version: $version")
-        action(update, "App updates") { AppUpdates.show(activity) }
+        if (AppUpdates.available) action(update, "App updates") { AppUpdates.show(activity) }
         info(update, "Approved prayer times and settings stay on this device.")
     }
 }
