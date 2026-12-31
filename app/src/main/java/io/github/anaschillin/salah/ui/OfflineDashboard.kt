@@ -425,8 +425,8 @@ class OfflineDashboard(
             if (pair) fields.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             else add(fields, item, if (fields.childCount == 0) 0 else 8)
         }
-        value("Sehri ends", fasting.sehriEnd, "Fajr", PrayerField.FAJR_BEGIN)
-        value(fasting.iftarLabel, fasting.iftar, "Maghrib", PrayerField.MAGHRIB_BEGIN.takeUnless { fasting.usesMaghrib })
+        value("Sehri ends", fasting.sehriEnd, "Fajr begins", PrayerField.FAJR_BEGIN)
+        value(fasting.iftarLabel, fasting.iftar, "Maghrib begins", PrayerField.MAGHRIB_BEGIN.takeUnless { fasting.usesMaghrib })
         add(this, fields, 6)
         if (offset == 0) {
             fastingTargets = DashboardLogic.fastingTargets(day,

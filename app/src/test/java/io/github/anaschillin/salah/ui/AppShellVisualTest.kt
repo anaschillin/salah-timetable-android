@@ -377,7 +377,10 @@ class AppShellVisualTest {
             }
             assertTrue(button("Month").isSelected && button("Fasting").isSelected)
             assertEquals(28, rows().count)
+            assertTrue("The shortcut should bring 18 February into view",
+                17 in rows().firstVisiblePosition..rows().lastVisiblePosition)
             checkFit()
+            render(root, "month-fasting-$name")
             button("Begins").performClick()
             root = measure(activity, width, height)
             checkFit()
@@ -399,6 +402,7 @@ class AppShellVisualTest {
             assertTrue(descriptions.any { "19 February" in it && "Iftar (Maghrib begins)" in it })
             assertTrue(descriptions.any { "20 February" in it && "Sehri ends, not published" in it })
             assertTrue(descriptions.any { "21 February" in it && "no approved times" in it })
+            assertTrue("calculated Ramadan day 1," in descriptions.first())
             assertTrue(descriptions.last().contains("March"))
             checkFit()
             render(root, "month-ramadan-$name")
@@ -431,4 +435,72 @@ class AppShellVisualTest {
     @Test
     @Config(sdk = [34], qualifiers = "w320dp-h740dp-night-xhdpi")
     fun narrowTwelveHourMonths() = checkMonth(320, 740, "narrow", false)
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun largeSystemTextReflowsMonthlyTimes() {
+        val resources = app.resources
+        val old = android.content.res.Configuration(resources.configuration)
+        val large = android.content.res.Configuration(old).apply { fontScale = 1.5f }
+        resources.updateConfiguration(large, resources.displayMetrics)
+        try {
+            checkMonth(360, 800, "large", false)
+        } finally {
+            resources.updateConfiguration(old, resources.displayMetrics)
+        }
+    }
+
+    @Test fun automaticShortcutKeepsTheSelectedDateOnEitherSideOfRamadan() {
+        fastingFixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val start = LocalDate.from(java.time.chrono.HijrahDate.of(1447, 9, 1))
+            val end = LocalDate.from(java.time.chrono.HijrahDate.of(1447, 10, 1)).minusDays(1)
+            for (date in listOf(start.minusDays(2), start.minusDays(1), start, end, end.plusDays(1), end.plusDays(2))) {
+                activity.openFastingTimetable(date, true)
+                val root = measure(activity, 360, 800)
+                val page = if (date in start..end) "Ramadan" else "Month"
+                assertTrue(descendants(root).filterIsInstance<MaterialButton>().any { it.text == page && it.isSelected })
+                val list = descendants(root).filterIsInstance<ListView>().single { it.isShown }
+                assertTrue("Shortcut must show $date in $page",
+                    (list.firstVisiblePosition..list.lastVisiblePosition).any { list.adapter.getItemId(it) == date.toEpochDay() })
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun settingShowsFastingCardOutsideRamadanAndLinksToSameMonth() {
+        fixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = measure(activity, 360, 800)
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 800)
+            val mode = descendants(root).filterIsInstance<MaterialButton>()
+                .single { it.text == "Fasting card · Automatic" }
+            val group = mode.parent as View
+            descendants(root).filterIsInstance<ScrollView>().single().scrollTo(0, (group.top - 120).coerceAtLeast(0))
+            render(root, "ramadan-settings")
+            mode.performClick()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            val choices = dialog.listView
+            val row = choices.adapter.getView(1, null, choices)
+            choices.performItemClick(row, 1, choices.adapter.getItemId(1))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Fasting card · Always show", mode.text.toString())
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 800)
+            val action = descendants(root).filterIsInstance<MaterialButton>().single { it.text == "View fasting timetable" }
+            action.performClick()
+            measure(activity, 360, 800)
+            val buttons = descendants(root).filterIsInstance<MaterialButton>()
+            assertTrue(buttons.any { it.isSelected && it.text == "Fasting" })
+            assertTrue(buttons.any { it.isSelected && it.text == "Month" })
+            assertTrue(root.findViewById<View>(R.id.nav_timetable).isSelected)
+            val date = LocalDate.now(zone)
+            val month = date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.UK))
+            assertTrue(buttons.any { it.text.startsWith(month) })
+        } finally { controller.pause().stop().destroy() }
+    }
 }

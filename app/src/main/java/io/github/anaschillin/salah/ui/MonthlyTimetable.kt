@@ -9,8 +9,8 @@ import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.TextView
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.anaschillin.salah.core.DashboardLogic
@@ -20,7 +20,6 @@ import io.github.anaschillin.salah.core.TimetableBrowserLogic
 import io.github.anaschillin.salah.core.TimetableBrowserLogic.Day
 import io.github.anaschillin.salah.core.TimetableBrowserLogic.Period
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -78,8 +77,8 @@ internal class MonthlyTimetable(
     private val raised = SalahPalette.containerHigh(activity)
     private val accent = SalahPalette.selectedSurface(activity)
     private val accentInk = SalahPalette.selectedInk(activity)
-    private val rows = table.rows.associateBy { it.date }
-    private val months = TimetableBrowserLogic.months(table)
+    private val rows by lazy { table.rows.associateBy { it.date } }
+    private val months by lazy { TimetableBrowserLogic.months(table) }
     private val seasons by lazy { TimetableBrowserLogic.ramadans(table) }
     private var anchor = saved?.getString("month_focus")?.let { LocalDate.parse(it) } ?: date
     private var columns = Columns.entries.firstOrNull { saved?.getString("columns") == it.name } ?: Columns.BEGINS
@@ -190,7 +189,7 @@ internal class MonthlyTimetable(
         anchor = date
     }
 
-    fun hasSeason(date: LocalDate) = seasons.any { date in it.from.minusDays(2)..it.through.plusDays(2) }
+    fun hasSeason(date: LocalDate) = seasons.any { it.contains(date) }
 
     fun showPeriod(ramadan: Boolean, focus: LocalDate?, fasting: Boolean) {
         seasonal = ramadan
@@ -198,7 +197,13 @@ internal class MonthlyTimetable(
         if (!seasonal && fasting) columns = Columns.FASTING
         position = TimetableBrowserLogic.periodIndex(periods, anchor)
         display(reset = true)
-        restoreRow?.let { list.setSelectionFromTop(it.coerceAtLeast(0), restoreTop) }
+        // A shortcut from Today takes priority over a previously scrolled month.
+        if (focus != null) {
+            val row = current.indexOfFirst { it.date == focus }
+            if (row >= 0) list.setSelectionFromTop(row, 0)
+        } else {
+            restoreRow?.let { list.setSelectionFromTop(it.coerceAtLeast(0), restoreTop) }
+        }
         restoreRow = null
     }
 
@@ -246,7 +251,7 @@ internal class MonthlyTimetable(
                     append("Calculated · ${period.from.format(start)} – ${period.through.format(shortDate)} ${period.through.year}")
                 } else append("${window.publishedCount} published dates")
                 if (window.missingCount > 0) append(" · ${window.missingCount} missing")
-                if (fallback) append("\n* Iftar uses the published Maghrib beginning.")
+                if (fallback) append("\n* No Iftar published. Showing Maghrib start.")
             }
         }
         updateHeadings()
@@ -275,7 +280,7 @@ internal class MonthlyTimetable(
         headings.removeAllViews()
         headings.visibility = if (compact || current.isEmpty()) GONE else VISIBLE
         if (headings.visibility != VISIBLE) return
-        val names = if (fasting) listOf("Date", "Sehri ends", "Fajr", "Maghrib", "Iftar")
+        val names = if (fasting) listOf("Date", "Sehri\nends", "Fajr\nbegins", "Maghrib\nbegins", "Iftar")
             else listOf("Date", "Fajr", "Dhuhr /\nJumu’ah", "Asr", "Maghrib", "Isha")
         for (name in names) headings.addView(label(name, 12f, pale, true).apply {
             gravity = Gravity.CENTER
@@ -301,8 +306,9 @@ internal class MonthlyTimetable(
             val main = if (selected) accentInk else ink
             val highlight = if (selected) accentInk else primary
             val date = day.date.format(if (seasonal) shortDate else weekday)
-            val heading = if (seasonal) date else "$date ${day.date.dayOfMonth}"
+            val heading = if (seasonal) "Day ${position + 1}\n$date" else "$date ${day.date.dayOfMonth}"
             val spoken = StringBuilder(day.date.format(fullDate))
+            if (seasonal) spoken.append(", calculated Ramadan day ${position + 1}")
             if (selected) spoken.append(", today")
             val dateView = label(if (selected) "$heading\nToday" else heading, 12f, highlight, true)
             dateView.gravity = Gravity.CENTER
@@ -333,7 +339,7 @@ internal class MonthlyTimetable(
                     if (stack != null) {
                         val line = LinearLayout(activity)
                         line.addView(label(name, 13f, main), LayoutParams(0, WRAP, 1f))
-                        line.addView(label(time, 14f, color, true), LayoutParams(WRAP, WRAP))
+                        line.addView(label(time + mark, 14f, color, true), LayoutParams(WRAP, WRAP))
                         stack.addView(line)
                     } else {
                         val clock = if (halfDayLine) time.replace(" ", "\n") else time

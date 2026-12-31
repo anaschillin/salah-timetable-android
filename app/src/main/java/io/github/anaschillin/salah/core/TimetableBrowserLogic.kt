@@ -7,8 +7,8 @@ import java.time.temporal.ChronoField
 import java.time.temporal.ChronoUnit
 
 /**
- * Pure local timetable browsing. All dates are from approved PDF coverage;
- * missing dates are shown explicitly and prayer times are never calculated.
+ * Browse approved data by date. Calendar views include uncovered dates explicitly.
+ * Prayer times always come from approved PDF rows.
  */
 object TimetableBrowserLogic {
     enum class Range(val days: Int?, val title: String) {
