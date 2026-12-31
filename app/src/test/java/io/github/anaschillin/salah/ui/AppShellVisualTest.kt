@@ -13,6 +13,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.anaschillin.salah.R
 import io.github.anaschillin.salah.core.DayRow
+import io.github.anaschillin.salah.core.PdfTimetableParser
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.store.TimetableDb
@@ -115,6 +116,148 @@ class AppShellVisualTest {
             assertTrue("Settings field is clipped horizontally: ${view.text} at $actual outside $left..$right",
                 actual.left >= left && actual.right <= right && actual.width() > 0)
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h780dp-night-xxhdpi")
+    fun phoneWithSystemBarsShowsTodayAndApprovedSource() {
+        fixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            // 1080 × 2340, allowing 24dp above and 48dp below the app.
+            val root = measure(activity, 360, 708)
+            assertNavigation(root, false)
+            val scroll = descendants(root).filterIsInstance<ScrollView>().single()
+            val body = scroll.getChildAt(0) as LinearLayout
+            val friday = LocalDate.of(2026, 12, 25)
+            val db = TimetableDb(activity)
+            val times = try { requireNotNull(db.load()).rows.first().times } finally { db.close() }
+            val table = Timetable((-1L..1L).map { DayRow(friday.plusDays(it), times) }, "ab".repeat(32))
+            val local = ZoneId.systemDefault()
+            val now = friday.atTime(14, 55).atZone(local).toInstant()
+            body.removeAllViews()
+            body.addView(OfflineDashboard(activity, table, "My Mosque", local, nowProvider = { now }).view())
+            measure(activity, 360, 708)
+            render(root, "phone-friday-1080")
+            val fields = descendants(body).filterIsInstance<TextView>()
+            assertFalse(fields.any { it.text == local.id })
+            val cells = fields.filter { it.contentDescription?.toString()?.matches(Regex(".* (Beginning|Jamaat), .*")) == true }
+            assertEquals(10, cells.size)
+            val bottom = bounds(root, scroll).bottom
+            assertEquals(0, scroll.scrollY)
+            for (cell in cells) {
+                val row = bounds(root, cell.parent.parent as View)
+                assertTrue("Every Friday row above navigation. ${cell.contentDescription} $row / $bottom", row.bottom <= bottom)
+            }
+            // A different mosque timezone requires a visible extra line, even in 12-hour mode.
+            val remote = if (local.rules == zone.rules) ZoneId.of("Asia/Dubai") else zone
+            app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().putBoolean("use_24h", false).commit()
+            body.removeAllViews()
+            body.addView(OfflineDashboard(activity, table, "My Mosque", remote,
+                nowProvider = { friday.atTime(14, 55).atZone(remote).toInstant() }).view())
+            measure(activity, 360, 708)
+            render(root, "phone-friday-1080-12h-away")
+            val away = descendants(body).filterIsInstance<TextView>()
+            assertTrue(away.any { it.text == remote.id })
+            val isha = away.single { it.contentDescription?.startsWith("Isha Jamaat,") == true }
+            assertTrue(isha.text.endsWith("pm", ignoreCase = true))
+            assertTrue("Isha visible when travelling", bounds(root, isha.parent.parent as View).bottom <= bottom)
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 708)
+            assertSettingsHorizontalFit(root)
+            val settings = descendants(root).filterIsInstance<ScrollView>().single()
+            val source = descendants(settings).filterIsInstance<TextView>().single { it.text == "Approved timetable" }
+            settings.scrollTo(0, source.top)
+            render(root, "phone-approved-timetable")
+            val labels = descendants(settings).filterIsInstance<TextView>()
+            assertTrue(labels.any { "generic-text-table-v1" in it.text })
+            assertTrue(labels.any { "a".repeat(64) in it.text })
+            val remove = labels.filterIsInstance<MaterialButton>().single { it.text == "Delete saved timetable" }
+            val replace = labels.single { it.text == "Import / replace PDF" }
+            assertTrue(bounds(root, replace).bottom < bounds(root, remove).top)
+            val tint = requireNotNull(remove.backgroundTintList).defaultColor
+            assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(remove.currentTextColor, tint) >= 4.5)
+            assertNotEquals((replace as MaterialButton).backgroundTintList?.defaultColor, tint)
+            remove.performClick()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            assertTrue(dialog.isShowing)
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val retained = TimetableDb(activity)
+            try { assertNotNull(retained.load()) } finally { retained.close() }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    // Synthetic extracted pages. Use different values so that checking each year detects an overwrite.
+    private fun annual(year: Int): Timetable {
+        val first = LocalDate.of(year, 1, 1)
+        val fajr = if (year == 2026) "06:09" else "06:10"
+        val pages = listOf(buildString {
+            appendLine("Date | Fajr Begin | Fajr Jamaat | Sunrise | Dhuhr Begin | Asr Begin | Maghrib Begin | Isha Begin | Isha Jamaat")
+            repeat(first.lengthOfYear()) { day ->
+                appendLine("${first.plusDays(day.toLong())} | $fajr | 07:00 | 08:00 | 12:10 | 14:12 | 15:58 | 18:06 | 18:15")
+            }
+        })
+        return PdfTimetableParser.parse(pages, (if (year == 2026) "a" else "b").repeat(64))
+    }
+
+    @Test fun approvalAddsNextYearAndKeepsThisYear() = checkTwoYears(2026, 2027)
+
+    @Test fun approvalRestoresThisYearWithoutRemovingNextYear() = checkTwoYears(2027, 2026)
+
+    @Test fun addYearKeepsTheCurrentYear() = checkTwoYears(2026, 2027, addOnly = true)
+
+    @Test fun addYearRestoresTheCurrentYear() = checkTwoYears(2027, 2026, addOnly = true)
+
+    private fun checkTwoYears(existing: Int, incoming: Int, addOnly: Boolean = false) {
+        val first = annual(existing)
+        val second = annual(incoming)
+        val db = TimetableDb(app)
+        db.approve(first, "Sample Mosque", zone)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            if (existing == 2027 && !addOnly) {
+                val now = java.time.Instant.parse("2026-12-31T09:00:00Z")
+                val view = OfflineDashboard(activity, first, "Sample Mosque", zone, nowProvider = { now }).view()
+                val w = (328 * app.resources.displayMetrics.density).toInt()
+                view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                view.layout(0, 0, w, view.measuredHeight)
+                render(view, "year-future-only")
+            }
+            activity.showReview(second, db.saved(), addOnly = addOnly)
+            val root = measure(activity, 360, 780)
+            render(root, if (addOnly) "year-protected-$incoming" else "year-add-$incoming")
+            val fields = descendants(root).filterIsInstance<TextView>()
+            assertTrue(fields.any { "Add: $incoming" in it.text && "Keep: $existing" in it.text && "Remove: None" in it.text })
+            if (addOnly) assertFalse(fields.any { it is android.widget.EditText })
+            val action = if (addOnly) "Add $incoming and keep saved years" else "Approve and save locally"
+            fields.single { it.text == action }.performClick()
+            measure(activity, 360, 780)
+            assertTrue(root.findViewById<View>(R.id.nav_today).isSelected)
+            root.findViewById<View>(R.id.nav_timetable).performClick()
+            measure(activity, 360, 780)
+            assertTrue(descendants(root).filterIsInstance<TextView>().any {
+                "2026, 2027" in it.text && "730 imported dates" in it.text
+            })
+            if (!addOnly) render(root, "year-timetable-$incoming")
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 780)
+            val settings = descendants(root).filterIsInstance<TextView>()
+            assertTrue(settings.any { "2026 · PDF layout" in it.text })
+            assertTrue(settings.any { "2027 · PDF layout" in it.text })
+        } finally {
+            controller.pause().stop().destroy()
+            db.close()
+        }
+        val reopened = TimetableDb(app)
+        try {
+            val data = requireNotNull(reopened.load())
+            assertEquals(first.sources + second.sources, data.sources)
+            assertEquals((first.rows + second.rows).sortedBy { it.date }, data.rows)
+        } finally { reopened.close() }
     }
 
     @Test fun phoneKeepsNavFixedAndSettingsReturnToSelectedDay() {

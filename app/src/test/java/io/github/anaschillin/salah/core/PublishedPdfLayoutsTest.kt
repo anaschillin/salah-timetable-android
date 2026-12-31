@@ -19,14 +19,14 @@ class PublishedPdfLayoutsTest {
         val d = LocalDate.of(year, month, n)
         "${n} ${weekdays[d.dayOfWeek.value-1]} ${(n+8)%30+1} $aValues"
     }
-    private fun aAnnual(): List<String> = listOf(
-        "SALAH TIMETABLE\n2026\nSYNTHETIC DATA",
+    internal fun aAnnual(year: Int = 2026): List<String> = listOf(
+        "SALAH TIMETABLE\n$year\nSYNTHETIC DATA",
         "Contact details\nNo real mosque or times",
     ) + (1..12).map { m ->
         val title = Month.of(m).getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-        listOf("$title 2026", "Dates Beginning / End Times Jamaat Times",
+        listOf("$title $year", "Dates Beginning / End Times Jamaat Times",
             if (m == 10) aAnnualHeader.removePrefix("Date ") else aAnnualHeader,
-            *days(m, 2026).toTypedArray(),
+            *days(m, year).toTypedArray(),
             "Second Jumu'ah Khutbah will commence at 4:15pm").joinToString("\n")
     }
     private fun aMonthly(): List<String> = listOf(5,6).map { m ->

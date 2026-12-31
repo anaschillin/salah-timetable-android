@@ -136,7 +136,9 @@ class TimelineWidgetVisualTest {
             assertTrue("Grid content remains bounded", root.findViewById<View>(R.id.mosque_grid).height <=
                 95 * context.resources.displayMetrics.density)
             assertEquals("As of 00:59", root.label(R.id.mosque_full_stamp))
-            assertTrue(root.visible(R.id.mosque_rail_full))
+            assertFalse(root.visible(R.id.mosque_rail_full))
+            assertFalse(root.visible(R.id.mosque_rail_medium))
+            assertTrue(root.visible(R.id.mosque_rail_short))
             val description = root.rail()!!.contentDescription
             assertTrue(description.contains("Fajr Jamaat 07:00"))
             assertFalse(description.contains("~"))
@@ -472,8 +474,7 @@ class TimelineWidgetVisualTest {
                     assertEquals("reuse side metadata space for refresh", root.paddingLeft, action.left)
                     assertTrue("five columns reclaim the separate label gutter", cell.width() >= 58 * density)
                     assertTrue("refresh never overlaps prayer columns", action.right <= cell.left)
-                    val beginning = mode == WidgetAppearance.StripContent.BEGINNING
-                    assertClock(root, R.id.mosque_short_clock, current, if (beginning) 310 else 361, beginning)
+                    assertClock(root, R.id.mosque_short_clock, current, 361)
                     assertTrue("mode remains visible", root.visible(if (mode == WidgetAppearance.StripContent.BEGINNING)
                         R.id.mosque_begin_labels else R.id.mosque_jamaat_labels))
                     assertTrue(root.visible(R.id.mosque_short_refresh_icon))
