@@ -6,14 +6,16 @@ The Android-native dashboard and timetable browser use approved local PDF rows s
 
 - **Standard (default):** mosque heading, on-device clock, Yesterday/Today/Tomorrow tabs, prominent independent next Salah beginning and next Jamaat times/countdowns, a compact previous Jamaat summary, the five-row Begins/Jamaat table and then the optional prayer-day timeline. The header includes the mosque timezone when its rules differ from the phone’s.
 - **Compact:** one combined summary card; today's timetable is collapsible. Yesterday and Tomorrow always show the selected day's published timetable if available.
-- **Detailed:** Standard plus published Sehri, Maghrib and calculated Hijri notes. See Settings for PDF details. All display modes place Sunrise as a subdued, labelled context line directly beneath Fajr when the daily table is visible, rather than under a time column or in a detached footer. Missing published Sunrise is a dash.
+- **Detailed:** Standard plus published Suhoor, Maghrib and calculated Hijri notes. See Settings for PDF details. All display modes place Sunrise as a subdued, labelled context line directly beneath Fajr when the daily table is visible, rather than under a time column or in a detached footer. Missing published Sunrise is a dash.
 - **Settings → Today screen / Time format:** display mode, independent next Salah/Jamaat and previous Jamaat toggles, optional prayer-day timeline (on by default), calculated Hijri date, Islamic night card, and 12/24-hour format. The timeline focus button remembers Beginning, Jamaat or Both independently of summary visibility. Settings stay in private SharedPreferences.
 - **Day tabs:** live summary panels appear only on Today; the other tabs show the selected day's published values without changing the live event calculation.
 - **Missing data:** missing times are shown as a dash; absent dates are identified explicitly. Never invent times.
 
 ## Ramadan on Today
 
-From two days before the first day of calculated Ramadan through two days after its last day, the selected date shows a card between the next events and the table. It remains visible when the optional Compact table or Hijri heading is hidden. Sehri ends and Iftar use the approved row. If the PDF has no Iftar, the card shows the published Maghrib beginning as **Iftar (Maghrib begins)**. Missing fields show a dash. The app never substitutes a congregation time or Fajr. The date window uses the calculated Hijri calendar and may differ from local moonsighting.
+**Settings → Ramadan → Fasting card** offers Automatic (default), Always show and Off. Automatic covers the two days before the first day of calculated Ramadan through two days after its last day. Always show makes the card available for every approved date without declaring that date to be Ramadan. The card appears between the next events and the table. It remains visible when the optional Compact table or Hijri heading is hidden. Suhoor ends and Iftar use the approved row. If the PDF has no Iftar, the card shows the published Maghrib beginning as **Iftar (Maghrib begins)**. Missing fields show a dash. The app never substitutes a congregation time or Fajr. The date window uses the calculated Hijri calendar and may differ from local moonsighting.
+
+On Today, the live countdown advances at the published Suhoor end, then at Iftar. After Iftar it can show tomorrow’s Suhoor end only when the next calendar day has a published value and is inside the chosen visibility window. Missing, ambiguous or nonexistent local times never create countdowns. Yesterday and Tomorrow show the clocks without a live countdown. Fajr and Maghrib beginnings appear separately where available. **View fasting timetable** scrolls to the selected date. In Automatic it opens the matching calculated Ramadan. On the two days either side, or with Always show, it uses the calendar month’s Fasting table.
 
 ## Live events and responsive placement
 
@@ -33,11 +35,13 @@ The optional card displays the night following the selected date, using publishe
 
 The **Today** and **Timetable** destinations share a fixed navigation bar below the content in compact windows and a side rail from 600dp of available width. The top bar opens Settings and returns from Settings or import; the primary destinations remain hidden until a timetable is approved. The selected day, browser date and list position survive destination changes and Activity recreation. The browser uses approved private SQLite rows, not the original PDF or online data.
 
-- Jump to a date or month across the saved years. The whole timetable includes every retained year.
+- **Days** keeps the date lookup and range controls. Jump to a date or month across the saved years. The whole timetable includes every retained year.
 - View the next 5, 10, 14, 30 or 60 days, a custom 1–366 day window, or the entire approved timetable. The selected starting date is included and windows end at the last covered date.
 - The full timetable uses a recycled native `ListView` grouped by month; missing dates are shown explicitly.
-- Displays five published prayer pairs, with Sunrise and Sehri Ends below Fajr where available. Missing cells stay a dash.
-- Time format follows the dashboard preference. Period and custom window persist privately; erasing the timetable also clears browser preferences.
+- **Month** has a month chooser, previous and next controls, and Begins, Jamaat and Fasting tables. It includes every civil date, even in partial months, leap years and gaps between imports.
+- **Ramadan** groups a complete calculated Ramadan across month boundaries and pairs the day number with its calendar date. It opens the current or next available season, or the most recent one if none follows. Only seasons with at least one approved row are offered. This calendar is indicative and may differ from local moonsighting. No calendar rule creates a prayer time.
+- Both fasting tables show Suhoor end, Fajr beginning, Maghrib beginning and Iftar. An asterisk identifies a published Maghrib beginning used when the PDF has no Iftar. Narrow screens use named fields. Missing cells show a dash. Tap an approved row to see the daily prayer pairs, Sunrise, Suhoor and any explicit Iftar. Closing the details keeps the current table in place.
+- Time format follows the dashboard preference. The active view, month and position survive rotation. The default on a fresh launch is Days. Period and custom window persist privately; erasing the timetable also clears browser preferences.
 
 ## Settings and source actions
 
@@ -83,6 +87,7 @@ Native Material 3 controls, outlined import fields, responsive cards and segment
 
 ## Published source distinctions
 
+- **Suhoor ends** uses the approved fasting cutoff, including when the mosque prints **Sehri Ends**. The app uses the same label in import review, Today, countdowns, daily details, monthly tables and accessibility descriptions. A missing cutoff stays missing even if Fajr is available.
 - **Jumu'ah:** Friday midday labels read Jumu'ah (otherwise Dhuhr). Separate published Jumu'ah Jamaat takes precedence; otherwise retain the explicit midday Jamaat field, identified as Midday Jamaat in the live panel where applicable. The published Dhuhr beginning is unchanged. Do not infer a new congregation.
 - **Iftar:** a Nuneaton calendar's `Maghrib (Iftaar)` column describes published Jamaat, which may differ from sunset/Maghrib beginning. Display the two times independently; never present the existing `IFTAR` field as sunset. Correcting the adapter alias remains a [roadmap item](implementation-roadmap.md).
 - **Hijri date:** optional Android/JDK calculated Hijrah date, not a printed source date or local moonsighting date. Label it calculated.

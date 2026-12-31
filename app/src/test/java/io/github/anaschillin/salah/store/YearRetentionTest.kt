@@ -134,6 +134,30 @@ class YearRetentionTest {
         }
     }
 
+    @Test fun sehriAndSuhoorShareOneSavedKeyAcrossYearsAndReopen() {
+        val old = PdfTimetableParser.parse(listOf("Date | Sehri Ends | Fajr Begin\n2026-12-31 | 06:01 | 06:08"),
+            "a".repeat(64))
+        val next = PdfTimetableParser.parse(listOf("Date | Suhoor Ends | Fajr Begins\n2027-01-01 | 06:02 | 06:09"),
+            "b".repeat(64))
+        withDb { it.approve(old, name, zone) }
+        withDb { db ->
+            val plan = db.saved().review(next, name, zone)
+            assertTrue(plan.canAddYear)
+            db.approve(next, name, zone, plan, addOnly = true)
+        }
+        withDb { db ->
+            val both = requireNotNull(db.load())
+            assertEquals(old.sources + next.sources, both.sources)
+            assertEquals(old.rows + next.rows, both.rows)
+            assertEquals(listOf("06:01", "06:02"),
+                both.rows.map { DashboardLogic.publishedFastingTimes(it).suhoorEnd.toString() })
+            db.readableDatabase.rawQuery("SELECT COUNT(*) FROM published_times WHERE field='SEHRI_END'", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(2, it.getInt(0))
+            }
+        }
+    }
+
     @Test fun emptyV1StillUpgradesAndAcceptsFirstImport() {
         makeV1(true)
         withDb { db ->

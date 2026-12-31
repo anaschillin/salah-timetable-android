@@ -19,6 +19,59 @@ class TextTableParserTest {
         assertEquals(0, table.missingBeginnings)
         assertEquals("05:40", table.rows[0].times[PrayerField.FAJR_BEGIN].toString())
     }
+    @Test fun eachPublishedFieldHasOneMappingAndRecognisesItsTitle() {
+        assertEquals(PrayerField.entries.size, TimetableColumn.entries.size)
+        assertEquals(PrayerField.entries.toSet(), TimetableColumn.entries.map { it.field }.toSet())
+        for (field in PrayerField.entries) assertEquals(field.title, field, TimetableColumn.resolve(field.title))
+    }
+
+    @Test fun fastingAliasesPreserveThePublishedTimeAndUseTheSuhoorLabel() {
+        for (name in listOf("Suhoor", "Suhur", "Sehri", "Sahri")) {
+            for (suffix in listOf("", " End", " Ends")) {
+                val day = parse("Date | $name$suffix | Fajr Begin\n2026-11-08 | 05:31 | 05:40").rows.single()
+                assertEquals("05:31", day.times[PrayerField.SEHRI_END].toString())
+                assertEquals("05:40", day.times[PrayerField.FAJR_BEGIN].toString())
+            }
+        }
+        val error = assertThrows(InvalidPrayerOrder::class.java) {
+            parse("Date | Sehri Ends | Fajr Begin\n2026-11-08 | 05:41 | 05:40")
+        }
+        assertTrue(error.message.orEmpty().contains("Suhoor ends 05:41"))
+    }
+
+    @Test fun equivalentHeadersAcrossPagesKeepColumnsAndMissingValues() {
+        val pages = listOf(
+            "Date | Sehri Ends | Fajr Jamah | Zuhr Start | Jumu'ah Jamaat | Iftar | Isha Begin\n" +
+                "2026-11-12 | 05:30 | 06:00 | 12:00 | - | 16:20 | 18:30",
+            "Date | SUHOOR-end | Fajr Jama’ah | Zohar Begins | Jummah Jamaat | Iftaar | Esha Start\n" +
+                "2026-11-13 | — | 06:01 | 12:01 | 12:40 | 16:19 | 18:29")
+        val table = PdfTimetableParser.parse(pages, sha)
+        assertEquals("generic-text-table-v1", table.layout)
+        assertEquals("05:30", table.rows.first().times[PrayerField.SEHRI_END].toString())
+        val row = table.rows.last().times
+        assertNull(row[PrayerField.SEHRI_END])
+        assertEquals("06:01", row[PrayerField.FAJR_JAMAAT].toString())
+        assertEquals("12:01", row[PrayerField.DHUHR_BEGIN].toString())
+        assertEquals("12:40", row[PrayerField.JUMUAH_JAMAAT].toString())
+        assertEquals("16:19", row[PrayerField.IFTAR].toString())
+        assertNull(row[PrayerField.MAGHRIB_JAMAAT])
+        assertEquals("18:29", row[PrayerField.ISHA_BEGIN].toString())
+    }
+
+    @Test fun rejectsDuplicateAliasesAndAmbiguousColumnsBeforeReadingTimes() {
+        for (headings in listOf("Sehri Ends | Suhoor", "Iftar | Iftaar", "Zuhr Start | Dhuhr Begins",
+                "Suhoor Start | Fajr Begins", "Sehri / Fajr | Sunrise", "Iftar | Maghrib (Iftaar)",
+                "Suhoor Ends | Esha")) {
+            assertThrows(UnrecognisedTimetable::class.java) {
+                parse("Date | $headings\n2026-11-08 | 05:10 | 05:40")
+            }
+        }
+        assertThrows(UnrecognisedTimetable::class.java) {
+            TextTableParser.parse(listOf("Date | Sehri | Fajr Begins\n2026-11-08 | 05:10 | 05:40",
+                "Date | Fajr Begin | Suhoor\n2026-11-09 | 05:41 | 05:11"), sha)
+        }
+    }
+
     @Test fun rejectsAmbiguousHeading() {
         assertThrows(UnrecognisedTimetable::class.java) {
             parse("Date | Fajr\n2026-11-08 | 05:40")
