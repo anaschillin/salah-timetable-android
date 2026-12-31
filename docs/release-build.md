@@ -42,7 +42,7 @@ Use a trusted machine with an existing private keystore outside the checkout. Se
 | `SALAH_RELEASE_KEY_ALIAS` | Signing key alias |
 | `SALAH_RELEASE_KEY_PASSWORD` | Signing key password |
 
-Run `gradle --no-daemon -PsignRelease=true :app:assembleRelease` on that machine. Signing is explicit. Missing settings and the public Preview certificate are rejected. Normal CI has no production credentials and does not publish a production app. Use `apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk` and compare the certificate fingerprint with the owner's record. Archive the matching R8 mapping privately.
+Run `gradle --no-daemon -PsignRelease=true :app:assembleRelease` on that machine. Signing is explicit. Missing settings and the public Preview certificate are rejected. CI also checks that enabling signing without a keystore fails before an APK is built. Normal CI has no production credentials and does not publish a production app. Use `apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk` and compare the certificate fingerprint with the owner's record. Archive the matching R8 mapping privately.
 
 ## Before distribution
 

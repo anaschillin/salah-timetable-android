@@ -96,12 +96,19 @@ class Android16ReleaseTest {
                 val density = activity.resources.displayMetrics.density
                 val width = (widthDp * density).toInt()
                 val height = (880 * density).toInt()
+                // Constrain the parent sizing pass too. The Android 16 decor view otherwise
+                // remeasures its MATCH_PARENT child at tablet width while the looper drains.
+                root.layoutParams = root.layoutParams.apply {
+                    this.width = width
+                    this.height = height
+                }
                 repeat(2) {
                     root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                     root.layout(0, 0, width, height)
                     shadowOf(Looper.getMainLooper()).idle()
                 }
+                assertEquals("Host width after layout", width, root.width)
             }
             resize(800)
             assertEquals(LinearLayout.VERTICAL, nav.orientation)

@@ -67,13 +67,28 @@ jobs:
           gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease \
             :app:testReleaseUnitTest --tests '*Android16ReleaseTest' --tests '*YearRetentionTest'
       - name: Verify offline release and Preview APK contents
-        run: python3 scripts/verify_release.py
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_release.py | tee app/build/test-results/testReleaseUnitTest/apk-checks.txt
+      - name: Reject a request to sign without owner credentials
+        env:
+          SALAH_RELEASE_STORE_FILE: ''
+        run: |
+          set -euo pipefail
+          if gradle --no-daemon -PsignRelease=true :app:help > "$RUNNER_TEMP/signing-check.log" 2>&1; then
+            echo "::error::Signing was enabled without a keystore."
+            exit 1
+          fi
+          grep -q 'Missing SALAH_RELEASE_STORE_FILE for signed release' "$RUNNER_TEMP/signing-check.log"
+          echo 'Signing refused without the owner keystore.' | tee -a app/build/test-results/testReleaseUnitTest/apk-checks.txt
       - name: Upload release unit-test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: release-test-reports
-          path: app/build/test-results/testReleaseUnitTest/*.xml
+          path: |
+            app/build/test-results/testReleaseUnitTest/*.xml
+            app/build/test-results/testReleaseUnitTest/apk-checks.txt
           if-no-files-found: warn
           retention-days: 14
       - name: Upload Android unit-test reports
@@ -197,8 +212,19 @@ jobs:
           set -euo pipefail
           tools="$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)")"
           image="system-images;android-36;google_apis;x86_64"
-          "$tools/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "emulator" "$image"
-          echo no | "$tools/avdmanager" create avd -n release-test -k "$image" --device pixel_6
+          "$tools/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "platform-tools" "emulator" "$image"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd="$ANDROID_AVD_HOME/release-test.avd"
+          echo no | "$tools/avdmanager" create avd -n release-test -k "$image" -p "$avd" --device pixel_6
+          test -s "$avd/config.ini"
+          # Some command-line tools write the AVD index under a different user directory.
+          if [[ ! -f "$ANDROID_AVD_HOME/release-test.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$avd" > "$ANDROID_AVD_HOME/release-test.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx release-test
           if [[ ! -w /dev/kvm ]]; then sudo chown "$(id -un)" /dev/kvm; fi
           "$ANDROID_HOME/emulator/emulator" -avd release-test -no-window -no-snapshot -no-boot-anim \
             -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
