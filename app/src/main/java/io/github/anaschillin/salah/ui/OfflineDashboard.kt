@@ -197,6 +197,17 @@ class OfflineDashboard(
             clock?.visibility = View.GONE
             return
         }
+        if (offset == 0 && today.isBefore(table.start)) {
+            val start = table.start.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.UK))
+            add(root, card(12).apply {
+                add(this, text("Timetable starts $start", 16f, ink, true))
+                add(this, text("No approved times for today. You can view the saved dates in Timetable.", 14f, pale), 6)
+                if (today.year !in table.sources) {
+                    add(this, action("Add ${today.year} timetable", onClick = activity::chooseAdditionalYear), 8)
+                }
+            }, 10)
+            return
+        }
         if (offset == 0 && placement != SummaryArrangement.HIDDEN) {
             add(root, space(8))
             highlights(placement, summary)

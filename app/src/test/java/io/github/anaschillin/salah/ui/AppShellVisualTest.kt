@@ -206,7 +206,11 @@ class AppShellVisualTest {
 
     @Test fun approvalRestoresThisYearWithoutRemovingNextYear() = checkTwoYears(2027, 2026)
 
-    private fun checkTwoYears(existing: Int, incoming: Int) {
+    @Test fun addYearKeepsTheCurrentYear() = checkTwoYears(2026, 2027, addOnly = true)
+
+    @Test fun addYearRestoresTheCurrentYear() = checkTwoYears(2027, 2026, addOnly = true)
+
+    private fun checkTwoYears(existing: Int, incoming: Int, addOnly: Boolean = false) {
         val first = annual(existing)
         val second = annual(incoming)
         val db = TimetableDb(app)
@@ -214,7 +218,7 @@ class AppShellVisualTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
-            if (existing == 2027) {
+            if (existing == 2027 && !addOnly) {
                 val now = java.time.Instant.parse("2026-12-31T09:00:00Z")
                 val view = OfflineDashboard(activity, first, "Sample Mosque", zone, nowProvider = { now }).view()
                 val w = (328 * app.resources.displayMetrics.density).toInt()
@@ -223,12 +227,14 @@ class AppShellVisualTest {
                 view.layout(0, 0, w, view.measuredHeight)
                 render(view, "year-future-only")
             }
-            activity.showReview(second, db.saved())
+            activity.showReview(second, db.saved(), addOnly = addOnly)
             val root = measure(activity, 360, 780)
-            render(root, "year-add-$incoming")
+            render(root, if (addOnly) "year-protected-$incoming" else "year-add-$incoming")
             val fields = descendants(root).filterIsInstance<TextView>()
             assertTrue(fields.any { "Add: $incoming" in it.text && "Keep: $existing" in it.text && "Remove: None" in it.text })
-            fields.single { it.text == "Approve and save locally" }.performClick()
+            if (addOnly) assertFalse(fields.any { it is android.widget.EditText })
+            val action = if (addOnly) "Add $incoming and keep saved years" else "Approve and save locally"
+            fields.single { it.text == action }.performClick()
             measure(activity, 360, 780)
             assertTrue(root.findViewById<View>(R.id.nav_today).isSelected)
             root.findViewById<View>(R.id.nav_timetable).performClick()
@@ -236,7 +242,12 @@ class AppShellVisualTest {
             assertTrue(descendants(root).filterIsInstance<TextView>().any {
                 "2026, 2027" in it.text && "730 imported dates" in it.text
             })
-            render(root, "year-timetable-$incoming")
+            if (!addOnly) render(root, "year-timetable-$incoming")
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 780)
+            val settings = descendants(root).filterIsInstance<TextView>()
+            assertTrue(settings.any { "2026 · PDF layout" in it.text })
+            assertTrue(settings.any { "2027 · PDF layout" in it.text })
         } finally {
             controller.pause().stop().destroy()
             db.close()

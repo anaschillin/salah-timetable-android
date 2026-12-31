@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private val accent by lazy { SalahPalette.primary(this) }
     private val muted by lazy { SalahPalette.muted(this) }
     private val pickPdfCode = 201
+    private val addYearCode = 202
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) TimetableReminder.refresh(this)
         message(if (granted) "Timetable notifications allowed" else "Timetable notifications are off")
@@ -61,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private var restoredScroll = 0
     private var importGeneration = 0
     private var active: Timetable? = null
+    private var loadFailed = false
     private var pending: Timetable? = null
     private var dashboard: OfflineDashboard? = null
     private val io = Executors.newSingleThreadExecutor()
@@ -77,8 +79,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         SalahPalette.applySystemBars(this)
         db = TimetableDb(applicationContext)
-        try { active = db.load() }
-        catch (_: Exception) { Toast.makeText(this, "Saved timetable cannot be loaded. Your data was not changed.", Toast.LENGTH_LONG).show() }
+        readApproved()
         shell = AdaptiveAppShell(this, { showDestination(it) }, { openSettings() }, { back() })
         setContentView(shell.root)
         restoredDay = savedInstanceState?.getInt("today_day") ?: 0
@@ -151,9 +152,40 @@ class MainActivity : AppCompatActivity() {
         addView(body)
     }
 
+    private fun readApproved() {
+        try {
+            active = db.load()
+            loadFailed = false
+        } catch (_: Exception) {
+            // A failed database read must never look like an invitation to replace the timetable.
+            active = null
+            loadFailed = true
+        }
+    }
+
+    private fun retryLoading() {
+        readApproved()
+        todayScroll = null
+        showDestination(destination)
+        if (active != null) {
+            TimetableReminder.refresh(this)
+            WidgetUpdater.refresh(this)
+        }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // Another instance can approve a file while this empty screen is in the background.
+        if (active == null && destination != AppDestination.IMPORT) retryLoading()
+    }
+
     private fun openSettings() {
         if (destination != AppDestination.SETTINGS && destination != AppDestination.IMPORT) {
             returnDestination = destination
+            if (active == null) {
+                readApproved()
+                todayScroll = null
+            }
             showDestination(AppDestination.SETTINGS)
         }
     }
@@ -186,9 +218,14 @@ class MainActivity : AppCompatActivity() {
                     val scroll = newScroll()
                     if (table == null) {
                         heading("Salah Timetable")
-                        paragraph("No approved timetable. Select a supported local PDF to begin.")
-                        button("Choose PDF") { choosePdf() }
-                        paragraph("PDFs are processed locally. Unsupported layouts are rejected without replacing your saved data.")
+                        if (loadFailed) {
+                            paragraph("Could not read the saved timetable. Your data is unchanged.")
+                            button("Retry loading timetable", action = ::retryLoading)
+                        } else {
+                            paragraph("No approved timetable. Choose the current year’s PDF first. Then use Add another year in Settings.")
+                            button("Choose PDF") { choosePdf() }
+                            paragraph("PDFs are processed locally. Unsupported layouts are rejected without replacing your saved data.")
+                        }
                     } else {
                         val view = OfflineDashboard(this, table, db.mosqueName() ?: "My Mosque",
                             db.mosqueZone() ?: ZoneId.systemDefault(), restoredDay)
@@ -210,7 +247,7 @@ class MainActivity : AppCompatActivity() {
                 shell.show(target, view.view(), true)
             }
             AppDestination.SETTINGS -> shell.show(target, SettingsPane(this, table, { showAppearancePicker() },
-                { choosePdf() }, { confirmErase() }).view(), table != null)
+                { choosePdf() }, { confirmErase() }, if (loadFailed) ::retryLoading else null).view(), table != null)
             AppDestination.IMPORT -> shell.show(target, newScroll(), table != null)
         }
     }
@@ -286,17 +323,21 @@ class MainActivity : AppCompatActivity() {
                 }
             }.show()
     }
-    internal fun choosePdf() {
+    internal fun choosePdf() = pickPdf(pickPdfCode)
+    internal fun chooseAdditionalYear() = pickPdf(addYearCode)
+
+    // Keep the add-only constraint even if Android recreates the activity in the picker.
+    private fun pickPdf(requestCode: Int) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/pdf"
         }
-        startActivityForResult(intent, pickPdfCode)
+        startActivityForResult(intent, requestCode)
     }
     @Deprecated("For this dependency-light prototype; migrate to Activity Result APIs later")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != pickPdfCode || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK || (requestCode != pickPdfCode && requestCode != addYearCode)) return
         val uri: Uri = data?.data ?: return
         importReturn = destination
         val generation = ++importGeneration
@@ -313,7 +354,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (!isDestroyed && generation == importGeneration) {
                         pending = imported
-                        showReview(imported, saved)
+                        showReview(imported, saved, addOnly = requestCode == addYearCode)
                     }
                 }
             } catch (error: Exception) {
@@ -330,14 +371,64 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    internal fun showReview(candidate: Timetable, saved: SavedTimetable) {
+    internal fun showReview(candidate: Timetable, saved: SavedTimetable, addOnly: Boolean = false) {
         showDestination(AppDestination.IMPORT)
-        heading("Review before approving")
+        val year = candidate.start.year
+        heading(if (addOnly) "Add $year timetable" else "Review before approving")
         paragraph("Import is not active yet. Review source coverage and sample times.")
         paragraph("Dates: ${candidate.start} – ${candidate.end}; ${candidate.rows.size} rows")
         paragraph("Missing dates within range: ${candidate.missingDates}; missing daily beginnings: ${candidate.missingBeginnings}")
         paragraph("Recognised layout: ${candidate.layout}")
         paragraph("SHA-256: ${candidate.sourceHash.take(16)}…")
+        fun samples() {
+            candidate.rows.take(3).forEach { row ->
+                body.addView(text(row.date.toString(), 18f, accent))
+                paragraph(row.times.entries.joinToString(" • ") { "${it.key.title} ${it.value}" })
+            }
+            if (candidate.rows.size > 3) paragraph("…and ${candidate.rows.size - 3} more dates")
+        }
+        fun reject() {
+            pending = null
+            showDestination(importReturn)
+        }
+        fun impactFor(plan: ImportReview) = buildString {
+            fun years(values: Set<Int>) = values.sorted().joinToString().ifEmpty { "None" }
+            if (plan.replaceAll) {
+                if (saved.name != plan.name) append("Mosque changed from ${saved.name} to ${plan.name}.\n")
+                if (saved.zone != plan.zone) append("Timezone changed from ${saved.zone} to ${plan.zone}.\n")
+                val layout = saved.sources.values.first().layout
+                if (layout != candidate.layout) append("PDF layout changed from $layout to ${candidate.layout}.\n")
+                append("All saved dates will be removed.\n")
+                append("The new timetable starts on ${candidate.start}.\n")
+            }
+            append("Add: ${years(plan.added)}\nReplace: ${years(plan.replaced)}\n")
+            append("Keep: ${years(plan.kept)}\nRemove: ${years(plan.removed)}")
+            if (plan.replaced.isNotEmpty()) append("\nThis file replaces the entire saved year, including dates absent from this PDF.")
+        }
+        if (addOnly) {
+            val name = saved.name
+            val zone = saved.zone
+            if (name == null || zone == null || saved.sources.isEmpty()) {
+                paragraph("No saved mosque to add this year to. Open Settings to review your timetable.")
+            } else {
+                val plan = saved.review(candidate, name, zone)
+                paragraph("$name · ${zone.id}")
+                when {
+                    plan.canAddYear -> {
+                        body.addView(text(impactFor(plan)))
+                        paragraph("Check that this PDF belongs to $name. All saved years will stay available.")
+                        samples()
+                        button("Add $year and keep saved years") { saveApproved(candidate, plan, addOnly = true) }
+                    }
+                    plan.replaceAll -> paragraph("This PDF has a different layout. Choose a PDF matching the saved " +
+                        "layout (${saved.sources.values.first().layout}). No saved dates have changed.")
+                    else -> paragraph("$year is already saved. To replace that year, use Import / replace PDF in Settings. " +
+                        "No saved dates have changed.")
+                }
+            }
+            button("Cancel", primary = false, action = ::reject)
+            return
+        }
         val name = TextInputEditText(this).apply {
             setText(saved.name ?: "My Mosque")
             setSingleLine()
@@ -371,13 +462,7 @@ class MainActivity : AppCompatActivity() {
         fun updateImpact() {
             val plan = review()
             impact.text = if (plan == null) "Enter a mosque name and valid timezone to review changes."
-            else buildString {
-                fun years(values: Set<Int>) = values.sorted().joinToString().ifEmpty { "None" }
-                if (plan.replaceAll) append("Mosque, timezone or PDF layout differs. All saved dates will be removed.\n")
-                append("Add: ${years(plan.added)}\nReplace: ${years(plan.replaced)}\n")
-                append("Keep: ${years(plan.kept)}\nRemove: ${years(plan.removed)}")
-                if (plan.replaced.isNotEmpty()) append("\nThis file replaces the entire saved year, including dates absent from this PDF.")
-            }
+            else impactFor(plan)
         }
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -387,11 +472,7 @@ class MainActivity : AppCompatActivity() {
         name.addTextChangedListener(watcher)
         timezone.addTextChangedListener(watcher)
         updateImpact()
-        candidate.rows.take(3).forEach { row ->
-            body.addView(text(row.date.toString(), 18f, accent))
-            paragraph(row.times.entries.joinToString(" • ") { "${it.key.title} ${it.value}" })
-        }
-        if (candidate.rows.size > 3) paragraph("…and ${candidate.rows.size - 3} more dates")
+        samples()
         button("Approve and save locally") {
             val plan = review() ?: run {
                 message("Enter a mosque name (1–100 characters) and a valid timezone, e.g. Europe/London")
@@ -400,25 +481,38 @@ class MainActivity : AppCompatActivity() {
             if (!plan.replaceAll && plan.replaced.isEmpty()) {
                 saveApproved(candidate, plan)
             } else {
-                MaterialAlertDialogBuilder(this)
+                val dialog = MaterialAlertDialogBuilder(this)
                     .setTitle(if (plan.replaceAll) "Remove all saved dates?" else "Replace ${plan.year}?")
                     .setMessage(impact.text)
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton(if (plan.replaceAll) "Remove all and import" else "Replace year") { _, _ ->
                         saveApproved(candidate, plan, removalConfirmed = plan.replaceAll)
-                    }.show()
+                    }
+                if (plan.replaceAll && year !in saved.sources && saved.sources.values.all { it.layout == candidate.layout }) {
+                    // Return to review with the original details. The user still has to approve.
+                    dialog.setNeutralButton("Use saved mosque") { _, _ ->
+                        name.setText(saved.name)
+                        timezone.setText(saved.zone?.id)
+                    }
+                }
+                dialog.show()
             }
         }
-        button("Reject this import", primary = false) { pending = null; showDestination(importReturn) }
+        button("Reject this import", primary = false, action = ::reject)
     }
-    private fun saveApproved(table: Timetable, plan: ImportReview, removalConfirmed: Boolean = false) {
-        try {
-            active = db.approve(table, plan.name, plan.zone, plan, removalConfirmed)
-            TimetableReminder.refresh(this)
-            pending = null
-            WidgetUpdater.refresh(this)
-            showHome()
-        } catch (_: Exception) { message("Save failed. The previous approved timetable is unchanged.") }
+    private fun saveApproved(table: Timetable, plan: ImportReview, removalConfirmed: Boolean = false,
+        addOnly: Boolean = false) {
+        active = try {
+            db.approve(table, plan.name, plan.zone, plan, removalConfirmed, addOnly)
+        } catch (_: Exception) {
+            message("Save failed. The previous approved timetable is unchanged.")
+            return
+        }
+        loadFailed = false
+        pending = null
+        showHome()
+        TimetableReminder.refresh(this)
+        WidgetUpdater.refresh(this)
     }
     private fun message(value: String) { Toast.makeText(this, value, Toast.LENGTH_LONG).show() }
 }

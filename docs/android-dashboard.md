@@ -41,13 +41,15 @@ The **Today** and **Timetable** destinations share a fixed navigation bar below 
 
 ## Settings and source actions
 
-Open Settings in the fixed top bar for Appearance, Today layout and timeline focus, optional summary/Hijri/night settings, time format, Home-screen widgets, approved timetable import/delete, installed version and app updates. Switches save immediately; selector dialogs apply on confirmation. Back returns to the previous working destination. Settings → Approved timetable lists the PDF layout ID and full SHA-256 for each approved year. A separated Delete action still requires confirmation. The [PDF review](pdf-compatibility.md#import-review-and-saved-years) lists how each year will change. Rejecting an import returns to the prior screen with the saved data intact.
+Open Settings in the fixed top bar for Appearance, Today layout and timeline focus, optional summary/Hijri/night settings, time format, Home-screen widgets, approved timetable import/delete, installed version and app updates. Switches save immediately; selector dialogs apply on confirmation. Back returns to the previous working destination. Settings → Approved timetable lists the PDF layout ID and full SHA-256 for each approved year. Choose **Add another year** for a new year at the same mosque. A separated Delete action still requires confirmation. The [PDF review](pdf-compatibility.md#import-review-and-saved-years) lists how each year will change. Rejecting an import returns to the prior screen with the saved data intact.
+
+If the first saved date is in the future, Today shows the start date. You can browse the saved dates immediately or add the missing current year. At mosque-local midnight the first day's times appear automatically. A failed database read offers **Retry loading timetable** and leaves the saved data alone. An empty database offers **Choose PDF**.
 
 ## Coverage reminders
 
 **Settings → Approved timetable → Expiry notification** manages one silent Android notification for the last saved date across all approved years. On Android 13 and later, tap it to allow notifications. Subsequent taps open Android notification settings. The dashboard, import and widgets continue to work if permission is declined.
 
-The app requests a non-waking alarm for 9 am in the mosque timezone seven calendar days before the timetable ends. The reminder needs no exact alarm access or widget. Tapping it opens Settings for **Import / replace PDF**. Dismissing it stops reminders for that end date. Renewing or deleting the timetable cancels obsolete reminders. The notification expires at the next mosque-local midnight.
+The app requests a non-waking alarm for 9 am in the mosque timezone seven calendar days before the timetable ends. The reminder needs no exact alarm access or widget. Tapping it opens Settings, where you can choose **Add another year**. Dismissing it stops reminders for that end date. Renewing or deleting the timetable cancels obsolete reminders. The notification expires at the next mosque-local midnight.
 
 Android can delay delivery. After a restart, reopen the app or update a widget to restore the alarm. The app has no boot permission. If delivery resumes later on the reminder date, the app can still show the notification that day. It skips a missed date.
 

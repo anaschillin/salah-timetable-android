@@ -31,7 +31,8 @@ internal class SettingsPane(
     private val table: Timetable?,
     private val onAppearance: () -> Unit,
     private val onImport: () -> Unit,
-    private val onErase: () -> Unit
+    private val onErase: () -> Unit,
+    private val onRetry: (() -> Unit)? = null
 ) {
     private val prefs = activity.getSharedPreferences(OfflineDashboard.PREFS, Context.MODE_PRIVATE)
     private fun dp(n: Int) = (n * activity.resources.displayMetrics.density + 0.5f).toInt()
@@ -166,16 +167,20 @@ internal class SettingsPane(
             }
         }
         val source = group(root, "Approved timetable")
-        if (table == null) info(source, "No approved timetable. Import a supported local PDF.")
-        else {
+        if (onRetry != null) {
+            info(source, "Could not read the saved timetable. Your data is unchanged.")
+            action(source, "Retry loading timetable", onRetry)
+        } else if (table == null) {
+            info(source, "No approved timetable. Choose the current year’s PDF first. Then use Add another year.")
+            action(source, "Choose PDF", onImport)
+        } else {
             info(source, "${table.start} – ${table.end} · ${table.rows.size} published dates")
             table.sources.forEach { (year, pdf) ->
                 info(source, "$year · PDF layout · ${pdf.layout}")
                 info(source, "SHA-256\n${pdf.sha256}")
             }
-        }
-        action(source, if (table == null) "Choose PDF" else "Import / replace PDF", onImport)
-        if (table != null) {
+            action(source, "Add another year", activity::chooseAdditionalYear)
+            action(source, "Import / replace PDF", onImport)
             info(source, "Allow one silent Android notification seven days before the last saved date, " +
                 "around 9 am in the mosque’s timezone.")
             action(source, "Expiry notification", activity::manageExpiryNotification)

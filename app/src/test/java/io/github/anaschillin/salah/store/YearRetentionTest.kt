@@ -160,6 +160,30 @@ class YearRetentionTest {
         }
     }
 
+    @Test fun addOnlyNeverAcceptsReplacementEvenWithRemovalConsent() {
+        withDb { db ->
+            val original = year(2026, "a")
+            db.approve(original, name, zone)
+            val saved = db.saved()
+            val future = year(2027, "b")
+            for ((candidate, mosque, timezone) in listOf(Triple(year(2026, "c"), name, zone),
+                Triple(future, "Other", zone), Triple(future, name, ZoneId.of("Asia/Dubai")),
+                Triple(year(2027, "d", "other"), name, zone))) {
+                val review = saved.review(candidate, mosque, timezone)
+                assertFalse(review.canAddYear)
+                assertThrows(IllegalStateException::class.java) {
+                    db.approve(candidate, mosque, timezone, review, removalConfirmed = true, addOnly = true)
+                }
+                assertEquals(saved, db.saved())
+                assertEquals(original.rows, db.load()?.rows)
+            }
+            val stale = saved.review(future, name, zone)
+            db.approve(future, name, zone, stale, addOnly = true)
+            assertThrows(IllegalStateException::class.java) { db.approve(future, name, zone, stale, addOnly = true) }
+            assertEquals(original.rows + future.rows, db.load()?.rows)
+        }
+    }
+
     @Test fun insertionFailureAfterDeletionRollsBackRowsAndProvenance() {
         withDb { db ->
             val first = year(2026, "a")
