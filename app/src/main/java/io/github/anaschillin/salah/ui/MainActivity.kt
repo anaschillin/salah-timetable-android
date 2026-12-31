@@ -53,6 +53,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var body: LinearLayout
     private lateinit var shell: AdaptiveAppShell
     private var destination = AppDestination.TODAY
+    // Leave the root gesture to Android for the predictive back-to-home animation.
+    private val pageBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { back() }
+    }
     private var returnDestination = AppDestination.TODAY
     private var importReturn = AppDestination.TODAY
     private var todayScroll: ScrollView? = null
@@ -89,9 +93,7 @@ class MainActivity : AppCompatActivity() {
         val requested = restoreDestination(savedInstanceState?.getString("destination"),
             if (intent.getBooleanExtra(OPEN_SETTINGS, false)) AppDestination.SETTINGS else AppDestination.TODAY)
         showDestination(if (requested == AppDestination.IMPORT) AppDestination.TODAY else requested)
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { back() }
-        })
+        onBackPressedDispatcher.addCallback(this, pageBack)
     }
 
     companion object { internal const val OPEN_SETTINGS = "open_settings" }
@@ -118,11 +120,11 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    override fun onStart() { super.onStart(); handler.post(tick); WidgetUpdater.refresh(this); PreviewUpdater.onStart(this) }
+    override fun onStart() { super.onStart(); handler.post(tick); WidgetUpdater.refresh(this); AppUpdates.onStart(this) }
     override fun onResume() {
         super.onResume()
         if (active != null) TimetableReminder.refresh(this)
-        PreviewUpdater.onResume(this)
+        AppUpdates.onResume(this)
     }
     override fun onStop() { handler.removeCallbacks(tick); super.onStop() }
     override fun onDestroy() { io.shutdown(); db.close(); super.onDestroy() }
@@ -207,6 +209,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDestination(requested: AppDestination) {
         val target = if (requested == AppDestination.TIMETABLE && active == null) AppDestination.TODAY else requested
         destination = target
+        pageBack.isEnabled = target != AppDestination.TODAY
         val table = active
         when (target) {
             AppDestination.TODAY -> {

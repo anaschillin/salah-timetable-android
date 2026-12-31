@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.os.Build
+import android.view.View
+import android.view.WindowInsets
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
@@ -98,14 +101,28 @@ internal object SalahPalette {
             setOnClickListener { onClick() }
         }
 
+    /** Apply the safe area once, including side navigation and landscape cutouts. */
+    fun fitSystemInsets(root: View) {
+        if (Build.VERSION.SDK_INT < 35) return
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val keyboard = insets.getInsets(WindowInsets.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+            insets
+        }
+        root.requestApplyInsets()
+    }
+
     /** Access decor first to avoid Android 15+ PhoneWindow startup crashes. */
     fun applySystemBars(activity: Activity) {
         val bg = background(activity)
         val window = activity.window
-        @Suppress("DEPRECATION")
-        window.statusBarColor = bg
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = bg
+        if (Build.VERSION.SDK_INT < 35) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = bg
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = bg
+        }
 
         val decor = window.decorView
         val isLight = ColorUtils.calculateLuminance(bg) > 0.5

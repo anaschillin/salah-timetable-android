@@ -49,7 +49,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       # GitHub-hosted Ubuntu runners provide ANDROID_HOME and cmdline-tools.
       # Avoid setup-android@v3: it requests the removed SDK 'tools' package.
       - name: Install Android SDK packages
@@ -62,8 +62,35 @@ jobs:
           gradle-version: '8.13'
       - name: Test preview release policy
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
-      - name: Test and assemble debug APK
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin
+      - name: Test Preview and assemble both variants
+        run: |
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease \
+            :app:testReleaseUnitTest --tests '*Android16ReleaseTest' --tests '*YearRetentionTest'
+      - name: Verify offline release and Preview APK contents
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_release.py | tee app/build/test-results/testReleaseUnitTest/apk-checks.txt
+      - name: Reject a request to sign without owner credentials
+        env:
+          SALAH_RELEASE_STORE_FILE: ''
+        run: |
+          set -euo pipefail
+          if gradle --no-daemon -PsignRelease=true :app:help > "$RUNNER_TEMP/signing-check.log" 2>&1; then
+            echo "::error::Signing was enabled without a keystore."
+            exit 1
+          fi
+          grep -q 'Missing SALAH_RELEASE_STORE_FILE for signed release' "$RUNNER_TEMP/signing-check.log"
+          echo 'Signing refused without the owner keystore.' | tee -a app/build/test-results/testReleaseUnitTest/apk-checks.txt
+      - name: Upload release unit-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-test-reports
+          path: |
+            app/build/test-results/testReleaseUnitTest/*.xml
+            app/build/test-results/testReleaseUnitTest/apk-checks.txt
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload Android unit-test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -162,6 +189,79 @@ jobs:
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "Preview publication requested and version not already released: $PUBLISH"
 
+  release-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: android-release-smoke-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-read-only: true
+      - name: Prepare disposable Android 16 emulator
+        run: |
+          set -euo pipefail
+          tools="$(dirname "$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)")"
+          image="system-images;android-36;google_apis;x86_64"
+          "$tools/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "platform-tools" "emulator" "$image"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # Keep the CPU-intensive R8 pass out of first boot on small runners.
+          gradle --no-daemon :app:assembleReleaseSmoke
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd="$ANDROID_AVD_HOME/release-test.avd"
+          echo no | "$tools/avdmanager" create avd -n release-test -k "$image" -p "$avd" --device pixel_6
+          test -s "$avd/config.ini"
+          # Some command-line tools write the AVD index under a different user directory.
+          if [[ ! -f "$ANDROID_AVD_HOME/release-test.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$avd" > "$ANDROID_AVD_HOME/release-test.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx release-test
+          if [[ ! -w /dev/kvm ]]; then sudo chown "$(id -un)" /dev/kvm; fi
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          "$ANDROID_HOME/emulator/emulator" -avd release-test -no-window -no-snapshot -no-boot-anim \
+            -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - name: Test the optimized offline app with a test-only identity
+        run: |
+          set -euo pipefail
+          timeout 180 adb -e wait-for-device
+          timeout 180 bash -c 'until [[ "$(adb -e shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          for animation in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb -e shell settings put global "$animation" 0
+          done
+          apk=app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/smoke-package"
+          grep -F "package: name='salah.timetable.com.smoketest'" "$RUNNER_TEMP/smoke-package"
+          if grep -E 'application-debuggable|android.permission.(INTERNET|REQUEST_INSTALL_PACKAGES)' "$RUNNER_TEMP/smoke-package"; then exit 1; fi
+          adb -e install -t "$apk"
+          python3 scripts/release_smoke.py
+      - name: Collect emulator diagnostics
+        if: failure()
+        run: |
+          tail -35 "$RUNNER_TEMP/emulator.log" || true
+          timeout 15 adb -e logcat -b crash -d | tail -70 || true
+      - name: Upload synthetic release screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-smoke-screens
+          path: app/build/smoke/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Shut down test emulator
+        if: always()
+        run: timeout 10 adb -e emu kill || true
+
   preview-release:
     # Same-repository feature PRs only, or an explicit trusted dispatch.
     # Forks, main pushes and unversioned changes never receive write permissions.
@@ -173,7 +273,7 @@ jobs:
       startsWith(github.head_ref, 'feature/')) ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_preview &&
       startsWith(github.ref, 'refs/heads/feature/')))
-    needs: build
+    needs: [build, release-smoke]
     concurrency:
       group: android-preview-release-${{ needs.build.outputs.version_name }}
       cancel-in-progress: false
