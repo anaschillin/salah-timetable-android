@@ -147,6 +147,21 @@ internal class SettingsPane(
         toggle(display, "Show previous Jamaat", "show_previous_jamaat")
         toggle(display, "Show calculated Hijri date", "show_calculated_hijri")
         toggle(display, "Show Islamic night times", "show_islamic_night")
+        val fasting = group(root, "Ramadan")
+        val options = DashboardLogic.FastingMode.entries
+        fun cardMode() = DashboardLogic.FastingMode.fromStored(prefs.getString(OfflineDashboard.FASTING_MODE, null))
+        lateinit var fastingButton: com.google.android.material.button.MaterialButton
+        fastingButton = action(fasting, "Fasting card · ${cardMode().title}") {
+            MaterialAlertDialogBuilder(activity).setTitle("Fasting card on Today")
+                .setSingleChoiceItems(options.map { it.title }.toTypedArray(), options.indexOf(cardMode())) { dialog, which ->
+                    val choice = options[which]
+                    prefs.edit().putString(OfflineDashboard.FASTING_MODE, choice.name).apply()
+                    fastingButton.text = "Fasting card · ${choice.title}"
+                    dialog.dismiss()
+                }.setNegativeButton("Cancel", null).show()
+        }
+        info(fasting, "Automatic includes two days either side of calculated Ramadan. " +
+            "Local moonsighting may differ. Always show works on any approved date.")
         val formats = group(root, "Time format")
         toggle(formats, "Use 24-hour clock", "use_24h")
         val widgets = group(root, "Home-screen widgets")

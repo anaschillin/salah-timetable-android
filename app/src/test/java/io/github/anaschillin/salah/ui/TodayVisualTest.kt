@@ -257,4 +257,31 @@ class TodayVisualTest {
             assertTrue(labels.contains("Sunrise · 08:16"))
             assertPrimaryRow(root, "Asr", setOf("Maghrib Beginning", "Asr Jamaat"))
         }
+
+    @Test fun manualFastingCountdownChangesAtPublishedInstantsWithoutChangingPrayerTargets() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences(OfflineDashboard.PREFS, 0)
+        prefs.edit().clear().putString(OfflineDashboard.FASTING_MODE, "ALWAYS").commit()
+        val data = times + mapOf(PrayerField.SEHRI_END to LocalTime.of(6, 3), PrayerField.IFTAR to LocalTime.of(16, 2))
+        val first = DayRow(date, data)
+        val fixture = Timetable(listOf(first, DayRow(date.plusDays(1), data)), "synthetic")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            var now = Instant.parse("2026-12-25T06:02:59Z")
+            val dashboard = OfflineDashboard(controller.get(), fixture, "Sample Mosque", zone, nowProvider = { now })
+            val root = dashboard.view()
+            fun labels() = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue("Sehri ends in 00:00:01" in labels())
+            now = now.plusSeconds(1)
+            dashboard.tick()
+            assertTrue("Iftar in 09:59:00" in labels())
+            now = Instant.parse("2026-12-25T16:02:00Z")
+            dashboard.tick()
+            assertTrue("Tomorrow · Sehri ends in 14:01:00" in labels())
+            descendants(root).filterIsInstance<TextView>().first { it.text == "Tomorrow" }.performClick()
+            assertFalse(labels().any { " in " in it && ("Iftar" in it || "Sehri" in it) })
+            prefs.edit().putString(OfflineDashboard.FASTING_MODE, "OFF").commit()
+            dashboard.view()
+            assertFalse("View fasting timetable" in labels())
+        } finally { controller.pause().stop().destroy(); prefs.edit().clear().commit() }
+    }
 }

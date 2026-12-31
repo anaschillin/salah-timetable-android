@@ -14,7 +14,9 @@ import com.google.android.material.shape.ShapeAppearanceModel
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.anaschillin.salah.core.DashboardLogic
+import io.github.anaschillin.salah.core.DashboardLogic.FastingMode
 import io.github.anaschillin.salah.core.DashboardLogic.FastingTimes
+import io.github.anaschillin.salah.core.DayRow
 import io.github.anaschillin.salah.core.DashboardLogic.Highlight
 import io.github.anaschillin.salah.core.DashboardLogic.LiveSummary
 import io.github.anaschillin.salah.core.DashboardLogic.Mode
@@ -60,6 +62,8 @@ class OfflineDashboard(
     private var lastPlacement: SummaryArrangement? = null
     private val rails = mutableListOf<PrayerDayRail>()
     private var timelineClock: TextView? = null
+    private var fastingClock: TextView? = null
+    private var fastingTargets = emptyList<DashboardLogic.FastingTarget>()
     private val counters = mutableListOf<Triple<TextView, Highlight, Boolean>>()
     private val root = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -67,6 +71,7 @@ class OfflineDashboard(
     }
 
     companion object {
+        internal const val FASTING_MODE = "fasting_mode"
         const val PREFS = "offline_dashboard_settings"
         private const val MODE = "mode"
         private const val SHOW_NEXT = "show_next_beginning"
@@ -135,6 +140,11 @@ class OfflineDashboard(
         clock?.text = DashboardLogic.displayTime(local, prefs.getBoolean(USE_24H, true))
         timelineClock?.text = "Now · ${DashboardLogic.displayTime(local, prefs.getBoolean(USE_24H, true))}"
         rails.forEach { it.update(now) }
+        fastingClock?.let { label ->
+            val next = fastingTargets.firstOrNull { it.at.isAfter(now) }
+            label.visibility = if (next != null) View.VISIBLE else View.GONE
+            label.text = next?.let { "${it.label} in ${DashboardLogic.duration(it.at, now, false)}" }.orEmpty()
+        }
         for ((label, highlight, elapsed) in counters) {
             val duration = DashboardLogic.duration(highlight.event.at.toInstant(), now, elapsed)
             label.text = if (elapsed) "$duration elapsed" else "in $duration"
@@ -172,6 +182,8 @@ class OfflineDashboard(
         counters.clear()
         clock = null
         timelineClock = null
+        fastingClock = null
+        fastingTargets = emptyList()
         rails.clear()
         val summary = currentSummary(now)
         visibleSummary = summary
@@ -221,8 +233,9 @@ class OfflineDashboard(
             })
         } else {
             val timeline = PrayerTimeline.forDay(day, zone, now, summary)
-            val fasting = DashboardLogic.fastingTimes(day)
-            if (fasting != null) add(root, ramadanCard(fasting))
+            val modeForFasting = FastingMode.fromStored(prefs.getString(FASTING_MODE, null))
+            val fasting = DashboardLogic.fastingTimes(day, modeForFasting)
+            if (fasting != null) add(root, ramadanCard(day, fasting, modeForFasting))
             val showTable = mode != Mode.COMPACT || prefs.getBoolean("compact_expanded", false) || offset != 0
             if (showTable) add(root, dailyTimetable(day, timeline), if (fasting == null) 0 else 8)
             if (mode == Mode.COMPACT && offset == 0) {
@@ -388,14 +401,15 @@ class OfflineDashboard(
             }
         }
 
-    private fun ramadanCard(fasting: FastingTimes): View = card(14).apply {
+    private fun ramadanCard(day: DayRow, fasting: FastingTimes, mode: FastingMode): View = card(14).apply {
         val use24 = prefs.getBoolean(USE_24H, true)
-        add(this, section("RAMADAN · CALCULATED DATES"))
+        val automatic = mode == FastingMode.AUTOMATIC
+        add(this, section(if (automatic) "RAMADAN · CALCULATED DATES" else "FASTING TIMES"))
         val pair = measuredWidthDp() / resources.configuration.fontScale >= 320f
         val fields = LinearLayout(activity).apply {
             orientation = if (pair) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         }
-        fun value(label: String, at: LocalTime?) {
+        fun value(label: String, at: LocalTime?, contextLabel: String, contextField: PrayerField?) {
             val item = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 add(this, text(DashboardLogic.displayTime(at, use24), 24f, green, true))
@@ -404,12 +418,24 @@ class OfflineDashboard(
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
+            contextField?.let { day.times[it] }?.let { time ->
+                // Keep Fajr and sunset separate even if they coincide with the fasting times.
+                add(item, text("$contextLabel · ${DashboardLogic.displayTime(time, use24)}", 12f, pale), 2)
+            }
             if (pair) fields.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             else add(fields, item, if (fields.childCount == 0) 0 else 8)
         }
-        value("Sehri ends", fasting.sehriEnd)
-        value(if (fasting.usesMaghrib) "Iftar (Maghrib begins)" else "Iftar", fasting.iftar)
+        value("Sehri ends", fasting.sehriEnd, "Fajr begins", PrayerField.FAJR_BEGIN)
+        value(fasting.iftarLabel, fasting.iftar, "Maghrib begins", PrayerField.MAGHRIB_BEGIN.takeUnless { fasting.usesMaghrib })
         add(this, fields, 6)
+        if (offset == 0) {
+            fastingTargets = DashboardLogic.fastingTargets(day,
+                DashboardLogic.rowForDate(table, day.date.plusDays(1)), zone, mode)
+            fastingClock = text("", 14f, green, true).also { add(this, it, 10) }
+        }
+        add(this, action("View fasting timetable") {
+            activity.openFastingTimetable(day.date, automatic)
+        }, 8)
     }
 
     private fun timelineCard(day: PrayerTimeline.Day, now: Instant): View = card(16).apply {

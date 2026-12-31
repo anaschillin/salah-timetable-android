@@ -329,4 +329,210 @@ class AppShellVisualTest {
             assertTrue(descendants(root).filterIsInstance<MaterialButton>().any { it.text == "Choose PDF" })
         } finally { controller.pause().stop().destroy() }
     }
+
+    private fun fastingFixture() {
+        val first = LocalDate.of(2026, 2, 1)
+        val days = (0L..58L).map { first.plusDays(it) }.filter { it != LocalDate.of(2026, 2, 21) }
+        val db = TimetableDb(app)
+        try {
+            db.approve(Timetable(days.map { d ->
+                val times = mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(5, 10),
+                    PrayerField.FAJR_JAMAAT to LocalTime.of(6, 15), PrayerField.SUNRISE to LocalTime.of(7, 10),
+                    PrayerField.DHUHR_BEGIN to LocalTime.of(12, 20), PrayerField.DHUHR_JAMAAT to LocalTime.of(13, 15),
+                    PrayerField.JUMUAH_JAMAAT to LocalTime.of(12, 45),
+                    PrayerField.ASR_BEGIN to LocalTime.of(14, 40), PrayerField.ASR_JAMAAT to LocalTime.of(15, 10),
+                    PrayerField.MAGHRIB_BEGIN to LocalTime.of(17, 21), PrayerField.MAGHRIB_JAMAAT to LocalTime.of(17, 28),
+                    PrayerField.ISHA_BEGIN to LocalTime.of(19, 10), PrayerField.ISHA_JAMAAT to LocalTime.of(19, 45),
+                    PrayerField.SEHRI_END to LocalTime.of(5, 3), PrayerField.IFTAR to LocalTime.of(17, 24))
+                DayRow(d, when (d.dayOfMonth) {
+                    19 -> times - PrayerField.IFTAR
+                    20 -> times - PrayerField.SEHRI_END
+                    else -> times
+                })
+            }, "d".repeat(64)), "Sample Mosque", zone)
+        } finally { db.close() }
+    }
+
+    private fun checkMonth(width: Int, height: Int, name: String, use24: Boolean) {
+        fastingFixture()
+        app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit().putBoolean("use_24h", use24).commit()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            activity.openFastingTimetable(LocalDate.of(2026, 2, 18), false)
+            var root = measure(activity, width, height)
+            fun button(text: String) = descendants(root).filterIsInstance<MaterialButton>()
+                .single { it.isShown && it.text.toString() == text }
+            fun rows() = descendants(root).filterIsInstance<ListView>().single { it.isShown }
+            fun checkFit() {
+                for (v in descendants(rows()).filterIsInstance<TextView>()) {
+                    assertTrue("$name: positive cell width", v.width > 0)
+                    val layout = requireNotNull(v.layout)
+                    assertEquals(v.text.length, layout.getLineEnd(layout.lineCount - 1))
+                    for (n in 0 until layout.lineCount) {
+                        assertEquals(0, layout.getEllipsisCount(n))
+                        assertTrue("$name: text fit ${v.text}", layout.getLineWidth(n) <= layout.width + 2f)
+                    }
+                }
+            }
+            assertTrue(button("Month").isSelected && button("Fasting").isSelected)
+            assertEquals(28, rows().count)
+            assertTrue("The shortcut should bring 18 February into view",
+                17 in rows().firstVisiblePosition..rows().lastVisiblePosition)
+            checkFit()
+            render(root, "month-fasting-$name")
+            button("Begins").performClick()
+            root = measure(activity, width, height)
+            checkFit()
+            render(root, "month-begins-$name")
+            button("Jamaat").performClick()
+            root = measure(activity, width, height)
+            val friday = rows().adapter.getView(5, null, rows())
+            assertTrue(friday.contentDescription.toString().contains("Jumu'ah Jamaat, 12:45"))
+            checkFit()
+            render(root, "month-jamaat-$name")
+            descendants(root).single { it.contentDescription == "Next month" }.performClick()
+            root = measure(activity, width, height)
+            assertEquals(31, rows().count)
+            assertFalse(descendants(root).single { it.contentDescription == "Next month" }.isEnabled)
+            button("Ramadan").performClick()
+            root = measure(activity, width, height)
+            assertTrue(rows().count in 29..30)
+            val descriptions = (0 until rows().count).map { rows().adapter.getView(it, null, rows()).contentDescription.toString() }
+            assertTrue(descriptions.any { "19 February" in it && "Iftar (Maghrib begins)" in it })
+            assertTrue(descriptions.any { "20 February" in it && "Sehri ends, not published" in it })
+            assertTrue(descriptions.any { "21 February" in it && "no approved times" in it })
+            assertTrue("calculated Ramadan day 1," in descriptions.first())
+            assertTrue(descriptions.last().contains("March"))
+            checkFit()
+            render(root, "month-ramadan-$name")
+            val first = rows().getChildAt(0)
+            rows().performItemClick(first, 0, rows().adapter.getItemId(0))
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertTrue(dialog.isShowing)
+            assertTrue(descendants(dialog.window!!.decorView).filterIsInstance<TextView>().any { "Iftar · " in it.text })
+            dialog.dismiss()
+            controller.recreate()
+            root = measure(controller.get(), width, height)
+            assertTrue(button("Ramadan").isSelected)
+            button("Days").performClick()
+            root = measure(controller.get(), width, height)
+            assertTrue(rows().count > 0)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun fastingAndPrayerMonthsOnPhone() = checkMonth(360, 800, "phone", true)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w720dp-h1000dp-notnight-xhdpi")
+    fun fastingAndPrayerMonthsOnTablet() {
+        app.getSharedPreferences(OfflineDashboard.PREFS, 0).edit()
+            .putString(SalahPalette.APPEARANCE_KEY, "ivory").commit()
+        checkMonth(720, 1000, "tablet", false)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h740dp-night-xhdpi")
+    fun narrowTwelveHourMonths() = checkMonth(320, 740, "narrow", false)
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun largeSystemTextReflowsMonthlyTimes() {
+        val resources = app.resources
+        val old = android.content.res.Configuration(resources.configuration)
+        val large = android.content.res.Configuration(old).apply { fontScale = 1.5f }
+        resources.updateConfiguration(large, resources.displayMetrics)
+        try {
+            checkMonth(360, 800, "large", false)
+        } finally {
+            resources.updateConfiguration(old, resources.displayMetrics)
+        }
+    }
+
+    @Test fun emptyRamadanSurvivesRecreationAndReturnsToMonth() {
+        val november = LocalDate.of(2026, 11, 8)
+        val db = TimetableDb(app)
+        try {
+            val rows = annual(2026).rows.filter { it.date in november..november.plusDays(13) }
+            db.approve(Timetable(rows, "d".repeat(64)), "Sample Mosque", zone)
+        } finally { db.close() }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            controller.get().openFastingTimetable(november, false)
+            var root = measure(controller.get(), 360, 800)
+            fun button(text: String) = descendants(root).filterIsInstance<MaterialButton>()
+                .single { it.isShown && it.text == text }
+            fun checkEmpty() {
+                assertTrue(button("Ramadan").isSelected)
+                assertEquals(0, descendants(root).filterIsInstance<ListView>().single { it.isShown }.count)
+                assertTrue(descendants(root).filterIsInstance<TextView>()
+                    .any { it.isShown && it.text.startsWith("No approved dates in a calculated Ramadan") })
+            }
+            button("Ramadan").performClick()
+            root = measure(controller.get(), 360, 800)
+            checkEmpty()
+            controller.recreate()
+            root = measure(controller.get(), 360, 800)
+            checkEmpty()
+            button("Month").performClick()
+            root = measure(controller.get(), 360, 800)
+            assertTrue(button("Fasting").isSelected)
+            assertEquals(30, descendants(root).filterIsInstance<ListView>().single { it.isShown }.count)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun automaticShortcutKeepsTheSelectedDateOnEitherSideOfRamadan() {
+        fastingFixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val start = LocalDate.from(java.time.chrono.HijrahDate.of(1447, 9, 1))
+            val end = LocalDate.from(java.time.chrono.HijrahDate.of(1447, 10, 1)).minusDays(1)
+            for (date in listOf(start.minusDays(2), start.minusDays(1), start, end, end.plusDays(1), end.plusDays(2))) {
+                activity.openFastingTimetable(date, true)
+                val root = measure(activity, 360, 800)
+                val page = if (date in start..end) "Ramadan" else "Month"
+                assertTrue(descendants(root).filterIsInstance<MaterialButton>().any { it.text == page && it.isSelected })
+                val list = descendants(root).filterIsInstance<ListView>().single { it.isShown }
+                assertTrue("Shortcut must show $date in $page, visible rows ${list.firstVisiblePosition}..${list.lastVisiblePosition}",
+                    (list.firstVisiblePosition..list.lastVisiblePosition).any { list.adapter.getItemId(it) == date.toEpochDay() })
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun settingShowsFastingCardOutsideRamadanAndLinksToSameMonth() {
+        fixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val root = measure(activity, 360, 800)
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 800)
+            val mode = descendants(root).filterIsInstance<MaterialButton>()
+                .single { it.text == "Fasting card · Automatic" }
+            val group = mode.parent as View
+            descendants(root).filterIsInstance<ScrollView>().single().scrollTo(0, (group.top - 120).coerceAtLeast(0))
+            render(root, "ramadan-settings")
+            mode.performClick()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            val choices = dialog.listView
+            val row = choices.adapter.getView(1, null, choices)
+            choices.performItemClick(row, 1, choices.adapter.getItemId(1))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Fasting card · Always show", mode.text.toString())
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            measure(activity, 360, 800)
+            val action = descendants(root).filterIsInstance<MaterialButton>().single { it.text == "View fasting timetable" }
+            action.performClick()
+            measure(activity, 360, 800)
+            val buttons = descendants(root).filterIsInstance<MaterialButton>()
+            assertTrue(buttons.any { it.isSelected && it.text == "Fasting" })
+            assertTrue(buttons.any { it.isSelected && it.text == "Month" })
+            assertTrue(root.findViewById<View>(R.id.nav_timetable).isSelected)
+            val date = LocalDate.now(zone)
+            val month = date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.UK))
+            assertTrue(buttons.any { it.text.startsWith(month) })
+        } finally { controller.pause().stop().destroy() }
+    }
 }

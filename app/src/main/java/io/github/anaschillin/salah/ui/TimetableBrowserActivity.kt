@@ -103,6 +103,11 @@ internal class TimetableBrowserPane(
     private lateinit var searchButton: Button
     private lateinit var list: ListView
     private lateinit var adapter: DayAdapter
+    private lateinit var modes: TimetableTabs
+    private lateinit var daysPane: LinearLayout
+    private lateinit var monthPane: MonthlyTimetable
+    private enum class Page(val title: String) { DAYS("Days"), MONTH("Month"), RAMADAN("Ramadan") }
+    private var page = Page.entries.firstOrNull { it.name == savedState?.getString("page") } ?: Page.DAYS
     private var range: Range = Range.TEN
     private var customDays: Int = 7
     private var last24Hour = activity.getSharedPreferences(OfflineDashboard.PREFS, Context.MODE_PRIVATE).getBoolean("use_24h", true)
@@ -146,7 +151,7 @@ internal class TimetableBrowserPane(
         selectedDate = TimetableBrowserLogic.clampDate(restored ?: LocalDate.now(zone), table)
         range = Range.fromStored(prefs.getString(RANGE_KEY, null))
         customDays = prefs.getInt(CUSTOM_KEY, 7).coerceIn(1, 366)
-        root = buildScreen()
+        root = buildScreen(savedState)
         if (savedState?.containsKey(POSITION_KEY) == true) {
             list.setSelectionFromTop(savedState.getInt(POSITION_KEY), savedState.getInt(TOP_KEY))
         }
@@ -156,6 +161,8 @@ internal class TimetableBrowserPane(
 
     fun saveState(): Bundle = Bundle().apply {
         putString(DATE_KEY, selectedDate.toString())
+        putString("page", page.name)
+        monthPane.saveState(this)
         putInt(POSITION_KEY, list.firstVisiblePosition.coerceAtLeast(0))
         putInt(TOP_KEY, list.getChildAt(0)?.top ?: 0)
     }
@@ -163,6 +170,7 @@ internal class TimetableBrowserPane(
     /** Clock formatting may be changed in Settings while this pane is detached. */
     fun refresh() {
         val next = activity.getSharedPreferences(OfflineDashboard.PREFS, Context.MODE_PRIVATE).getBoolean("use_24h", true)
+        monthPane.refresh(next)
         if (next == last24Hour) return
         last24Hour = next
         val position = list.firstVisiblePosition.coerceAtLeast(0)
@@ -171,7 +179,26 @@ internal class TimetableBrowserPane(
         list.setSelectionFromTop(position, top)
     }
 
-    private fun buildScreen(): LinearLayout {
+    fun tick() {
+        if (page != Page.DAYS) monthPane.refresh()
+    }
+
+    fun openFasting(date: LocalDate, seasonal: Boolean) {
+        selectedDate = TimetableBrowserLogic.clampDate(date, table)
+        renderWindow(true)
+        selectPage(if (seasonal && monthPane.hasSeason(date)) Page.RAMADAN else Page.MONTH,
+            focus = selectedDate, fasting = true)
+    }
+
+    private fun selectPage(next: Page, focus: LocalDate? = null, fasting: Boolean = false) {
+        page = next
+        modes.select(page.ordinal)
+        daysPane.visibility = if (page == Page.DAYS) View.VISIBLE else View.GONE
+        monthPane.visibility = if (page == Page.DAYS) View.GONE else View.VISIBLE
+        if (page != Page.DAYS) monthPane.showPeriod(page == Page.RAMADAN, focus, fasting)
+    }
+
+    private fun buildScreen(savedState: Bundle?): LinearLayout {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(backgroundColor)
@@ -181,16 +208,22 @@ internal class TimetableBrowserPane(
         root.addView(label("PUBLISHED TIMETABLE  •  " + table.sources.keys.joinToString() +
             "  •  " + table.rows.size + " imported dates", 11f, pale).apply { setPadding(0, 0, 0, dp(12)) })
 
+        modes = TimetableTabs(activity, Page.entries.map { it.title }) { index ->
+            selectPage(Page.entries[index])
+        }
+        root.addView(modes, params().apply { bottomMargin = dp(8) })
+        daysPane = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(daysPane, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val search = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         searchButton = button("Date: " + selectedDate.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK))) {
             chooseDate()
         }
-        search.addView(searchButton, LinearLayout.LayoutParams(0, dp(46), 1.2f).apply {
+        search.addView(searchButton, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f).apply {
             rightMargin = dp(7)
         })
         search.addView(button("Jump to month") { chooseMonth() },
-            LinearLayout.LayoutParams(0, dp(46), 1f))
-        root.addView(search)
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        daysPane.addView(search)
 
         val rangeRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -238,10 +271,10 @@ internal class TimetableBrowserPane(
         }
         rangeRow.addView(picker, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(rangeRow)
+        daysPane.addView(rangeRow)
 
         summary = label("", 12f, pale).apply { setPadding(dp(2), dp(7), 0, dp(9)) }
-        root.addView(summary)
+        daysPane.addView(summary)
 
         list = ListView(activity).apply {
             setBackgroundColor(backgroundColor)
@@ -255,9 +288,15 @@ internal class TimetableBrowserPane(
         }
         adapter = DayAdapter()
         list.adapter = adapter
-        root.addView(list, LinearLayout.LayoutParams(
+        daysPane.addView(list, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        monthPane = MonthlyTimetable(activity, table, zone, selectedDate, last24Hour, savedState) { day ->
+            val detail = android.widget.ScrollView(activity).apply { addView(adapter.card(day, false, null)) }
+            MaterialAlertDialogBuilder(activity).setView(detail).setPositiveButton("Done", null).show()
+        }
+        root.addView(monthPane, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         renderWindow(true)
+        selectPage(page)
         return root
     }
 
@@ -298,6 +337,7 @@ internal class TimetableBrowserPane(
     private fun chooseDate() {
         DatePickerDialog(activity, { _, year, month, day ->
             selectedDate = TimetableBrowserLogic.clampDate(LocalDate.of(year, month + 1, day), table)
+            monthPane.focus(selectedDate)
             renderWindow(true)
         }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).apply {
             datePicker.minDate = calendarMillis(table.start)
@@ -317,6 +357,7 @@ internal class TimetableBrowserPane(
             .setTitle("Jump to month")
             .setItems(names) { _, which ->
                 selectedDate = TimetableBrowserLogic.clampDate(months[which].atDay(1), table)
+                monthPane.focus(selectedDate)
                 renderWindow(true)
             }.show()
     }
@@ -344,7 +385,10 @@ internal class TimetableBrowserPane(
         override fun getItemId(position: Int) = days[position].date.toEpochDay()
         override fun hasStableIds() = true
 
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+            card(days[position], position == 0 || days[position - 1].date.monthValue != days[position].date.monthValue, convertView)
+
+        fun card(day: TimetableBrowserLogic.Day, monthBoundary: Boolean, convertView: View?): View {
             // ListView recycles day cards: the full year never inflates 365 cards at once.
             val root = (convertView as? LinearLayout) ?: LinearLayout(activity)
             root.removeAllViews()
@@ -352,9 +396,6 @@ internal class TimetableBrowserPane(
             root.setPadding(dp(13), dp(12), dp(13), dp(13))
             root.background = fill(panel, 14, true)
 
-            val day = days[position]
-            val monthBoundary = position == 0 ||
-                days[position - 1].date.monthValue != day.date.monthValue
             if (monthBoundary) {
                 root.addView(label(day.date.format(DateTimeFormatter.ofPattern(
                     "MMMM yyyy", Locale.UK)).uppercase(Locale.UK), 11f, green, true).apply {
@@ -383,6 +424,11 @@ internal class TimetableBrowserPane(
                     val sunrise = day.published!!.times[PrayerField.SUNRISE]
                     if (sunrise != null) addPrayerLine(root, "↳ Sunrise",
                         DashboardLogic.displayTime(sunrise, use24Hour), "", false)
+                }
+                if (prayer.name == "Maghrib") {
+                    day.published.times[PrayerField.IFTAR]?.let {
+                        root.addView(label("Iftar · " + DashboardLogic.displayTime(it, use24Hour), 13f, green, true))
+                    }
                 }
             }
             return root
