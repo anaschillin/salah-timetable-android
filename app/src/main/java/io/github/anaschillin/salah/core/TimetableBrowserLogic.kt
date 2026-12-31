@@ -1,6 +1,9 @@
 package io.github.anaschillin.salah.core
 
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.chrono.HijrahDate
+import java.time.temporal.ChronoField
 import java.time.temporal.ChronoUnit
 
 /**
@@ -53,6 +56,49 @@ object TimetableBrowserLogic {
             Day(date, rowsByDate[date])
         }
         return Window(from, days.last().date, days)
+    }
+
+    /** Include every day of the requested month, even outside partial PDF coverage. */
+    data class Period(val from: LocalDate, val through: LocalDate, val ramadanYear: Int? = null) {
+        fun contains(date: LocalDate) = date in from..through
+
+        fun window(rows: Map<LocalDate, DayRow>): Window {
+            val count = ChronoUnit.DAYS.between(from, through).toInt() + 1
+            return Window(from, through, List(count) { i ->
+                val date = from.plusDays(i.toLong())
+                Day(date, rows[date])
+            })
+        }
+    }
+
+    fun months(table: Timetable): List<Period> {
+        val first = YearMonth.from(table.start)
+        val count = ChronoUnit.MONTHS.between(first, YearMonth.from(table.end)).toInt() + 1
+        return List(count) { i ->
+            val month = first.plusMonths(i.toLong())
+            Period(month.atDay(1), month.atEndOfMonth())
+        }
+    }
+
+    /** Only offer calculated Ramadan months containing at least one approved row. */
+    fun ramadans(table: Timetable): List<Period> = table.rows.mapNotNull { row ->
+        try {
+            val date = HijrahDate.from(row.date)
+            if (date.get(ChronoField.MONTH_OF_YEAR) == 9) {
+                val first = row.date.minusDays(date.get(ChronoField.DAY_OF_MONTH) - 1L)
+                Period(first, first.plusDays(date.lengthOfMonth() - 1L), date.get(ChronoField.YEAR_OF_ERA))
+            } else null
+        } catch (_: java.time.DateTimeException) {
+            null
+        }
+    }.distinct()
+
+    /** Prefer the selected season (including the two-day card margin), then the upcoming one. */
+    fun periodIndex(options: List<Period>, date: LocalDate): Int {
+        val index = options.indexOfFirst {
+            !date.isAfter(if (it.ramadanYear == null) it.through else it.through.plusDays(2))
+        }
+        return if (index < 0) options.lastIndex else index
     }
 
     fun positionOf(window: Window, date: LocalDate): Int =

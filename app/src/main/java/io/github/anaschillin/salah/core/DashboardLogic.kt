@@ -37,21 +37,51 @@ object DashboardLogic {
             SummaryArrangement.PAIRED else SummaryArrangement.STACKED
     }
 
-    data class FastingTimes(val sehriEnd: LocalTime?, val iftar: LocalTime?, val usesMaghrib: Boolean)
+    enum class FastingMode(val title: String) {
+        AUTOMATIC("Automatic"), ALWAYS("Always show"), OFF("Off");
 
-    /** Only visibility depends on the calculated calendar. Both values come from this date's PDF row. */
-    fun fastingTimes(day: DayRow): FastingTimes? {
-        val nearRamadan = listOf(0L, -2L, 2L).any { offset ->
-            try {
-                HijrahDate.from(day.date.plusDays(offset)).get(ChronoField.MONTH_OF_YEAR) == 9
-            } catch (_: java.time.DateTimeException) {
-                false
-            }
+        companion object {
+            fun fromStored(value: String?) = entries.firstOrNull { it.name == value } ?: AUTOMATIC
         }
-        if (!nearRamadan) return null
+    }
+
+    data class FastingTimes(val sehriEnd: LocalTime?, val iftar: LocalTime?, val usesMaghrib: Boolean) {
+        val iftarLabel get() = if (usesMaghrib) "Iftar (Maghrib begins)" else "Iftar"
+    }
+
+    /** The calculated calendar controls visibility only. Both clocks come from the approved row. */
+    fun fastingTimes(day: DayRow, mode: FastingMode = FastingMode.AUTOMATIC): FastingTimes? {
+        if (mode == FastingMode.OFF) return null
+        if (mode == FastingMode.AUTOMATIC && listOf(0L, -2L, 2L).none { offset ->
+                try {
+                    HijrahDate.from(day.date.plusDays(offset)).get(ChronoField.MONTH_OF_YEAR) == 9
+                } catch (_: java.time.DateTimeException) {
+                    false
+                }
+            }) return null
+        return publishedFastingTimes(day)
+    }
+
+    fun publishedFastingTimes(day: DayRow): FastingTimes {
         val published = day.times[PrayerField.IFTAR]
         val sunset = day.times[PrayerField.MAGHRIB_BEGIN]
         return FastingTimes(day.times[PrayerField.SEHRI_END], published ?: sunset, published == null && sunset != null)
+    }
+
+    data class FastingTarget(val label: String, val at: Instant)
+
+    /** The ticker can advance independently of Salah and Jamaat, including across the year boundary. */
+    fun fastingTargets(day: DayRow, tomorrow: DayRow?, zone: ZoneId, mode: FastingMode): List<FastingTarget> {
+        val times = fastingTimes(day, mode) ?: return emptyList()
+        fun target(row: DayRow, field: PrayerField, label: String) =
+            PrayerEvents.publishedEvent(row, field, zone)?.let { FastingTarget(label, it.at.toInstant()) }
+        val evening = if (times.usesMaghrib) PrayerField.MAGHRIB_BEGIN else PrayerField.IFTAR
+        return listOfNotNull(
+            target(day, PrayerField.SEHRI_END, "Sehri ends"),
+            target(day, evening, times.iftarLabel),
+            tomorrow?.takeIf { it.date == day.date.plusDays(1) && fastingTimes(it, mode) != null }
+                ?.let { target(it, PrayerField.SEHRI_END, "Tomorrow · Sehri ends") }
+        ).sortedBy { it.at }
     }
 
     data class PrayerLine(
