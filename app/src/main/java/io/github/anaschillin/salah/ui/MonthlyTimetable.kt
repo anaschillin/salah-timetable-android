@@ -172,7 +172,6 @@ internal class MonthlyTimetable(
     init {
         orientation = VERTICAL
         addView(header, LayoutParams(FULL, WRAP))
-        list.adapter = adapter
         addView(list, LayoutParams(FULL, 0, 1f))
     }
 
@@ -202,7 +201,7 @@ internal class MonthlyTimetable(
             val row = current.indexOfFirst { it.date == focus }
             if (row >= 0) list.setSelectionFromTop(row, 0)
         } else {
-            restoreRow?.let { list.setSelectionFromTop(it.coerceAtLeast(0), restoreTop) }
+            restoreRow?.takeIf { it in current.indices }?.let { list.setSelectionFromTop(it, restoreTop) }
         }
         restoreRow = null
     }
@@ -255,10 +254,13 @@ internal class MonthlyTimetable(
             }
         }
         updateHeadings()
-        adapter.notifyDataSetChanged()
         if (reset) {
+            // A dataset notification can restore the old window's row on the next
+            // layout, overriding the date requested by the Today shortcut.
             header.scrollTo(0, 0)
-            list.setSelection(0)
+            list.adapter = adapter
+        } else {
+            adapter.notifyDataSetChanged()
         }
     }
 
@@ -290,7 +292,8 @@ internal class MonthlyTimetable(
     private inner class Rows : BaseAdapter() {
         override fun getCount() = current.size
         override fun getItem(position: Int) = current[position]
-        override fun getItemId(position: Int) = current[position].date.toEpochDay()
+        override fun getItemId(position: Int) =
+            current.getOrNull(position)?.date?.toEpochDay() ?: android.widget.AdapterView.INVALID_ROW_ID
         override fun isEnabled(position: Int) = getItem(position).published != null
         override fun areAllItemsEnabled() = false
 

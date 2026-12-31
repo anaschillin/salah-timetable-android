@@ -450,6 +450,38 @@ class AppShellVisualTest {
         }
     }
 
+    @Test fun emptyRamadanSurvivesRecreationAndReturnsToMonth() {
+        val november = LocalDate.of(2026, 11, 8)
+        val db = TimetableDb(app)
+        try {
+            val rows = annual(2026).rows.filter { it.date in november..november.plusDays(13) }
+            db.approve(Timetable(rows, "d".repeat(64)), "Sample Mosque", zone)
+        } finally { db.close() }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            controller.get().openFastingTimetable(november, false)
+            var root = measure(controller.get(), 360, 800)
+            fun button(text: String) = descendants(root).filterIsInstance<MaterialButton>()
+                .single { it.isShown && it.text == text }
+            fun checkEmpty() {
+                assertTrue(button("Ramadan").isSelected)
+                assertEquals(0, descendants(root).filterIsInstance<ListView>().single { it.isShown }.count)
+                assertTrue(descendants(root).filterIsInstance<TextView>()
+                    .any { it.isShown && it.text.startsWith("No approved dates in a calculated Ramadan") })
+            }
+            button("Ramadan").performClick()
+            root = measure(controller.get(), 360, 800)
+            checkEmpty()
+            controller.recreate()
+            root = measure(controller.get(), 360, 800)
+            checkEmpty()
+            button("Month").performClick()
+            root = measure(controller.get(), 360, 800)
+            assertTrue(button("Fasting").isSelected)
+            assertEquals(30, descendants(root).filterIsInstance<ListView>().single { it.isShown }.count)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun automaticShortcutKeepsTheSelectedDateOnEitherSideOfRamadan() {
         fastingFixture()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -463,7 +495,7 @@ class AppShellVisualTest {
                 val page = if (date in start..end) "Ramadan" else "Month"
                 assertTrue(descendants(root).filterIsInstance<MaterialButton>().any { it.text == page && it.isSelected })
                 val list = descendants(root).filterIsInstance<ListView>().single { it.isShown }
-                assertTrue("Shortcut must show $date in $page",
+                assertTrue("Shortcut must show $date in $page, visible rows ${list.firstVisiblePosition}..${list.lastVisiblePosition}",
                     (list.firstVisiblePosition..list.lastVisiblePosition).any { list.adapter.getItemId(it) == date.toEpochDay() })
             }
         } finally { controller.pause().stop().destroy() }
