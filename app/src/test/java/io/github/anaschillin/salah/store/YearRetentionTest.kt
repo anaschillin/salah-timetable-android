@@ -1,6 +1,13 @@
 package io.github.anaschillin.salah.store
 
 import android.content.Context
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import io.github.anaschillin.salah.pdf.PdfTextExtractor
+import java.io.ByteArrayOutputStream
 import io.github.anaschillin.salah.core.*
 import java.time.Instant
 import java.time.LocalDate
@@ -79,6 +86,51 @@ class YearRetentionTest {
                         "mosque_name" to name, "mosque_zone" to zone.id), settings)
                 }
             }
+        }
+    }
+
+    @Test fun migratedMosqueAAcceptsNextAnnualPdfThroughAndroidExtractor() {
+        makeV1(false)
+        // Generate all 14 pages in memory. Never bundle an actual mosque PDF or its values.
+        PDFBoxResourceLoader.init(context)
+        val bytes = ByteArrayOutputStream()
+        PDDocument().use { pdf ->
+            for (text in PublishedPdfLayoutsTest().aAnnual(2027)) {
+                val page = PDPage()
+                pdf.addPage(page)
+                PDPageContentStream(pdf, page).use { stream ->
+                    stream.beginText()
+                    stream.setFont(PDType1Font.HELVETICA, 7f)
+                    stream.newLineAtOffset(20f, 750f)
+                    stream.setLeading(13f)
+                    for (line in text.lines()) {
+                        stream.showText(line)
+                        stream.newLine()
+                    }
+                    stream.endText()
+                }
+            }
+            pdf.save(bytes)
+        }
+        val data = bytes.toByteArray()
+        val incoming = PdfTimetableParser.parse(PdfTextExtractor.extract(context, data), TextTableParser.sha256(data))
+        assertEquals(365, incoming.rows.size)
+        assertEquals(january, incoming.start)
+        assertEquals("mosque_a_annual_v1", incoming.layout)
+        withDb { db ->
+            val plan = db.saved().review(incoming, name, zone)
+            assertTrue(plan.canAddYear)
+            assertEquals(setOf(2026), plan.kept)
+            db.approve(incoming, name, zone, plan, addOnly = true)
+        }
+        withDb { db ->
+            val both = requireNotNull(db.load())
+            assertEquals(367, both.rows.size)
+            assertEquals(december.minusDays(1), both.start)
+            assertEquals(december, both.rows[1].date)
+            assertEquals(incoming.rows, both.rows.drop(2))
+            assertEquals("a".repeat(64), both.sources.getValue(2026).sha256)
+            assertEquals(TextTableParser.sha256(data), both.sources.getValue(2027).sha256)
         }
     }
 

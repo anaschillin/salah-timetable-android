@@ -1,6 +1,7 @@
 package io.github.anaschillin.salah.ui
 
 import android.content.Intent
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -140,6 +141,8 @@ class ImportCoverageTest {
             labels(root).single { it.text == "Approve and save locally" }.performClick()
             val dialog = requireNotNull(ShadowDialog.getLatestDialog())
             labels(dialog.window!!.decorView).single { it.text == "Use saved mosque" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(dialog.isShowing)
             assertEquals(table.rows, db.load()?.rows)
             assertTrue(labels(root).any { "Keep: 2026" in it.text && "Remove: None" in it.text })
             labels(root).single { it.text == "Approve and save locally" }.performClick()
@@ -166,6 +169,8 @@ class ImportCoverageTest {
             val choices = labels(dialog.window!!.decorView)
             assertFalse(choices.any { it.text == "Use saved mosque" })
             choices.single { it.text == "Remove all and import" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(dialog.isShowing)
             assertEquals(future.rows, db.load()?.rows)
             controller.recreate()
             val reopened = controller.get().window.decorView
