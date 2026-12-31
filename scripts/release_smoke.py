@@ -42,13 +42,13 @@ def find(nodes, value, contains=False):
 
 
 def wait_for(value, *, contains=False, scroll=False):
-    for _ in range(8):
+    for _ in range(10):
         nodes = screen()
         hit = find(nodes, value, contains)
         if hit is not None:
             return hit
         if scroll:
-            shell("input", "swipe", "525", "1730", "525", "600", "440")
+            shell("input", "swipe", "525", "1650", "525", "825", "750")
         else:
             time.sleep(0.5)
     raise AssertionError(f"Missing {value} in {[n.get('text', '')[:70] for n in nodes if n.get('text')]}")
@@ -68,6 +68,12 @@ def run():
     shell("settings", "put", "system", "screen_off_timeout", "600000")
     shell("wm", "size", "1080x2340")
     shell("wm", "density", "440")
+    # A cold boot can leave the launcher dialog over the first activity even
+    # after sys.boot_completed. Never dismiss a dialog for the app under test.
+    home = screen()
+    if find(home, "Pixel Launcher isn't responding") is not None:
+        print("Waiting for Pixel Launcher to finish first boot")
+        tap(wait_for("Wait"))
     filename = "SalahTest.pdf"
     path = "/sdcard/Download/" + filename
     adb("push", str(SAMPLE), path)
@@ -80,9 +86,10 @@ def run():
         drawer = find(picker, "Show roots")
         if drawer is None:
             drawer = find(picker, "Open navigation drawer")
-        if drawer is not None:
+        if drawer is not None and find(picker, "Downloads") is None:
             tap(drawer)
-        tap(wait_for("Downloads"))
+        if find(screen(), filename) is None:
+            tap(wait_for("Downloads"))
     tap(wait_for(filename))
     wait_for("Review before approving")
     wait_for("2026-11-08 – 2026-11-21", contains=True)
