@@ -66,7 +66,16 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (signRelease) signingConfig = signingConfigs.getByName("production")
         }
+        // A disposable emulator app with release sources and optimization. The public
+        // test signer is restricted to a separate package marked testOnly.
+        create("releaseSmoke") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".smoketest"
+            signingConfig = signingConfigs.getByName("previewDebug")
+            matchingFallbacks += "release"
+        }
     }
+    sourceSets.getByName("releaseSmoke").java.srcDir("src/release/java")
     testOptions {
         unitTests.isReturnDefaultValues = true
         // Robolectric must inflate Material theme and view resources to catch
@@ -79,8 +88,10 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) {
         it.applicationId.set("io.github.anaschillin.salah.offline.preview")
     }
-    onVariants(selector().withBuildType("release")) {
-        it.packaging.resources.excludes.add("org/bouncycastle/pqc/**")
+    onVariants(selector().all()) {
+        if (it.buildType in setOf("release", "releaseSmoke")) {
+            it.packaging.resources.excludes.add("org/bouncycastle/pqc/**")
+        }
     }
 }
 

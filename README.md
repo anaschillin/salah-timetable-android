@@ -42,14 +42,14 @@ A **standalone, privacy-first Android app** for approved local mosque prayer tim
 
 ## Build and testing
 
-Use JDK 17, Android SDK API 36 and Gradle 8.13:
+Use JDK 21 for the Android 16 test runtime, Android SDK API 36 and Gradle 8.13. Java and Kotlin bytecode still target 17.
 
 ```sh
 gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 python3 scripts/verify_privacy.py
 ```
 
-Both builds target Android 16 (API 36) and support API 26 and later. Release uses the separate application ID `salah.timetable.com`, R8 and resource shrinking. CI builds the release APK unsigned for verification. Only Preview is distributed for testing. See [release verification and signing](docs/release-build.md).
+Both builds target Android 16 (API 36) and support API 26 and later. Release uses the separate application ID `salah.timetable.com`, R8 and resource shrinking. CI builds the release APK unsigned for verification and tests an optimized copy with a separate test-only ID on an Android 16 emulator. Only Preview is distributed for testing. See [release verification and signing](docs/release-build.md).
 
 The **Android CI / Preview Release** workflow runs once per pull-request update and on non-documentation-only pushes to `main`. Superseded automatic build jobs are cancelled; a release that is already uploading is not cancelled. PR checks upload XML unit-test reports (including failures), validate the proposed merge and upload `salah-timetable-preview-apk` (a ZIP containing `salah-timetable-android-preview.apk`) and native widget and Today-screen previews after the applicable checks. Feature-branch pushes alone do not start a second build. When a same-repository `feature/*` pull request into `main` increases both versionCode and semantic versionName relative to its base, the successful PR build automatically publishes the verified APK and its SHA-256 checksum as a [GitHub prerelease](https://github.com/anaschillin/salah-timetable-android/releases), targeting the exact tested merge commit. One published prerelease is allowed per Preview version, including legacy tag suffixes; subsequent commits with that version build but do not publish again. A new device-test iteration requires a new version. Visual-review commits (prefix `visual-review:`), forks, other PR branches, main pushes and tag refs cannot automatically publish. An optional manual fallback remains at **Actions → Android CI / Preview Release → Run workflow**, choosing a trusted `feature/*` branch and enabling **Publish signed testing APK**; that builds the exact branch commit and respects the same duplicate check. Dispatch without the checkbox runs CI only. The release preserves the updater-compatible tag format and pinned public test-only signing key, not a production signing identity. PR validation remains enabled for documentation-only PRs so required checks cannot remain pending. A synthetic **fictional** sample PDF is included strictly for parser tests and must not be used as actual prayer times.
 

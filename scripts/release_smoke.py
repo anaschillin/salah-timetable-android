@@ -1,0 +1,121 @@
+"""Drive the R8-optimized release sources on a disposable Android 16 emulator."""
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "salah.timetable.com.smoketest"
+MAIN = PACKAGE + "/io.github.anaschillin.salah.ui.MainActivity"
+SAMPLE = Path("samples/synthetic-text-table-2026.pdf")
+SHOTS = Path("app/build/smoke")
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", "-e", *args], timeout=30)
+
+
+def shell(*args):
+    return adb("shell", *args).decode().strip()
+
+
+def screenshot(name):
+    (SHOTS / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def screen():
+    for _ in range(4):
+        result = shell("uiautomator", "dump", "/sdcard/release-screen.xml")
+        if "dumped" in result:
+            return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/release-screen.xml")).iter("node"))
+        time.sleep(1)
+    raise AssertionError("Could not capture emulator accessibility hierarchy")
+
+
+def find(nodes, value, contains=False):
+    for node in nodes:
+        labels = (node.get("text", ""), node.get("content-desc", ""))
+        if value in labels or (contains and any(value in label for label in labels)):
+            return node
+    return None
+
+
+def wait_for(value, *, contains=False, scroll=False):
+    for _ in range(8):
+        nodes = screen()
+        hit = find(nodes, value, contains)
+        if hit is not None:
+            return hit
+        if scroll:
+            shell("input", "swipe", "525", "1730", "525", "600", "440")
+        else:
+            time.sleep(0.5)
+    raise AssertionError(f"Missing {value} in {[n.get('text', '')[:70] for n in nodes if n.get('text')]}")
+
+
+def tap(node):
+    left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
+    assert left < right and top < bottom
+    shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
+def run():
+    assert shell("getprop", "ro.kernel.qemu") == "1"
+    assert shell("getprop", "ro.build.version.sdk") == "36"
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("wm", "dismiss-keyguard")
+    shell("settings", "put", "system", "screen_off_timeout", "600000")
+    shell("wm", "size", "1080x2340")
+    shell("wm", "density", "440")
+    filename = "SalahTest.pdf"
+    path = "/sdcard/Download/" + filename
+    adb("push", str(SAMPLE), path)
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
+    shell("am", "start", "-W", "-n", MAIN)
+    tap(wait_for("Choose PDF"))
+    time.sleep(1)
+    picker = screen()
+    if find(picker, filename) is None:
+        drawer = find(picker, "Show roots")
+        if drawer is None:
+            drawer = find(picker, "Open navigation drawer")
+        if drawer is not None:
+            tap(drawer)
+        tap(wait_for("Downloads"))
+    tap(wait_for(filename))
+    wait_for("Review before approving")
+    wait_for("2026-11-08 – 2026-11-21", contains=True)
+    screenshot("01-pdf-review")
+    tap(wait_for("Approve and save locally", scroll=True))
+    wait_for("Timetable")
+    shell("am", "force-stop", PACKAGE)
+    shell("am", "start", "-W", "-n", MAIN)
+    tap(wait_for("Timetable"))
+    wait_for("14 imported dates", contains=True)
+    screenshot("02-phone")
+    tap(wait_for("Open settings"))
+    fingerprint = hashlib.sha256(SAMPLE.read_bytes()).hexdigest()
+    wait_for(fingerprint, contains=True, scroll=True)
+    screenshot("03-approved")
+    wait_for("Installed version", contains=True, scroll=True)
+    assert find(screen(), "App updates") is None
+    shell("input", "keyevent", "KEYCODE_BACK")
+    wait_for("14 imported dates", contains=True)
+    shell("wm", "size", "1600x2400")
+    shell("wm", "density", "280")
+    wait_for("14 imported dates", contains=True)
+    screenshot("04-tablet")
+    shell("input", "keyevent", "KEYCODE_BACK")
+    wait_for("Yesterday")
+    screenshot("05-today")
+    print("PASS: Android 16 optimized import, 14 dates, saved PDF fingerprint, restart, Back and resize")
+
+
+if __name__ == "__main__":
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    try:
+        run()
+    except Exception:
+        screenshot("failure")
+        raise
