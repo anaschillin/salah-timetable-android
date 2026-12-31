@@ -108,6 +108,33 @@ class MaterialStartupTest {
         }
     }
 
+    @Test fun failedReadIsDistinctFromEmptyAndRetryRestoresAllSavedDates() {
+        approvedTimetable()
+        val db = TimetableDb(app)
+        val original = requireNotNull(db.load())
+        // Simulate an unreadable source table, then restore it without touching any rows.
+        db.writableDatabase.execSQL("ALTER TABLE year_sources RENAME TO unavailable")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val root = controller.get().window.decorView
+            assertTrue(containsText(root, "Could not read the saved timetable"))
+            assertFalse(containsText(root, "No approved timetable"))
+            assertFalse(containsText(root, "Choose PDF"))
+            root.findViewById<View>(io.github.anaschillin.salah.R.id.app_toolbar_action).performClick()
+            assertTrue(containsText(root, "Retry loading timetable"))
+            assertFalse(containsText(root, "Choose PDF"))
+            db.writableDatabase.execSQL("ALTER TABLE unavailable RENAME TO year_sources")
+            requireNotNull(findButton(root, "Retry loading timetable")).performClick()
+            assertTrue(containsText(root, "Add another year"))
+            assertFalse(containsText(root, "Could not read the saved timetable"))
+            assertEquals(original.sources, db.load()?.sources)
+            assertEquals(original.rows, db.load()?.rows)
+        } finally {
+            controller.pause().stop().destroy()
+            db.close()
+        }
+    }
+
     @Test fun savedTimetableLaunchesDashboardWithMaterialDateTabs() {
         approvedTimetable()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()

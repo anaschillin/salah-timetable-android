@@ -61,7 +61,7 @@ internal object TimelineWidgetRenderer {
         val showBeginning = appearance.stripContent != WidgetAppearance.StripContent.JAMAAT
         val data = snapshot.mosqueWidget?.let { if (jamaatFocus) it.jamaat else it.beginning }
         val healthy = data?.valid == true && !snapshot.stale && snapshot.status.isEmpty()
-        val base = WidgetTiming.base(context, if (jamaatFocus) snapshot.jamaatTarget else snapshot.beginningTarget,
+        val base = WidgetTiming.base(context, snapshot.jamaatTarget,
             healthy && appearance.showCountdown)
         val plan = WidgetLayoutPolicy.mosque(width, height, both)
         val w = (width - 2 * plan.horizontalInset).coerceAtLeast(1).toFloat()
@@ -117,31 +117,12 @@ internal object TimelineWidgetRenderer {
         // Restrict this polish to the wide, two-row launcher geometry. The
         // narrow reflow, 130dp minimum, short strip and full layout stay intact.
         val polishedMedium = medium && width >= 280 && height >= 150
-        val gridRailWidth = (w - plan.labelColumn).coerceAtLeast(1f)
-        // The rail contains only published intervals. Remaining time belongs to a live host clock.
-        val gapText = if (healthy) data!!.gapLabels else emptyList()
-        val gapSize = maxOf(10f, physical(11f * appearance.typography.factor))
-        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = gapSize; typeface = Typeface.DEFAULT }
-        val gapCandidateFits = healthy && plan.grid && plan.railHeight == 24 &&
-            context.resources.configuration.fontScale < 1.25f && gapText.indices.all { i ->
-                val length = if (i == 0) gridRailWidth / 10f else gridRailWidth / 5f
-                gapText[i]?.let { labelPaint.measureText(it) <= length - 2 } ?: true
-            }
-        // A 22dp rail uses a tighter top inset for ordinary labels. Keep the
-        // full rail when larger glyph metrics need room above the markers.
-        val labeledRailHeight = if (polishedMedium &&
-            labelPaint.fontMetrics.descent - labelPaint.fontMetrics.ascent <= 15.5f) 22 else 24
-        val chosenGridRail = when {
-            gapCandidateFits -> labeledRailHeight
-            plan.railHeight >= 14 -> 14
-            else -> plan.railHeight
-        }
-        // Reuse the exact rail budget when gap labels cannot fit, instead of
-        // leaving their unused height blank. Other representations retain their
-        // prior conservative geometry.
-        val railBudget = if (polishedMedium) chosenGridRail else plan.railHeight
+        // One native Jamaat clock in the header leaves the rail entirely for progress.
+        val railHeight = plan.railHeight
+        val gridHeight = plan.bodyHeight - plan.headerHeight - railHeight
+        // Keep the compact single-time selection bounded when the shorter rail frees space.
         val tableRows = WidgetLayoutPolicy.mosqueGridRows(
-            plan.bodyHeight - plan.headerHeight - railBudget, both, medium,
+            if (medium && height < 162 && !both) minOf(70f, gridHeight) else gridHeight, both, medium,
             wideMedium = medium && height >= 220, polishedMedium = polishedMedium)
         val nameHeight = tableRows.name
         val timeHeight = tableRows.time
@@ -185,12 +166,6 @@ internal object TimelineWidgetRenderer {
             legible(verticalNameSp) && legible(verticalTimeSp, 11) && legible(verticalLabelSp) && legible(railNameSp)
         val railCaptions = rowTable
         val railWidth = (w - if (grid) plan.labelColumn else 0).coerceAtLeast(1f)
-        val gapFits = grid && gapCandidateFits
-        val railHeight = when {
-            gapFits -> labeledRailHeight
-            plan.railHeight >= 14 -> 14
-            else -> plan.railHeight
-        }
         val tableVisible = grid || rowTable
         val compactSub = healthy && both
         // Fit the three compact text roles inside the same accessible action
@@ -246,9 +221,12 @@ internal object TimelineWidgetRenderer {
             visible(R.id.widget_refresh, plan.refresh)
             WidgetUpdater.resetRefreshLabel(this)
             setTextColor(R.id.widget_refresh, colors.accent)
-            val clockSp = fit(WidgetTiming.SAMPLE, headerWidth * .58f, 17f, 13)
+            val clockWidth = if (appearance.showMosque) headerWidth * .58f else headerWidth
+            val fullSize = fit("Jamaat · ${WidgetTiming.SAMPLE}", clockWidth, 17f, 13)
+            val prefix = if (legible(fullSize)) "Jamaat · " else "J · "
+            val clockSp = fit(prefix + WidgetTiming.SAMPLE, clockWidth, 17f, 13)
             val showClock = tableVisible && base != null && legible(clockSp)
-            WidgetTiming.bind(this, R.id.mosque_full_clock, base?.takeIf { showClock })
+            WidgetTiming.bind(this, R.id.mosque_full_clock, base?.takeIf { showClock }, prefix + "%s")
             setTextColor(R.id.mosque_full_clock, colors.accent)
             font(R.id.mosque_full_clock, clockSp)
             visible(R.id.mosque_full_header, tableVisible)
@@ -307,12 +285,12 @@ internal object TimelineWidgetRenderer {
                 }
                 val desc = "${d.dateLabel}. Next $focus: ${d.headline}. " +
                     "$detail. Equal prayer positions, not clock scale. Progress within current interval. $fullStamp."
-                setContentDescription(R.id.widget_body, desc)
+                setContentDescription(R.id.widget_body, desc + if (showClock) " Countdown to the next Jamaat." else "")
                 if (showRail) {
-                    val id = when (railHeight) { 24 -> R.id.mosque_rail_full; 22 -> R.id.mosque_rail_medium; 14 -> R.id.mosque_rail_short; else -> R.id.mosque_rail_tiny }
+                    val id = if (railHeight == 14) R.id.mosque_rail_short else R.id.mosque_rail_tiny
                     visible(id, true)
-                    setImageViewBitmap(id, railBitmap(railWidth, railHeight, d, gapText,
-                        if (gapFits) gapSize else null, colors, track, prominent = medium && grid))
+                    setImageViewBitmap(id, railBitmap(railWidth, railHeight, d,
+                        colors, track, prominent = medium && grid))
                     setContentDescription(id, desc)
                 }
                 fun nameColor(i: Int): Int {
@@ -466,14 +444,15 @@ internal object TimelineWidgetRenderer {
                 setTextColor(R.id.widget_refresh, colors.accent)
                 visible(R.id.mosque_short_summary, !grid)
             }
-            val clockSp = fit(WidgetTiming.SAMPLE, labelWidth, contextHeight, 11, min = 9)
+            val clockPrefix = if (jamaat) "" else "J "
+            val clockSp = fit(clockPrefix + WidgetTiming.SAMPLE, labelWidth, contextHeight, 11, min = 9)
             val showClock = grid && base != null && dateLabel.isEmpty() && physical(clockSp) >= 9f
-            WidgetTiming.bind(this, R.id.mosque_short_clock, base?.takeIf { showClock })
+            WidgetTiming.bind(this, R.id.mosque_short_clock, base?.takeIf { showClock }, clockPrefix + "%s")
             visible(R.id.mosque_short_context, !showClock)
             setTextColor(R.id.mosque_short_clock, colors.accent)
             setTextViewTextSize(R.id.mosque_short_clock, TypedValue.COMPLEX_UNIT_SP, clockSp.coerceAtLeast(4f))
             if (!combinedAction) {
-                WidgetTiming.bind(this, R.id.mosque_summary_clock, base?.takeIf { !grid && dateLabel.isEmpty() })
+                WidgetTiming.bind(this, R.id.mosque_summary_clock, base?.takeIf { !grid && dateLabel.isEmpty() }, "Jamaat · %s")
             }
             visible(R.id.mosque_short_strip, grid)
             if (grid) {
@@ -486,9 +465,9 @@ internal object TimelineWidgetRenderer {
                 }
                 val desc = "${d.dateLabel}. As of ${d.sampleTime}. Next $focus: ${d.headline}. " +
                     detail
-                setContentDescription(R.id.widget_body, desc)
+                setContentDescription(R.id.widget_body, desc + if (showClock) " Countdown to the next Jamaat." else "")
                 setImageViewBitmap(R.id.mosque_rail_tiny, railBitmap(railWidth,
-                    10, d, emptyList(), null, colors, track))
+                    10, d, colors, track))
                 setContentDescription(R.id.mosque_rail_tiny, desc)
                 if (!combinedAction) {
                     rowHeight(R.id.mosque_short_context, nameHeight, metrics.density)
@@ -546,7 +525,7 @@ internal object TimelineWidgetRenderer {
                 val metaSize = fit(meta, contentWidth, lineHeight, 12)
                 setTextColor(R.id.mosque_summary_clock, colors.accent)
                 setTextViewTextSize(R.id.mosque_summary_clock, TypedValue.COMPLEX_UNIT_SP,
-                    fit(WidgetTiming.SAMPLE, contentWidth, lineHeight, 12).coerceAtLeast(4f))
+                    fit("Jamaat · ${WidgetTiming.SAMPLE}", contentWidth, lineHeight, 12).coerceAtLeast(4f))
                 text(R.id.mosque_compact_headline, main, colors.ink, mainSize.takeIf { it > 0f } ?: 7f)
                 text(R.id.mosque_compact_subline, secondary, colors.ink, subSize.takeIf { it > 0f } ?: 7f)
                 text(R.id.mosque_compact_stamp, meta, colors.muted, metaSize.takeIf { it > 0f } ?: 7f)
@@ -562,7 +541,7 @@ internal object TimelineWidgetRenderer {
     /** Draw centers from the very same equal column geometry as the native
      * LinearLayouts. The bounded image is scaled to the real host width. */
     private fun railBitmap(widthDp: Float, heightDp: Int, data: MosqueWidgetModel.Display,
-        gaps: List<String?>, gapSize: Float?, colors: WidgetColors, track: Int, prominent: Boolean = false): Bitmap {
+        colors: WidgetColors, track: Int, prominent: Boolean = false): Bitmap {
         val width = (widthDp * 2).toInt().coerceIn(24, 640)
         val height = heightDp * 2
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -572,7 +551,7 @@ internal object TimelineWidgetRenderer {
         val step = widthDp / 5f
         fun x(i: Int) = (i + .5f) * step
         val slim = heightDp <= 10
-        val middle = if (gapSize != null) heightDp - (if (prominent) 6.5f else 5f) else heightDp / 2f
+        val middle = heightDp / 2f
         val radius = if (slim) 3f else if (prominent) 5f else 4.5f
         val dot = if (slim) 2f else if (prominent) 3.4f else 2.8f
         paint.style = Paint.Style.STROKE
@@ -601,19 +580,6 @@ internal object TimelineWidgetRenderer {
                 paint.style = if (known) Paint.Style.FILL else Paint.Style.STROKE
                 paint.color = if (known) colors.ink else track
                 c.drawCircle(x(i), middle, dot, paint)
-            }
-        }
-        if (gapSize != null) {
-            paint.style = Paint.Style.FILL
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = gapSize
-            paint.typeface = Typeface.DEFAULT
-            val baseline = (if (heightDp == 22) 0f else 2f) - paint.fontMetrics.ascent
-            for (i in gaps.indices) {
-                val label = gaps[i] ?: continue
-                paint.color = colors.muted
-                val start = if (i == 0) 0f else x(i - 1)
-                c.drawText(label, (start + x(i)) / 2f, baseline, paint)
             }
         }
         return bitmap

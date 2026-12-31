@@ -64,7 +64,13 @@ class WidgetVisualTest {
         if (expectsRefresh) {
             assertTrue("$name: refresh target", refresh.width >= 48 * density && refresh.height >= 48 * density)
             val glyphSp = if (name.startsWith("strip")) 15 else 20
-            assertTrue("$name: consistently fitted refresh glyph", kotlin.math.abs(refresh.textSize - glyphSp * context.resources.displayMetrics.scaledDensity) < 1f)
+            // Android 14 uses non-linear font scaling. Match the same sp conversion as the launcher.
+            val expectedPx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                glyphSp.toFloat(), refresh.resources.displayMetrics)
+            assertTrue("$name: consistently fitted refresh glyph (${refresh.textSize} vs $expectedPx)",
+                kotlin.math.abs(refresh.textSize - expectedPx) < 1f)
+            assertTrue("$name: refresh icon fits its target", refresh.layout.height <= refresh.height &&
+                refresh.layout.getLineWidth(0) <= refresh.width + 1 && refresh.layout.getEllipsisCount(0) == 0)
         }
         val mosque = root.findViewById<TextView>(R.id.widget_mosque)
         val mosqueBounds = android.graphics.Rect(0, 0, mosque.width, mosque.height)
@@ -94,6 +100,15 @@ class WidgetVisualTest {
                 dateLayout.height <= date.height)
         }
         if (name.startsWith("hub")) {
+            if (root.findViewById<View>(R.id.hub_upcoming).visibility == View.VISIBLE) {
+                for (id in listOf(R.id.hub_salah_label, R.id.hub_jamaat_label)) {
+                    val label = root.findViewById<TextView>(id)
+                    val layout = label.layout
+                    assertTrue("$name: complete upcoming label ${label.text}", layout.height <= label.height &&
+                        layout.getLineEnd(0) == label.text.length && layout.getEllipsisCount(0) == 0 &&
+                        layout.getLineWidth(0) <= label.width + 1)
+                }
+            }
             val settings = root.findViewById<View>(R.id.hub_settings)
             val settingsBounds = android.graphics.Rect(0, 0, settings.width, settings.height)
             root.offsetDescendantRectToMyCoords(settings, settingsBounds)
@@ -310,6 +325,8 @@ class WidgetVisualTest {
                 val visible = texts(root).filter { it.visibility == View.VISIBLE }
                 if (name != "strip") assertTrue("$name contains sample date", visible.any { it.text.contains("Thu 24 Dec") })
                 else assertTrue("Strip has no routine date header", visible.none { it.text.contains("Thu 24 Dec") })
+                if (name == "daily" || name == "hub") assertTrue(visible.any { it.text == "Begins" })
+                if (name in listOf("daily", "hub", "strip")) assertTrue(visible.any { it.text == "Jamaat" })
                 assertTrue("$name contains sample time", visible.any { it.text.contains("15:00") })
                 assertTrue("$name contains no live loading status", visible.none { it.text.contains("Loading") })
                 val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -321,6 +338,98 @@ class WidgetVisualTest {
                 }
                 bitmap.recycle()
             } finally { parser.close() }
+        }
+    }
+
+    @Test fun timeHeadingsFitTheirPublishedRowsAndColumnsInEveryMode() = checkTimeHeadings("", 460)
+
+    @Test fun timeHeadingsFitWithLargerSystemText() {
+        val resources = context.resources
+        val old = android.content.res.Configuration(resources.configuration)
+        val large = android.content.res.Configuration(old).apply { fontScale = 1.5f }
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(large, resources.displayMetrics)
+        try {
+            checkTimeHeadings("-large-system", 520)
+        } finally {
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(old, resources.displayMetrics)
+        }
+    }
+
+    private fun checkTimeHeadings(suffix: String, hubHeight: Int) {
+        fun heading(root: android.view.ViewGroup, id: Int, title: String, value: Int, strip: Boolean, show: Boolean = true) {
+            val label = root.findViewById<TextView>(id)
+            assertEquals(title, if (show) View.VISIBLE else View.GONE, label.visibility)
+            if (!show) return
+            val time = root.findViewById<TextView>(value)
+            assertEquals(title, label.text.toString())
+            for (v in listOf(label, time)) {
+                val layout = v.layout
+                assertTrue("Complete ${v.text}", v.width > 0 && layout.height <= v.height &&
+                    layout.getLineEnd(layout.lineCount - 1) == v.text.length &&
+                    (0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 && layout.getLineWidth(it) <= v.width + 1 })
+            }
+            fun bounds(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also {
+                root.offsetDescendantRectToMyCoords(v, it)
+            }
+            val h = bounds(label)
+            val b = bounds(time)
+            assertTrue("$title $h aligns with ${time.text} $b", if (strip)
+                h.right <= b.left && b.centerY() in h.top..h.bottom
+            else h.bottom <= b.top && b.centerX() in h.left..h.right)
+        }
+        for (use24h in listOf(true, false)) {
+            val data = WidgetSnapshot.create(table, "My Mosque", zone, Instant.parse("2026-12-24T14:12:00Z"), use24h).forHostClock()
+            val key = (if (use24h) "24h" else "12h") + suffix
+            val daily = render("daily-headings-$key", 330, 300, WidgetUpdater.dailyViews(context, data, 330, 300))
+            heading(daily, R.id.widget_heading_begin, "Begins", R.id.widget_begin_0, false)
+            heading(daily, R.id.widget_heading_jamaat, "Jamaat", R.id.widget_jamaat_0, false)
+            for (mode in WidgetAppearance.StripContent.values()) {
+                val style = WidgetAppearance(stripContent = mode, hubDailyContent = mode,
+                    typography = WidgetAppearance.Typography.EXTRA_LARGE)
+                val begin = mode != WidgetAppearance.StripContent.JAMAAT
+                val jamaat = mode != WidgetAppearance.StripContent.BEGINNING
+                val both = begin && jamaat
+                val slug = "${mode.name.lowercase()}-headings-$key"
+                val strip = render("strip-$slug", 330, 164, WidgetUpdater.stripViews(context, data, 330, style, 164))
+                assertEquals(View.VISIBLE, strip.findViewById<View>(R.id.widget_events).visibility)
+                heading(strip, R.id.strip_heading_begin, "Begins", if (both) R.id.widget_strip_begin_0 else R.id.widget_strip_0, true, begin)
+                heading(strip, R.id.strip_heading_jamaat, "Jamaat", R.id.widget_strip_0, true, jamaat)
+                val hub = render("hub-$slug", 330, hubHeight, WidgetUpdater.hubViews(context, data, 330, hubHeight, style))
+                heading(hub, R.id.hub_table_header_begin, "Begins", R.id.hub_table_begin_0, false, begin)
+                heading(hub, R.id.hub_table_header_jamaat, "Jamaat", R.id.hub_table_jamaat_0, false, jamaat)
+                if (both) {
+                    heading(hub, R.id.hub_strip_both_heading_begin, "Begins", R.id.hub_strip_both_begin_0, true)
+                    heading(hub, R.id.hub_strip_both_heading_jamaat, "Jamaat", R.id.hub_strip_both_time_0, true)
+                } else {
+                    heading(hub, R.id.hub_strip_one_heading_begin, "Begins", R.id.hub_strip_one_time_0, true, begin)
+                    heading(hub, R.id.hub_strip_one_heading_jamaat, "Jamaat", R.id.hub_strip_one_time_0, true, jamaat)
+                }
+            }
+        }
+    }
+
+    @Test fun dashboardFirstConfirmedPlacementPreview() {
+        val ledger = context.getSharedPreferences("widget_dashboard_placements", 0)
+        ledger.edit().clear().commit()
+        WidgetAppearance.remove(context, intArrayOf(353))
+        try {
+            WidgetAppearance.observeHubPlacements(context, intArrayOf())
+            WidgetAppearance.observeHubPlacements(context, intArrayOf(353))
+            val appearance = WidgetAppearance.read(context, 353, WidgetKind.HUB)
+            val active = snapshot("2026-12-24T14:12:00Z")
+            val root = render("hub-new-dashboard", 320, 390,
+                WidgetUpdater.hubViews(context, active, 320, 390, appearance))
+            assertEquals(View.VISIBLE, root.findViewById<View>(R.id.hub_daily).visibility)
+            assertEquals(View.VISIBLE, root.findViewById<View>(R.id.hub_header).visibility)
+            assertEquals(View.VISIBLE, root.findViewById<View>(R.id.hub_countdown).visibility)
+            assertEquals(View.GONE, root.findViewById<View>(R.id.hub_upcoming).visibility)
+            assertEquals(View.GONE, root.findViewById<View>(R.id.hub_strip_one).visibility)
+            assertEquals(View.GONE, root.findViewById<View>(R.id.hub_strip_both).visibility)
+        } finally {
+            ledger.edit().clear().commit()
+            WidgetAppearance.remove(context, intArrayOf(353))
         }
     }
 
@@ -703,7 +812,9 @@ class WidgetVisualTest {
         assertTrue(complete(daily, R.id.widget_fajr_context, 13).text.contains("Sunrise"))
         assertTrue(complete(daily, R.id.widget_friday_context, 13).text.contains("Khutbah"))
         assertTrue(daily.findViewById<View>(R.id.widget_daily_context).visibility == View.GONE)
-        assertTrue(daily.findViewById<View>(R.id.widget_table_headings).visibility == View.GONE)
+        assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_table_headings).visibility)
+        assertEquals("Begins", daily.findViewById<TextView>(R.id.widget_heading_begin).text.toString())
+        assertEquals("Jamaat", daily.findViewById<TextView>(R.id.widget_heading_jamaat).text.toString())
 
         val square = render("square-roomy-one-ui", 160, 190,
             WidgetUpdater.squareViews(context, data, style, 160, 190))
@@ -758,7 +869,9 @@ class WidgetVisualTest {
             stripContent = WidgetAppearance.StripContent.BOTH)
         val daily = render("daily-sunrise-in-fajr-after-fajr", 330, 400,
             WidgetUpdater.dailyViews(context, data, 330, 400, style))
-        assertTrue(daily.findViewById<View>(R.id.widget_table_headings).visibility == View.GONE)
+        assertEquals(View.VISIBLE, daily.findViewById<View>(R.id.widget_table_headings).visibility)
+        assertEquals("Begins", daily.findViewById<TextView>(R.id.widget_heading_begin).text.toString())
+        assertEquals("Jamaat", daily.findViewById<TextView>(R.id.widget_heading_jamaat).text.toString())
         val strip = render("strip-both-clean-one-ui", 330, 84, WidgetUpdater.stripViews(context, data, 330, style, 84))
         assertTrue(strip.findViewById<View>(R.id.widget_strip_header).visibility == View.GONE)
         assertTrue(strip.findViewById<View>(R.id.widget_strip_column_1).background != null)

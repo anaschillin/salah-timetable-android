@@ -85,7 +85,7 @@ class WidgetLayoutPolicyTest {
         assertTrue(WidgetLayoutPolicy.mosqueMedium(440, 230))
         assertTrue(WidgetLayoutPolicy.mosqueMedium(500, 225))
         assertFalse(WidgetLayoutPolicy.mosque(440, 230, true).full)
-        assertEquals(24, full.railHeight)
+        assertEquals(14, full.railHeight)
         assertEquals(16, full.horizontalInset)
         val compact = WidgetLayoutPolicy.mosque(286, 130, true)
         assertFalse(compact.full)

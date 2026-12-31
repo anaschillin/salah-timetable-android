@@ -26,6 +26,7 @@ data class ImportReview internal constructor(
     val saved: SavedTimetable, val name: String, val zone: ZoneId, val year: Int,
     val source: YearSource, val replaceAll: Boolean,
 ) {
+    val canAddYear = saved.sources.isNotEmpty() && !replaceAll && year !in saved.sources
     val added = if (replaceAll || year !in saved.sources) setOf(year) else emptySet()
     val replaced = if (!replaceAll && year in saved.sources) setOf(year) else emptySet()
     val kept = if (replaceAll) emptySet() else saved.sources.keys - year
@@ -90,7 +91,7 @@ class TimetableDb(context: Context) : SQLiteOpenHelper(context, "salah_offline.d
 
     /** Recheck the review under the write lock. Never prune an unrelated year. */
     fun approve(timetable: Timetable, mosqueName: String, zone: ZoneId,
-        reviewed: ImportReview? = null, removalConfirmed: Boolean = false): Timetable {
+        reviewed: ImportReview? = null, removalConfirmed: Boolean = false, addOnly: Boolean = false): Timetable {
         require(mosqueName.trim().length in 1..100)
         val db = writableDatabase
         db.beginTransaction()
@@ -99,6 +100,8 @@ class TimetableDb(context: Context) : SQLiteOpenHelper(context, "salah_offline.d
             check(plan == reviewed || (reviewed == null && plan.saved.sources.isEmpty())) {
                 "Approved timetable changed. Review the import again."
             }
+            // An add-year picker must never reach either deletion path, even with a stale review.
+            check(!addOnly || plan.canAddYear) { "Adding a year cannot replace saved dates." }
             check(!plan.replaceAll || removalConfirmed) { "Confirm removal of all saved dates" }
             for (year in plan.removed + plan.replaced) {
                 db.delete("published_times", "date >= ? AND date <= ?", arrayOf("$year-01-01", "$year-12-31"))

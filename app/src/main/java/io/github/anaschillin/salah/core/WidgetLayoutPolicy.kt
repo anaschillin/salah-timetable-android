@@ -45,6 +45,9 @@ object WidgetLayoutPolicy {
         val allowSplitMeridiem: Boolean
     )
 
+    const val STRIP_LABEL_WIDTH = 42
+    const val TABLE_HEADING_HEIGHT = 16
+
     fun strip(widthDp: Int, heightDp: Int, both: Boolean, dated: Boolean = false): Strip {
         val width = widthDp.takeIf { it > 0 } ?: 286
         val fallback = widthDp in 1..230 || heightDp in 1..62
@@ -52,9 +55,15 @@ object WidgetLayoutPolicy {
         // Short/standard strips rely on automatic updates and tap-to-open.
         val refresh = !fallback && width >= 270 && heightDp >= 200
         val body = (heightDp - 2 * WidgetSizing.insetVertical(heightDp) - (if (refresh) 48 else if (dated) 16 else 0) - 6).coerceAtLeast(20)
-        return Strip(fallback, refresh, (width - 24) / 5f - 6f,
-            body * (if (both) 1.25f / 3.25f else 0.42f),
-            body * (if (both) 1f / 3.25f else 0.58f),
+        // A date on a short host leaves very little height for Friday's name. Reserve
+        // enough for the fallback font before assigning the remainder to the time.
+        val label = when {
+            both -> body * 1.25f / 3.25f
+            dated -> maxOf(17f, body * .42f).coerceAtMost(body * .47f)
+            else -> body * .42f
+        }
+        return Strip(fallback, refresh, (width - 24 - STRIP_LABEL_WIDTH) / 5f - 6f,
+            label, (body - label) / if (both) 2f else 1f,
             WidgetSizing.grow(14, if (heightDp < 112) 15 else 18, body.toFloat(), 44f, 18f),
             WidgetSizing.grow(16, if (heightDp < 112) 19 else 24, body.toFloat(), 44f, 10f),
             heightDp >= 112)
@@ -126,8 +135,7 @@ object WidgetLayoutPolicy {
         val header = minOf(48f, body)
         // A full timetable already identifies the upcoming prayer by its
         // highlight. No duplicated next-event headline consumes this budget.
-        val rail = if (width >= 260 && height >= 150 && body >= header + 24 + gridHeight) 24
-            else if (body >= header + 14) 14 else if (body >= header + 8) 8 else 0
+        val rail = if (body >= header + 14) 14 else if (body >= header + 8) 8 else 0
         val grid = width >= 240 && body >= header + rail + gridHeight
         return Mosque(full, refresh, grid, horizontal, vertical, body, rail, 36, header)
     }
@@ -165,12 +173,13 @@ object WidgetLayoutPolicy {
         val normalEstimate = upcoming && !countdown && estimateAvailable
         val normalBody = (available - if (normalEstimate) 18 else 0).coerceAtLeast(0).toFloat()
         val normalWeight = weight(upcoming, countdown, strip, daily)
-        fun enough(enabled: Boolean, sectionWeight: Float, minimum: Float): Boolean =
-            !enabled || normalBody * sectionWeight / normalWeight >= minimum * scale
+        fun enough(enabled: Boolean, sectionWeight: Float, minimum: Float, fixed: Float = 0f): Boolean =
+            !enabled || normalBody * sectionWeight / normalWeight >= fixed + (minimum - fixed) * scale
         val selected = upcoming || countdown || strip || daily
         val compact = selected && ((!enough(upcoming, 2.5f, 42f) ||
             !enough(countdown, 2.5f, 42f) ||
-            !enough(strip, stripWeight, if (bothStrip) 62f else 52f) ||
+            // The module's 4dp inset and the columns' 6dp padding stay fixed at every font scale.
+            !enough(strip, stripWeight, if (bothStrip) 62f else 52f, fixed = 10f) ||
             !enough(daily, 7.5f, 120f)) ||
             (strip && width < 270) || width < 230)
         if (!compact) return Hub(false, upcoming, countdown, strip, daily,
