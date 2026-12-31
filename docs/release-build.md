@@ -7,11 +7,15 @@ The production application ID is `salah.timetable.com`. Its storage is independe
 Use JDK 17, Gradle 8.13 and the Android SDK described in the [README](../README.md#build-and-testing).
 
 ```sh
-gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease \
+  :app:testReleaseUnitTest --tests '*Android16ReleaseTest' --tests '*YearRetentionTest'
 python3 scripts/verify_privacy.py
+python3 scripts/verify_release.py
 ```
 
-The unsigned verification APK is `app/build/outputs/apk/release/app-release-unsigned.apk`. It has debugging disabled, uses R8 with optimized defaults and shrinks resources. The release build excludes Bouncy Castle PQC resources and checks that no PQC classes survive optimization. Only Preview includes the update UI, background job and install provider.
+The unsigned verification APK is `app/build/outputs/apk/release/app-release-unsigned.apk`. It has debugging disabled, uses R8 with optimized defaults and shrinks resources. The release build excludes Bouncy Castle PQC resources and checks that no PQC classes survive optimization. Only Preview includes the update UI, background job and install provider. The one optional PDFBox JPEG 2000 decoder warning is scoped to that image class. The importer still requires selectable text.
+
+The APK checks use build tools 35.0.0 under `ANDROID_HOME`. They check both package IDs and SDK levels, the release debug flag, permissions, update components, DEX content and release resources. The release-source Android 16 tests cover the synthetic text PDF, Back, keyboard and cutout insets, and navigation at phone and tablet widths.
 
 ## Owner-managed signing
 

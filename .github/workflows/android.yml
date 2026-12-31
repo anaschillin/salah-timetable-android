@@ -63,7 +63,19 @@ jobs:
       - name: Test preview release policy
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Test Preview and assemble both variants
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+        run: |
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease \
+            :app:testReleaseUnitTest --tests '*Android16ReleaseTest' --tests '*YearRetentionTest'
+      - name: Verify offline release and Preview APK contents
+        run: python3 scripts/verify_release.py
+      - name: Upload release unit-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-test-reports
+          path: app/build/test-results/testReleaseUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload Android unit-test reports
         if: always()
         uses: actions/upload-artifact@v4
