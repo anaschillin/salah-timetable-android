@@ -13,6 +13,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.anaschillin.salah.R
 import io.github.anaschillin.salah.core.DayRow
+import io.github.anaschillin.salah.core.PdfTimetableParser
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.store.TimetableDb
@@ -186,6 +187,66 @@ class AppShellVisualTest {
             val retained = TimetableDb(activity)
             try { assertNotNull(retained.load()) } finally { retained.close() }
         } finally { controller.pause().stop().destroy() }
+    }
+
+    // Synthetic extracted pages. Use different values so that checking each year detects an overwrite.
+    private fun annual(year: Int): Timetable {
+        val first = LocalDate.of(year, 1, 1)
+        val fajr = if (year == 2026) "06:09" else "06:10"
+        val pages = listOf(buildString {
+            appendLine("Date | Fajr Begin | Fajr Jamaat | Sunrise | Dhuhr Begin | Asr Begin | Maghrib Begin | Isha Begin | Isha Jamaat")
+            repeat(first.lengthOfYear()) { day ->
+                appendLine("${first.plusDays(day.toLong())} | $fajr | 07:00 | 08:00 | 12:10 | 14:12 | 15:58 | 18:06 | 18:15")
+            }
+        })
+        return PdfTimetableParser.parse(pages, (if (year == 2026) "a" else "b").repeat(64))
+    }
+
+    @Test fun approvalAddsNextYearAndKeepsThisYear() = checkTwoYears(2026, 2027)
+
+    @Test fun approvalRestoresThisYearWithoutRemovingNextYear() = checkTwoYears(2027, 2026)
+
+    private fun checkTwoYears(existing: Int, incoming: Int) {
+        val first = annual(existing)
+        val second = annual(incoming)
+        val db = TimetableDb(app)
+        db.approve(first, "Sample Mosque", zone)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            if (existing == 2027) {
+                val now = java.time.Instant.parse("2026-12-31T09:00:00Z")
+                val view = OfflineDashboard(activity, first, "Sample Mosque", zone, nowProvider = { now }).view()
+                val w = (328 * app.resources.displayMetrics.density).toInt()
+                view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                view.layout(0, 0, w, view.measuredHeight)
+                render(view, "year-future-only")
+            }
+            activity.showReview(second, db.saved())
+            val root = measure(activity, 360, 780)
+            render(root, "year-add-$incoming")
+            val fields = descendants(root).filterIsInstance<TextView>()
+            assertTrue(fields.any { "Add: $incoming" in it.text && "Keep: $existing" in it.text && "Remove: None" in it.text })
+            fields.single { it.text == "Approve and save locally" }.performClick()
+            measure(activity, 360, 780)
+            assertTrue(root.findViewById<View>(R.id.nav_today).isSelected)
+            root.findViewById<View>(R.id.nav_timetable).performClick()
+            measure(activity, 360, 780)
+            assertTrue(descendants(root).filterIsInstance<TextView>().any {
+                "2026, 2027" in it.text && "730 imported dates" in it.text
+            })
+            render(root, "year-timetable-$incoming")
+        } finally {
+            controller.pause().stop().destroy()
+            db.close()
+        }
+        val reopened = TimetableDb(app)
+        try {
+            val data = requireNotNull(reopened.load())
+            assertEquals(first.sources + second.sources, data.sources)
+            assertEquals((first.rows + second.rows).sortedBy { it.date }, data.rows)
+        } finally { reopened.close() }
     }
 
     @Test fun phoneKeepsNavFixedAndSettingsReturnToSelectedDay() {
