@@ -221,6 +221,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshSelection() {
         val previous = masjids
         val failed = loadFailed
+        if (!failed && previous != null && runCatching { db.selection() == previous }.getOrDefault(false)) return
         readApproved()
         if (previous != masjids || failed != loadFailed) {
             resetPages()
@@ -260,7 +261,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun openSettings() {
         if (destination != AppDestination.SETTINGS && destination != AppDestination.IMPORT) {
-            returnDestination = destination
+            // A renewal action can arrive while managing masjids from Settings.
+            if (destination != AppDestination.MASJIDS) returnDestination = destination
             if (active == null) {
                 readApproved()
                 todayScroll = null
@@ -449,7 +451,17 @@ class MainActivity : AppCompatActivity() {
                 val imported = PdfTimetableParser.parse(pages, digest)
                 val saved = if (addingMasjid) SavedTimetable(null, null, emptyMap()) else db.saved()
                 // A picker can remain open while a holiday ends or another screen switches masjids.
-                check(addingMasjid || (saved.masjidId ?: 0L) == targetId)
+                if (!addingMasjid && (saved.masjidId ?: 0L) != targetId) {
+                    runOnUiThread {
+                        if (!isDestroyed && generation == importGeneration) {
+                            readApproved()
+                            resetPages()
+                            showDestination(importReturn)
+                            message("The active masjid changed. Choose the PDF again for the intended masjid.")
+                        }
+                    }
+                    return@execute
+                }
                 runOnUiThread {
                     if (!isDestroyed && generation == importGeneration) {
                         pending = imported
@@ -632,7 +644,7 @@ class MainActivity : AppCompatActivity() {
         }
         readApproved()
         pending = null
-        if (addMasjid) {
+        if (addMasjid && !loadFailed) {
             resetPages()
             showDestination(AppDestination.MASJIDS)
             message("${plan.name} saved. Choose it to switch timetables.")

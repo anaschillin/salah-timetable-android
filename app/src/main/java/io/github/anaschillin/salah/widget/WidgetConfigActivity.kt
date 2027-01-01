@@ -233,8 +233,12 @@ class WidgetConfigActivity : AppCompatActivity() {
             lateinit var source: TextView
             source = SalahPalette.button(this, title(), false) {
                 val choices = listOf("Follow active masjid") + masjids.map { "${it.name} · ${it.zone.id}" }
-                val checked = if (appearance.masjidId == null) 0 else
-                    choices.indices.firstOrNull { it > 0 && masjids[it - 1].id == appearance.masjidId } ?: -1
+                val fixedIndex = masjids.indexOfFirst { it.id == appearance.masjidId }
+                val checked = when {
+                    appearance.masjidId == null -> 0
+                    fixedIndex < 0 -> -1
+                    else -> fixedIndex + 1
+                }
                 MaterialAlertDialogBuilder(this).setTitle("Widget timetable")
                     .setSingleChoiceItems(choices.toTypedArray(), checked) { dialog, index ->
                         appearance = appearance.copy(masjidId = masjids.getOrNull(index - 1)?.id)
@@ -376,7 +380,17 @@ class WidgetConfigActivity : AppCompatActivity() {
                     .setPositiveButton("OK", null).show()
                 return
             }
-            val labels = installed.map { (kind, id) -> "${kind.title} · #$id" }.toTypedArray()
+            val db = TimetableDb(activity)
+            val state = try { db.selection() } catch (_: Exception) { null } finally { db.close() }
+            val labels = installed.map { (kind, id) ->
+                val fixed = WidgetAppearance.read(activity, id, kind).masjidId
+                val source = when {
+                    fixed != null -> state?.all?.firstOrNull { it.id == fixed }?.name ?: "Unavailable"
+                    (state?.all?.size ?: 0) > 1 -> "Follow active"
+                    else -> null
+                }
+                listOfNotNull(kind.title, source, "#$id").joinToString(" · ")
+            }.toTypedArray()
             MaterialAlertDialogBuilder(activity).setTitle("Choose widget").setItems(labels) { _, index ->
                 activity.startActivity(Intent(activity, WidgetConfigActivity::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, installed[index].second))

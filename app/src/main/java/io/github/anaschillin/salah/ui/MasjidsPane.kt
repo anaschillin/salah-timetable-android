@@ -71,13 +71,15 @@ internal class MasjidsPane(private val activity: MainActivity, private val state
                     15f, ink), params(8))
             }
             fun action(title: String, click: () -> Unit) {
-                card.addView(SalahPalette.button(activity, title, false, click), params(8))
+                card.addView(SalahPalette.button(activity, title, false, click).apply {
+                    contentDescription = "$title · ${masjid.name}"
+                }, params(8))
             }
             if (!active) {
                 action(if (primary) "Return to primary" else "Use this masjid") { activity.selectMasjid(masjid) }
             }
             if (!primary) {
-                action(if (active && state.returnAt != null) "Change holiday dates" else "Holiday mode") {
+                action(if (active && state.returnAt != null) "Change last day" else "Holiday mode") {
                     chooseLastDay(masjid)
                 }
                 action("More options") { options(masjid) }

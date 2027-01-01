@@ -34,7 +34,7 @@ The [design baseline](design-baseline.md) governs UI work. The [adaptive app and
 2. **Phase 2A — A3/A17:** owner accepted the Today redesign and app timeline; retain broader device and accessibility checks.
 3. **Phase 2B — A3:** owner accepted the current preview; retain expanded-window, rotation and font-scaling checks, preserved day/browser position, import/reject and upgrade data retention. Only working destinations are exposed; integrate future Quran, Worship and Masajid screens when ready.
 4. **Phase 2C — W13:** owner accepted the standalone My Mosque layout (Samsung screenshots of all three 4×1 modes and 4×2 Both). Continue broader device, settings and timing checks under W13 without blocking subsequent scoped development; optional modular-dashboard timeline integration remains deferred.
-5. Complete multi-masjid and Ramadan device verification. Review a separately approved Ramadan PDF override before the 13-line reader, Duas/FCPM, audio and mosque finder milestones in the design baseline; keep source/security gates separate.
+5. Complete multi-masjid and Ramadan device verification. Review a separately approved Ramadan PDF override before the 13-line reader, Duas/FCPM, audio and mosque finder milestones in the design baseline. Keep source and security reviews separate.
 
 ## Architecture and constraints
 

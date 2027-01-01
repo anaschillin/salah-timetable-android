@@ -264,6 +264,15 @@ class AppShellVisualTest {
             tap("Return to primary")
             assertEquals(home.masjid, db.selection()?.active)
             assertEquals(home.table.rows, db.load()?.rows)
+            val holiday = checkNotNull(db.selection()).all.single { it.name == away }
+            activity.selectMasjid(holiday, lastDay = LocalDate.now(holiday.zone).plusDays(1))
+            measure(activity, 360, 780)
+            assertTrue(labels().any { it.text.startsWith("Holiday through ") })
+            (labels().single { it.text.startsWith(away) }.parent as View).performClick()
+            measure(activity, 360, 780)
+            assertTrue(labels().any { it.text == "Change last day" })
+            assertSettingsHorizontalFit(root)
+            render(root, "masjid-holiday")
         } finally {
             controller.pause().stop().destroy()
             db.close()

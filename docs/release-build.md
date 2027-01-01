@@ -29,7 +29,7 @@ adb -e install -t app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk
 python3 scripts/release_smoke.py
 ```
 
-The check uses the Android file picker, approves the 14 sample dates, relaunches the app, verifies the source fingerprint and exercises Back and resizing. It also opens Month → Fasting, checks 16 missing November dates and confirms that the November-only sample has no saved dates during calculated Ramadan. The CI screenshots contain synthetic data. The signed production package still needs its own installation and import check before distribution.
+The check uses the Android file picker, approves the 14 sample dates, relaunches the app, verifies the source fingerprint and exercises Back and resizing. It also opens Month → Fasting, checks 16 missing November dates and confirms that the November-only sample has no saved dates during calculated Ramadan. On the tablet layout it imports the same PDF for a second masjid, switches to it, verifies the selection survives a restart and returns to all 14 primary dates. The CI screenshots contain synthetic data. The signed production package still needs its own installation and import check before distribution.
 
 ## Owner-managed signing
 
