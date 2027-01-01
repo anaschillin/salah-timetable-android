@@ -137,6 +137,30 @@ class TimetableReminderTest {
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
+    @Test fun holidayDoesNotChangeOrDuplicateThePrimaryReminder() {
+        save()
+        val db = TimetableDb(app)
+        try {
+            val zoneAway = ZoneId.of("Asia/Dubai")
+            val table = Timetable(listOf(DayRow(end.plusMonths(1),
+                mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(5, 30)))), "other")
+            val review = io.github.anaschillin.salah.store.SavedTimetable(null, null, emptyMap())
+                .review(table, "Second", zoneAway)
+            db.approve(table, "Second", zoneAway, review, addMasjid = true)
+            val state = checkNotNull(db.selection())
+            db.select(state.all.last(), lastDay = end, now = due.minusSeconds(60))
+            sync(due.minusSeconds(60))
+            assertEquals(due.toEpochMilli(), alarms.scheduledAlarms.single().triggerAtMs)
+            sync(due)
+            assertEquals(1, manager.activeNotifications.size)
+            manager.cancel(TimetableReminder.NOTIFICATION_ID)
+            db.select(state.primary, now = due.plusSeconds(30))
+            sync(due.plusSeconds(30))
+            assertTrue(manager.activeNotifications.isEmpty())
+            assertTrue(alarms.scheduledAlarms.isEmpty())
+        } finally { db.close() }
+    }
+
     @Test fun denialAndRevocationDoNotScheduleOrSend() {
         save()
         sync(due.minusSeconds(60))

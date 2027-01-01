@@ -13,7 +13,7 @@ import com.google.android.material.button.MaterialButton
 import io.github.anaschillin.salah.R
 
 /** Only working primary destinations. Settings and approval are subordinate screens. */
-internal enum class AppDestination(val title: String) { TODAY("Today"), TIMETABLE("Timetable"), SETTINGS("Settings"), IMPORT("Import timetable") }
+internal enum class AppDestination(val title: String) { TODAY("Today"), TIMETABLE("Timetable"), SETTINGS("Settings"), MASJIDS("Masjids"), IMPORT("Import timetable") }
 
 /**
  * Native adaptive navigation for the current window rather than the device type.
@@ -151,7 +151,7 @@ internal class AdaptiveAppShell(
 
     private fun updateSelection() {
         heading.text = selected.title
-        val subpage = selected == AppDestination.SETTINGS || selected == AppDestination.IMPORT
+        val subpage = selected !in buttons
         tool.text = if (subpage) "Back" else "Settings"
         tool.contentDescription = if (subpage) "Go back" else "Open settings"
         tool.setOnClickListener { if (subpage) onBack() else onSettings() }

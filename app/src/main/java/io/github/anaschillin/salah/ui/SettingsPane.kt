@@ -21,6 +21,7 @@ import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import io.github.anaschillin.salah.core.DashboardLogic
 import io.github.anaschillin.salah.core.PrayerTimeline
+import io.github.anaschillin.salah.core.PublishedPdfLayouts
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.widget.WidgetConfigActivity
 import io.github.anaschillin.salah.widget.WidgetUpdater
@@ -105,6 +106,11 @@ internal class SettingsPane(
         val appearance = group(root, "Appearance")
         action(appearance, "Theme · ${SalahPalette.selectedTheme(activity).title}", onAppearance)
         info(appearance, "Widgets may inherit the app theme or use an independent theme.")
+        activity.masjids?.let { state ->
+            val masjids = group(root, "Masjids")
+            info(masjids, "${state.active.name} · ${state.active.zone.id}")
+            action(masjids, "Manage masjids", activity::openMasjids)
+        }
         val display = group(root, "Today screen")
         val modes = DashboardLogic.Mode.entries
         fun mode() = runCatching {
@@ -189,19 +195,23 @@ internal class SettingsPane(
             info(source, "No approved timetable. Choose the current year’s PDF first. Then use Add another year.")
             action(source, "Choose PDF", onImport)
         } else {
+            activity.masjids?.active?.let { info(source, "${it.name} · ${it.zone.id}") }
             info(source, "${table.start} – ${table.end} · ${table.rows.size} published dates")
             table.sources.forEach { (year, pdf) ->
                 info(source, "$year · PDF layout · ${pdf.layout}")
                 info(source, "SHA-256\n${pdf.sha256}")
             }
+            PublishedPdfLayouts.sourceNotice(table)?.let { info(source, it) }
             action(source, "Add another year", activity::chooseAdditionalYear)
             action(source, "Import / replace PDF", onImport)
-            info(source, "Allow one silent Android notification seven days before the last saved date, " +
-                "around 9 am in the mosque’s timezone.")
+            info(source, "One silent notification seven days before the primary masjid’s last saved date, " +
+                "around 9 am in its timezone. Primary masjid · ${activity.masjids?.primary?.name.orEmpty()}")
             action(source, "Expiry notification", activity::manageExpiryNotification)
             source.addView(View(activity).apply { setBackgroundColor(SalahPalette.outline(activity)) },
                 LinearLayout.LayoutParams(full, dp(1)).apply { topMargin = dp(14); bottomMargin = dp(10) })
-            action(source, "Delete saved timetable", onErase).apply {
+            if ((activity.masjids?.all?.size ?: 0) > 1) {
+                action(source, "Manage or remove a masjid", activity::openMasjids)
+            } else action(source, "Delete saved timetable", onErase).apply {
                 backgroundTintList = ColorStateList.valueOf(MaterialColors.getColor(this, androidx.appcompat.R.attr.colorError))
                 setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnError))
                 strokeWidth = 0

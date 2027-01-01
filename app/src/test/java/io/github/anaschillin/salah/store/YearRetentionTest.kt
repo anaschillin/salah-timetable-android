@@ -72,7 +72,7 @@ class YearRetentionTest {
         repeat(2) {
             withDb { db ->
                 val table = requireNotNull(db.load())
-                assertEquals(2, db.readableDatabase.version)
+                assertEquals(3, db.readableDatabase.version)
                 assertEquals(listOf(DayRow(december.minusDays(1), mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(6, 8))),
                     DayRow(december, mapOf(PrayerField.ISHA_JAMAAT to LocalTime.of(19, 0)))), table.rows)
                 assertEquals(YearSource("a".repeat(64), "pdf", "mosque_a_annual_v1"), table.sources[2026])
@@ -89,13 +89,12 @@ class YearRetentionTest {
         }
     }
 
-    @Test fun migratedMosqueAAcceptsNextAnnualPdfThroughAndroidExtractor() {
-        makeV1(false)
-        // Generate all 14 pages in memory. Never bundle an actual mosque PDF or its values.
+    private fun annualPdf(pages: List<String>): ByteArray {
+        // Generate all 14 pages in memory. Never bundle an actual mosque PDF.
         PDFBoxResourceLoader.init(context)
         val bytes = ByteArrayOutputStream()
         PDDocument().use { pdf ->
-            for (text in PublishedPdfLayoutsTest().aAnnual(2027)) {
+            for (text in pages) {
                 val page = PDPage()
                 pdf.addPage(page)
                 PDPageContentStream(pdf, page).use { stream ->
@@ -112,8 +111,58 @@ class YearRetentionTest {
             }
             pdf.save(bytes)
         }
-        val data = bytes.toByteArray()
-        val incoming = PdfTimetableParser.parse(PdfTextExtractor.extract(context, data), TextTableParser.sha256(data))
+        return bytes.toByteArray()
+    }
+
+    private fun parseAnnual(data: ByteArray) =
+        PdfTimetableParser.parse(PdfTextExtractor.extract(context, data), TextTableParser.sha256(data))
+
+    @Test fun secondAnnualLayoutKeepsBothPrimaryYearsAndIsolatesMissingJamaatOnWidgets() {
+        val calendars = PublishedPdfLayoutsTest()
+        val first = PdfTimetableParser.parse(calendars.aAnnual(2026), "a".repeat(64))
+        val next = PdfTimetableParser.parse(calendars.aAnnual(2027), "b".repeat(64))
+        val data = annualPdf(calendars.bMarchConflict())
+        val second = parseAnnual(data)
+        withDb { db ->
+            db.approve(first, name, zone)
+            db.approve(next, name, zone, db.saved().review(next, name, zone), addOnly = true)
+            val blank = SavedTimetable(null, null, emptyMap())
+            db.approve(second, "Away", zone, blank.review(second, "Away", zone), addMasjid = true)
+        }
+        withDb { db ->
+            val state = requireNotNull(db.selection())
+            assertEquals(state.primary, state.active)
+            val home = requireNotNull(db.load())
+            assertEquals(first.rows + next.rows, home.rows)
+            assertEquals(first.sources + next.sources, home.sources)
+            assertNull(PublishedPdfLayouts.sourceNotice(home))
+            val away = state.all.single { it.name == "Away" }
+            db.select(away)
+            val saved = requireNotNull(db.load())
+            assertEquals(second.rows, saved.rows)
+            assertEquals(second.sources, saved.sources)
+            assertEquals(TextTableParser.sha256(data), saved.sourceHash)
+            assertNotNull(PublishedPdfLayouts.sourceNotice(saved))
+            val now = Instant.parse("2027-03-28T11:00:00Z")
+            val snapshot = WidgetSnapshot.create(saved, away.name, zone, now, true)
+            assertEquals("13:20", snapshot.rows[1].beginning)
+            assertEquals("—", snapshot.rows[1].jamaat)
+            assertEquals("Asr", snapshot.jamaatDisplay?.name)
+            assertEquals("—", snapshot.rows[3].jamaat)
+            assertEquals("05:00", snapshot.fasting?.suhoor)
+            assertEquals("18:17", snapshot.fasting?.iftar)
+            assertEquals(true, snapshot.fasting?.usesMaghrib)
+            val pinned = requireNotNull(db.approved(state.primary.id)).table
+            assertEquals("13:45", WidgetSnapshot.create(pinned, name, zone, now, true).rows[1].jamaat)
+            db.select(state.primary)
+            assertEquals(home.rows, db.load()?.rows)
+        }
+    }
+
+    @Test fun migratedMosqueAAcceptsNextAnnualPdfThroughAndroidExtractor() {
+        makeV1(false)
+        val data = annualPdf(PublishedPdfLayoutsTest().aAnnual(2027))
+        val incoming = parseAnnual(data)
         assertEquals(365, incoming.rows.size)
         assertEquals(january, incoming.start)
         assertEquals("mosque_a_annual_v1", incoming.layout)
@@ -162,7 +211,7 @@ class YearRetentionTest {
         makeV1(true)
         withDb { db ->
             assertNull(db.load())
-            assertEquals(2, db.readableDatabase.version)
+            assertEquals(3, db.readableDatabase.version)
             assertEquals(366, db.approve(year(2028, "a"), name, zone).rows.size)
         }
     }
@@ -283,5 +332,84 @@ class YearRetentionTest {
         assertThrows(UnrecognisedTimetable::class.java) {
             PdfTimetableParser.parse(listOf("Date | Fajr Begin\n2026-12-31 | 06:00\n2027-01-01 | 06:00"), "a".repeat(64))
         }
+    }
+
+    @Test fun schemaTwoMigrationKeepsBothYearsAndOverlappingMasjidsIsolated() {
+        makeV1(false)
+        val old = context.openOrCreateDatabase(file, Context.MODE_PRIVATE, null)
+        try {
+            old.execSQL("""CREATE TABLE year_sources (year INTEGER PRIMARY KEY NOT NULL,
+                source_sha256 TEXT NOT NULL, source_kind TEXT NOT NULL, source_layout TEXT NOT NULL)""")
+            old.execSQL("INSERT INTO published_times VALUES ('2027-01-01','SEHRI_END',365),('2027-01-01','FAJR_BEGIN',370)")
+            for (y in 2026..2027) old.execSQL("INSERT INTO year_sources VALUES(?,?,?,?)",
+                arrayOf(y, (if (y == 2026) "a" else "b").repeat(64), "pdf", "mosque_a_annual_v1"))
+            old.version = 2
+        } finally { old.close() }
+
+        val second = Timetable(listOf(DayRow(january, mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(5, 12)))),
+            "c".repeat(64))
+        val away = ZoneId.of("Asia/Dubai")
+        val blank = SavedTimetable(null, null, emptyMap())
+        withDb { db ->
+            val home = checkNotNull(db.approved())
+            assertEquals(3, db.readableDatabase.version)
+            assertEquals(home.masjid, home.selection.primary)
+            assertEquals(listOf(2026, 2027), home.table.sources.keys.toList())
+            assertEquals("a".repeat(64), home.table.sources.getValue(2026).sha256)
+            assertEquals("b".repeat(64), home.table.sources.getValue(2027).sha256)
+            assertEquals(LocalTime.of(6, 5), home.table.rows.last().times[PrayerField.SEHRI_END])
+            assertEquals(LocalTime.of(6, 10), home.table.rows.last().times[PrayerField.FAJR_BEGIN])
+            val stale = db.saved().review(year(2028, "e", "mosque_a_annual_v1"), name, zone)
+            db.approve(second, "Away", away, blank.review(second, "Away", away), addMasjid = true)
+            assertEquals(home.masjid, db.selection()?.active)
+            assertThrows(IllegalStateException::class.java) {
+                db.approve(second, "away", away, blank.review(second, "away", away), addMasjid = true)
+            }
+            assertThrows(IllegalStateException::class.java) { db.erase(home.masjid.saved()) }
+            val other = checkNotNull(db.selection()).all.single { it.name == "Away" }
+            db.select(other)
+            assertThrows(IllegalStateException::class.java) {
+                db.approve(year(2028, "e", "mosque_a_annual_v1"), name, zone, stale, addOnly = true)
+            }
+            assertEquals(second.rows, db.load()?.rows)
+            assertEquals(home.table.rows, db.approved(home.masjid.id)?.table?.rows)
+            assertEquals(january to zone, db.approvedEndAndZone())
+        }
+        withDb { db ->
+            val state = checkNotNull(db.selection())
+            val home = checkNotNull(db.approved(state.primary.id))
+            assertEquals("Away", db.mosqueName())
+            assertEquals(away, db.mosqueZone())
+            val replacement = year(2027, "d")
+            db.approve(replacement, "Away", away, db.saved().review(replacement, "Away", away))
+            assertEquals(replacement.rows, db.load()?.rows)
+            assertEquals(home.table.rows, db.approved(home.masjid.id)?.table?.rows)
+            assertEquals(home.table.sources, db.approved(home.masjid.id)?.table?.sources)
+            assertThrows(IllegalStateException::class.java) { db.remove(state.primary) }
+            assertThrows(IllegalStateException::class.java) { db.remove(state.active) }
+            db.remove(checkNotNull(db.selection()).active)
+            assertEquals(home.masjid, db.selection()?.active)
+            assertNull(db.approved(state.active.id))
+            db.approve(second, "Away", away, blank.review(second, "Away", away), addMasjid = true)
+            assertNull(db.approved(state.active.id))
+            assertEquals(home.table.rows, db.load()?.rows)
+        }
+    }
+
+    @Test fun failedMigrationLeavesOriginalSchemaAndRowsAvailableForRecovery() {
+        makeV1(false)
+        val old = context.openOrCreateDatabase(file, Context.MODE_PRIVATE, null)
+        try { old.execSQL("DELETE FROM settings WHERE key='mosque_zone'") } finally { old.close() }
+        assertThrows(android.database.SQLException::class.java) { withDb { it.load() } }
+        val unchanged = context.openOrCreateDatabase(file, Context.MODE_PRIVATE, null)
+        try {
+            assertEquals(1, unchanged.version)
+            unchanged.rawQuery("SELECT SUM(minute) FROM published_times", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1508, it.getInt(0))
+            }
+            unchanged.execSQL("INSERT INTO settings VALUES('mosque_zone','Europe/London')")
+        } finally { unchanged.close() }
+        withDb { assertEquals(2, it.load()?.rows?.size) }
     }
 }

@@ -4,7 +4,7 @@ import java.util.Locale
 
 private val beginnings = listOf("Begin", "Begins", "Beginning", "Start", "Starts")
 private val congregations = listOf("Jamaat", "Jama'at", "Jamah", "Jamaah", "Jama'ah")
-private val midday = listOf("Dhuhr", "Zuhr", "Zohar")
+private val midday = listOf("Dhuhr", "Zuhr", "Zohar", "Dhur")
 private val friday = listOf("Jumuah", "Jumu'ah", "Jummah", "Jumah")
 private val afternoon = listOf("Asr", "Asar")
 private val evening = listOf("Maghrib", "Magrib")
