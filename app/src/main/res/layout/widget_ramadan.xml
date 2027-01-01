@@ -10,7 +10,7 @@
             <TextView android:id="@+id/widget_date" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="start" android:maxLines="1" android:includeFontPadding="false" />
         </LinearLayout>
-        <Chronometer android:id="@+id/fasting_clock" android:layout_width="wrap_content"
+        <Chronometer android:id="@+id/fasting_clock" android:layout_width="wrap_content" android:layout_marginStart="8dp"
             android:layout_height="wrap_content" android:gravity="center" android:maxLines="1"
             android:includeFontPadding="false" android:countDown="true" android:fontFeatureSettings="tnum" android:visibility="gone" />
         <TextView android:id="@+id/fasting_note" android:layout_width="wrap_content" android:layout_height="wrap_content"

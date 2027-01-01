@@ -52,6 +52,11 @@ internal object RamadanWidgetRenderer {
             val stamp = if (snapshot.stale && snapshot.updated.isNotEmpty()) "As of " + snapshot.updated else ""
             val spare = height - 2f * layout.vertical - if (layout.refresh) 48 else 0
             val message = if (layout.refresh || stamp.isEmpty()) status else "$status\n$stamp"
+            views.setContentDescription(R.id.widget_date, stamp)
+            views.setContentDescription(R.id.fasting_suhoor_group, "")
+            views.setContentDescription(R.id.fasting_iftar_group, "")
+            views.setTextViewText(R.id.fasting_suhoor_time, "")
+            views.setTextViewText(R.id.fasting_iftar_time, "")
             text(R.id.widget_date, stamp, fit(stamp, inner - 48, 32f, 13), colors.muted)
             text(R.id.widget_status, message, fit(message, inner, spare, 17, lines = 4), colors.ink)
             return views
@@ -66,7 +71,7 @@ internal object RamadanWidgetRenderer {
             data.usesMaghrib -> "$iftar (Maghrib)"
             else -> iftar
         }
-        val header = inner - if (layout.refresh) 48 else 0
+        val header = inner - (if (layout.refresh) 48 else 0) - (if (layout.clock && !layout.stacked) 8 else 0)
         val dateHeight = if (layout.mosque) 17f else layout.header.toFloat()
         // Give an explicit future date priority over an optional live clock.
         val separateClock = layout.stacked || !layout.clock
@@ -75,19 +80,18 @@ internal object RamadanWidgetRenderer {
             separateClock -> header
             else -> header * .48f
         }
-        val fullDate = fit(date, dateWidth, dateHeight, 14)
         val dateText = if (!layout.stacked && width < 200) data.date else date
-        val dateSize = if (dateText == date) fullDate else fit(dateText, dateWidth, dateHeight, 14)
+        val dateSize = fit(dateText, dateWidth, dateHeight, 14)
         text(R.id.widget_date, dateText, dateSize, colors.muted)
         views.setContentDescription(R.id.widget_date, date)
-        text(R.id.widget_mosque, snapshot.mosque, fit("Ag", dateWidth, 19f, 15, true), colors.ink)
+        if (layout.mosque) text(R.id.widget_mosque, snapshot.mosque, fit("Ag", dateWidth, 19f, 15, true), colors.ink)
         views.setViewPadding(R.id.fasting_header, 0, 0, 0, px(layout.gap))
         if (shortFallback) {
             show(R.id.fasting_note, true)
             text(R.id.fasting_note, "*Maghrib", fit("*Maghrib", header * .45f, dateHeight, 12), colors.muted)
         }
         val target = if (morning) suhoor else iftar
-        val clockSize = fit("$target in " + WidgetTiming.SAMPLE,
+        val clockSize = if (!layout.clock) 14f else fit("$target in " + WidgetTiming.SAMPLE,
             if (layout.stacked) inner else header * .48f, if (layout.stacked) 21f else dateHeight, 16)
         views.setTextColor(R.id.fasting_clock, colors.accent)
         views.setTextViewTextSize(R.id.fasting_clock, TypedValue.COMPLEX_UNIT_SP, clockSize.coerceAtLeast(4f))

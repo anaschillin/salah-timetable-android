@@ -50,7 +50,9 @@ class FastingWidgetModelTest {
         assertEquals("16:04", next.iftar)
         assertEquals(Instant.parse("2027-01-01T06:02:00Z"), next.target)
         val midnight = Instant.parse("2027-01-01T00:00:00Z")
-        assertEquals(midnight, snap.nextRefresh(evening, fastingWidgetPlaced = true))
+        val jamaat = at("16:08:00")
+        assertEquals(jamaat, snap.nextRefresh(evening, fastingWidgetPlaced = true))
+        assertEquals(midnight, snapshot(jamaat).nextRefresh(jamaat, fastingWidgetPlaced = true))
         assertEquals(next.copy(tomorrow = false), snapshot(midnight).fasting)
     }
 

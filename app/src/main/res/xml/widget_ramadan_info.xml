@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_ramadan_description"
     android:previewLayout="@layout/widget_preview_ramadan"
+    android:previewImage="@drawable/widget_preview_ramadan"
     android:minWidth="250dp" android:minHeight="110dp"
     android:minResizeWidth="140dp" android:minResizeHeight="64dp"
     android:targetCellWidth="4" android:targetCellHeight="2"

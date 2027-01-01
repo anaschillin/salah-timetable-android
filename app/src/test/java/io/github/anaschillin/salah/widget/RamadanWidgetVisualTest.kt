@@ -147,6 +147,10 @@ class RamadanWidgetVisualTest {
         assertFalse(root.visible(R.id.widget_events))
         assertFalse(root.visible(R.id.fasting_clock))
         assertTrue(root.value(R.id.widget_status).contains("Import"))
+        assertEquals("", root.value(R.id.fasting_suhoor_time))
+        assertEquals("", root.value(R.id.fasting_iftar_time))
+        assertTrue(root.findViewById<View>(R.id.widget_date).contentDescription.isNullOrEmpty())
+        assertTrue(root.findViewById<View>(R.id.fasting_iftar_group).contentDescription.isNullOrEmpty())
     }
 
     @Test fun fallbackAndMissingTimesAreExplicitAtEverySize() {
@@ -202,7 +206,21 @@ class RamadanWidgetVisualTest {
     }
 
     @Test fun nativePickerShowsOnlyFictionalSamples() {
+        val ns = "http://schemas.android.com/apk/res/android"
+        val parser = context.resources.getXml(R.xml.widget_ramadan_info)
+        try {
+            while (parser.next() != org.xmlpull.v1.XmlPullParser.START_TAG) { }
+            assertEquals(R.layout.widget_preview_ramadan, parser.getAttributeResourceValue(ns, "previewLayout", 0))
+            assertEquals(R.drawable.widget_preview_ramadan, parser.getAttributeResourceValue(ns, "previewImage", 0))
+            assertNotNull(context.getDrawable(R.drawable.widget_preview_ramadan))
+        } finally { parser.close() }
         val views = RemoteViews(context.packageName, R.layout.widget_preview_ramadan)
-        render("picker", 330, 150, views = views)
+        val root = render("picker", 330, 150, views = views)
+        fun labels(v: View): List<String> = when (v) {
+            is TextView -> listOf(v.text.toString())
+            is ViewGroup -> (0 until v.childCount).flatMap { labels(v.getChildAt(it)) }
+            else -> emptyList()
+        }
+        assertEquals(listOf("Sample Mosque", "Fri 20 Feb", "Suhoor", "05:14", "Iftar", "17:27"), labels(root))
     }
 }
