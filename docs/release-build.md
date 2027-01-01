@@ -29,7 +29,7 @@ adb -e install -t app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk
 python3 scripts/release_smoke.py
 ```
 
-The check uses the Android file picker, approves the 14 sample dates, relaunches the app, verifies the source fingerprint and exercises Back and resizing. It also opens Month → Fasting, checks 16 missing November dates and confirms that the November-only sample has no saved dates during calculated Ramadan. The CI screenshots contain synthetic data. The signed production package still needs its own installation and import check before distribution.
+The check uses the Android file picker, approves the 14 sample dates, relaunches the app, verifies the source fingerprint and exercises Back and resizing. It also opens Month → Fasting, checks 16 missing November dates and confirms that the November-only sample has no saved dates during calculated Ramadan. On the tablet layout it imports the same PDF for a second masjid, switches to it, verifies the selection survives a restart and returns to all 14 primary dates. The CI screenshots contain synthetic data. The signed production package still needs its own installation and import check before distribution.
 
 ## Owner-managed signing
 
@@ -46,6 +46,6 @@ Run `gradle --no-daemon -PsignRelease=true :app:assembleRelease` on that machine
 
 ## Before distribution
 
-- Test selecting a trusted local PDF in the optimized app. Check the year, published dates, representative times and fingerprint. Approve, restart and check the saved dates. Reject a second import and verify the first is unchanged.
+- Test selecting a trusted local PDF in the optimized app. Check the year, published dates, representative times and fingerprint. Approve, restart and check the saved dates. Reject a second import and verify the first is unchanged. Validate an in-place upgrade with two approved years. Add a second masjid with overlapping dates and verify isolated switching, deletion and pinned widgets.
 - On Android 16, check system bars, display cutouts, keyboard, widgets and Back on a phone and a tablet. Verify navigation survives a resize and returns from Settings to the prior destination.
 - Complete the [source audit and parser security review](implementation-roadmap.md) before public distribution.

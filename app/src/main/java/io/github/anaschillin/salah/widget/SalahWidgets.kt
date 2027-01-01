@@ -94,17 +94,25 @@ object WidgetUpdater {
                     return@execute
                 }
                 val now = Instant.now()
-                val snapshot = loadSnapshot(app, now)
-                // A failed or removed launcher instance must not cancel the next boundary.
-                WidgetTiming.schedule(app, snapshot.nextRefresh(now,
-                    mosqueWidgetPlaced = placements.getValue(WidgetKind.TIMELINE).isNotEmpty(),
-                    fastingWidgetPlaced = placements.getValue(WidgetKind.RAMADAN).isNotEmpty()))
-                for ((kind, ids) in placements) {
-                    for (id in ids) {
+                val widgets = placements.flatMap { (kind, ids) ->
+                    ids.map { id -> Placement(id, kind, WidgetAppearance.read(app, id, kind)) }
+                }
+                val sources = widgets.groupBy { it.appearance.masjidId }
+                val snapshots = sources.keys.associateWith { loadSnapshot(app, now, fixedId = it) }
+                // Share one alarm at the earliest relevant boundary across masjids and timezones.
+                WidgetTiming.schedule(app, sources.mapNotNull { (id, group) ->
+                    snapshots.getValue(id).nextRefresh(now,
+                        mosqueWidgetPlaced = group.any { it.kind == WidgetKind.TIMELINE },
+                        fastingWidgetPlaced = group.any { it.kind == WidgetKind.RAMADAN })
+                }.minOrNull())
+                for ((id, kind, appearance) in widgets) {
+                    try {
                         val options = if (id == resizedWidgetId && resizedOptions != null)
                             resizedOptions else manager.getAppWidgetOptions(id)
-                        manager.updateAppWidget(id, sizedViews(app, kind, snapshot, options,
-                            WidgetAppearance.read(app, id, kind), id))
+                        manager.updateAppWidget(id, sizedViews(app, kind, snapshots.getValue(appearance.masjidId),
+                            options, appearance, id))
+                    } catch (_: RuntimeException) {
+                        // Continue updating the other placements if the launcher loses this ID.
                     }
                 }
             } catch (_: Exception) {
@@ -117,6 +125,8 @@ object WidgetUpdater {
         }
     }
 
+    private data class Placement(val id: Int, val kind: WidgetKind, val appearance: WidgetAppearance)
+
     internal fun saveAppearance(context: Context, id: Int, kind: WidgetKind, appearance: WidgetAppearance,
         complete: (Boolean) -> Unit) {
         val app = context.applicationContext
@@ -126,7 +136,9 @@ object WidgetUpdater {
                 if (WidgetKind.forId(app, manager, id) != kind) false else {
                     val options = manager.getAppWidgetOptions(id)
                     // Render all supported host dimensions before saving preferences.
-                    manager.updateAppWidget(id, sizedViews(app, kind, loadSnapshot(app), options, appearance, id))
+                    val snapshot = loadSnapshot(app, fixedId = appearance.masjidId)
+                    if (snapshot.masjidRemoved) return@runCatching false
+                    manager.updateAppWidget(id, sizedViews(app, kind, snapshot, options, appearance, id))
                     if (WidgetKind.forId(app, manager, id) != kind) false else {
                         WidgetAppearance.save(app, id, appearance)
                         true
@@ -211,20 +223,20 @@ object WidgetUpdater {
     private fun RemoteViews.font(id: Int, sp: Float) =
         setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp)
 
-    internal fun loadSnapshot(context: Context, now: Instant = Instant.now(), trackRefresh: Boolean = true): WidgetSnapshot {
+    internal fun loadSnapshot(context: Context, now: Instant = Instant.now(), trackRefresh: Boolean = true,
+        fixedId: Long? = null): WidgetSnapshot {
         val hours24 = context.getSharedPreferences(OfflineDashboard.PREFS, Context.MODE_PRIVATE)
             .getBoolean("use_24h", true)
         val db = TimetableDb(context)
         val prefs = context.getSharedPreferences(REFRESH_PREFS, Context.MODE_PRIVATE)
         val snapshot = try {
-            // Read rows and metadata in the same SQLite transaction as a consistent snapshot.
-            val sql = db.readableDatabase
-            sql.beginTransactionNonExclusive()
-            try {
-                WidgetSnapshot.create(db.load(), db.mosqueName(), db.mosqueZone(), now, hours24)
-                    .also { sql.setTransactionSuccessful() }
-            } finally {
-                sql.endTransaction()
+            val saved = db.approved(fixedId, now)
+            val view = WidgetSnapshot.create(saved?.table, saved?.masjid?.name, saved?.masjid?.zone, now, hours24)
+            when {
+                fixedId != null && saved == null -> view.copy(masjidRemoved = true,
+                    status = "Masjid removed. Tap to choose another.")
+                fixedId != null -> view
+                else -> view.copy(nextBoundary = listOfNotNull(view.nextBoundary, saved?.selection?.returnAt).minOrNull())
             }
         } catch (_: Exception) {
             WidgetSnapshot.create(null, null, null, now, hours24, loadFailed = true)
@@ -233,11 +245,12 @@ object WidgetUpdater {
         }
         // Do not show a normal timestamp on a freshly read snapshot. On a read
         // failure, expose the last successful stamp if known, but never cached times.
+        val key = if (fixedId == null) "last_success" else "last_success_$fixedId"
         return when {
-            snapshot.stale -> snapshot.copy(updated = prefs.getString("last_success", "") ?: "")
+            snapshot.stale -> snapshot.copy(updated = prefs.getString(key, "") ?: "")
             !trackRefresh -> snapshot
-            snapshot.status.isEmpty() -> snapshot.also { prefs.edit().putString("last_success", it.updated).apply() }
-            else -> snapshot.also { prefs.edit().remove("last_success").apply() }
+            snapshot.status.isEmpty() -> snapshot.also { prefs.edit().putString(key, it.updated).apply() }
+            else -> snapshot.also { prefs.edit().remove(key).apply() }
         }
     }
 

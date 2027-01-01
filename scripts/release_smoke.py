@@ -60,6 +60,51 @@ def tap(node):
     shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
+def select_pdf(filename):
+    time.sleep(1)
+    picker = screen()
+    if find(picker, filename) is None:
+        drawer = find(picker, "Show roots")
+        if drawer is None:
+            drawer = find(picker, "Open navigation drawer")
+        if drawer is not None and find(picker, "Downloads") is None:
+            tap(drawer)
+        if find(screen(), filename) is None:
+            tap(wait_for("Downloads"))
+    tap(wait_for(filename))
+
+
+def verify_masjids(filename):
+    """Add an overlapping PDF under another name on the expanded tablet display."""
+    tap(wait_for("Open settings"))
+    tap(wait_for("Manage masjids", scroll=True))
+    tap(wait_for("Add masjid"))
+    select_pdf(filename)
+    wait_for("Recognised layout", contains=True)
+    name = next(n for n in screen() if n.get("class") == "android.widget.EditText")
+    tap(name)
+    time.sleep(0.5)
+    shell("input", "text", "Travel")
+    wait_for("Travel")
+    if "mInputShown=true" in shell("dumpsys", "input_method"):
+        shell("input", "keyevent", "KEYCODE_BACK")
+    tap(wait_for("Approve and add masjid", scroll=True))
+    wait_for("Primary · In use")
+    wait_for("Travel")
+    screenshot("07-masjids")
+    tap(wait_for("Use this masjid", contains=True))
+    wait_for("Change masjid, Travel", contains=True)
+    shell("am", "force-stop", PACKAGE)
+    shell("am", "start", "-W", "-n", MAIN)
+    tap(wait_for("Change masjid, Travel", contains=True))
+    wait_for("Secondary · In use")
+    tap(wait_for("Return to primary", contains=True))
+    wait_for("Change masjid, My Mosque", contains=True)
+    tap(wait_for("Timetable"))
+    wait_for("14 imported dates", contains=True)
+    print("PASS: Separate overlapping masjid, switch, restart, return to primary and retained dates")
+
+
 def run():
     assert shell("getprop", "ro.kernel.qemu") == "1"
     assert shell("getprop", "ro.build.version.sdk") == "36"
@@ -80,17 +125,7 @@ def run():
     shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     shell("am", "start", "-W", "-n", MAIN)
     tap(wait_for("Choose PDF"))
-    time.sleep(1)
-    picker = screen()
-    if find(picker, filename) is None:
-        drawer = find(picker, "Show roots")
-        if drawer is None:
-            drawer = find(picker, "Open navigation drawer")
-        if drawer is not None and find(picker, "Downloads") is None:
-            tap(drawer)
-        if find(screen(), filename) is None:
-            tap(wait_for("Downloads"))
-    tap(wait_for(filename))
+    select_pdf(filename)
     wait_for("Review before approving")
     wait_for("2026-11-08 – 2026-11-21", contains=True)
     screenshot("01-pdf-review")
@@ -130,6 +165,7 @@ def run():
     screenshot("05-today")
     print("PASS: Android 16 optimized import, 14 dates, saved PDF fingerprint, restart, Back and resize")
     print("PASS: Monthly fasting table, 16 uncovered dates, unavailable Ramadan and return to Days")
+    verify_masjids(filename)
 
 
 if __name__ == "__main__":

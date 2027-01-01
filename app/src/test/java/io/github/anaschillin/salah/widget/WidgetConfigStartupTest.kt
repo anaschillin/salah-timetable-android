@@ -4,6 +4,8 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +18,7 @@ import io.github.anaschillin.salah.core.DayRow
 import io.github.anaschillin.salah.core.PrayerField
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.store.TimetableDb
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -67,6 +70,59 @@ class WidgetConfigStartupTest {
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+    }
+
+    @Test fun changingMasjidIsStagedAcrossRotationAndCancelLeavesTheOtherWidgetAlone() {
+        val db = TimetableDb(app)
+        val state = try {
+            val table = checkNotNull(db.load())
+            val candidate = Timetable(listOf(table.rows.first()), "b".repeat(64))
+            val zone = ZoneId.of("Europe/London")
+            val plan = io.github.anaschillin.salah.store.SavedTimetable(null, null, emptyMap())
+                .review(candidate, "Second Masjid", zone)
+            db.approve(candidate, "Second Masjid", zone, plan, addMasjid = true)
+            checkNotNull(db.selection())
+        } finally { db.close() }
+        val manager = AppWidgetManager.getInstance(app)
+        val id = 511
+        shadowOf(manager).addBoundWidget(id, AppWidgetProviderInfo().apply {
+            provider = ComponentName(app, WidgetKind.RAMADAN.provider)
+            initialLayout = R.layout.widget_ramadan
+        })
+        WidgetAppearance.save(app, id + 1, WidgetAppearance(masjidId = state.primary.id))
+        val intent = Intent(app, WidgetConfigActivity::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        val controller = Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup()
+        try {
+            fun label(value: String) = descendants(controller.get().window.decorView).filterIsInstance<TextView>()
+                .single { it.text.toString() == value }
+            label("Follow active masjid · Test Masjid").performClick()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            val list = dialog.listView
+            assertEquals(3, list.adapter.count)
+            list.performItemClick(list.adapter.getView(2, null, list), 2, 2L)
+            assertEquals("Fixed masjid · Second Masjid", label("Fixed masjid · Second Masjid").text.toString())
+            controller.recreate()
+            val fixed = label("Fixed masjid · Second Masjid")
+            val root = controller.get().findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            val density = root.resources.displayMetrics.density
+            val width = (360 * density).toInt()
+            val height = (780 * density).toInt()
+            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, width, height)
+            assertTrue(fixed.width > 0 && fixed.width <= width)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bitmap))
+            val folder = File(System.getProperty("widgetPreviewDir", "build/widget-previews")).apply { mkdirs() }
+            File(folder, "masjid-widget.png").outputStream().use {
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            bitmap.recycle()
+            label("Cancel").performClick()
+            assertNull(WidgetAppearance.read(app, id).masjidId)
+            assertEquals(state.primary.id, WidgetAppearance.read(app, id + 1).masjidId)
+        } finally { controller.pause().stop().destroy() }
     }
 
     @Test fun allBoundWidgetsOpenSettingsAndAllowThemeChanges() {

@@ -14,6 +14,8 @@ internal data class WidgetAppearance(
     val hubModules: Int = 15,
     val typography: Typography = Typography.BALANCED,
     val hubDailyContent: StripContent = StripContent.BOTH,
+    /** null follows Today. Positive IDs always refer to exactly one approved masjid. */
+    val masjidId: Long? = null,
 ) {
     enum class HubModule(val bit: Int, val title: String) {
         UPCOMING(1, "Next Salah and Jamaat"),
@@ -60,7 +62,8 @@ internal data class WidgetAppearance(
                     runCatching { Typography.valueOf(p.getString("${id}_typography", "BALANCED") ?: "BALANCED") }
                         .getOrDefault(Typography.BALANCED),
                     runCatching { StripContent.valueOf(p.getString("${id}_hub_daily", "BOTH") ?: "BOTH") }
-                        .getOrDefault(StripContent.BOTH))
+                        .getOrDefault(StripContent.BOTH),
+                    p.getLong("${id}_masjid_id", 0L).takeUnless { it == 0L })
             }.getOrDefault(defaults)
         }
         fun save(context: Context, id: Int, appearance: WidgetAppearance) {
@@ -71,12 +74,13 @@ internal data class WidgetAppearance(
                 .putBoolean("${id}_dim", appearance.dimPast).putString("${id}_strip", appearance.stripContent.name).putInt("${id}_hub", appearance.hubModules and 15)
                 .putString("${id}_typography", appearance.typography.name)
                 .putString("${id}_hub_daily", appearance.hubDailyContent.name)
+                .putLong("${id}_masjid_id", appearance.masjidId ?: 0L)
                 // Retire the obsolete style choice without changing any other setting.
                 .remove("${id}_timeline_style").apply()
         }
         fun remove(context: Context, ids: IntArray) {
             prefs(context).edit().apply {
-                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip", "hub", "typography", "hub_daily", "timeline_style")) remove("${id}_$key")
+                for (id in ids) for (key in listOf("theme", "mosque", "countdown", "dim", "strip", "hub", "typography", "hub_daily", "masjid_id", "timeline_style")) remove("${id}_$key")
             }.apply()
         }
         // Keep this ledger separate from appearance: clearing approved timetable

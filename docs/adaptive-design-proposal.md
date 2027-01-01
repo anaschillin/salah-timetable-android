@@ -37,7 +37,7 @@ The supplied archive contains nine APK/APKS packages. Read-only ZIP fingerprinti
 * FCPM 4.8 includes local HTML and font asset names; Google Play listing identifies it as a Salawat/Durood resource, pledges and live broadcasts. Direct public website retrieval did not succeed; no public API or permission to reuse content was verified.
 * Islam: Qibla 2.0 base contains place-widget resource names from libraries, which do not establish usable mosque-finder functionality. Treat as reference only.
 
-The app uses native AppCompat/Material Views with a programmatic dashboard, a native list browser, SQLite schema 2 (one mosque with per-year sources), SharedPreferences and seven RemoteViews providers. No Compose/Glance dependency. `SalahWidgets.kt` (~50 KB) unifies rendering, scheduling and snapshots. Current exact-size mappings (API 31+) and legacy option bounds, `WidgetAppearance` per-instance settings, explicit `fitSp`, native preview rendering and Robolectric visual tests are valuable. Do not replace them just because newer UI libraries exist.
+The app uses native AppCompat/Material Views with a programmatic dashboard, a native list browser, SQLite schema 3 (per-masjid rows and year-specific sources), SharedPreferences and seven RemoteViews providers. No Compose/Glance dependency. `SalahWidgets.kt` (~50 KB) unifies rendering, scheduling and snapshots. Current exact-size mappings (API 31+) and legacy option bounds, `WidgetAppearance` per-instance settings, explicit `fitSp`, native preview rendering and Robolectric visual tests are valuable. Do not replace them just because newer UI libraries exist.
 
 ### Why current widgets can feel awkward (static diagnosis, not launcher reproduction)
 
@@ -71,7 +71,7 @@ Keep existing app/data behaviour; introduce feature-by-feature screen state, rep
 
 ### Multi-mosque, holiday, Ramadan (A7/A8)
 
-Introduce lossless versioned SQLite migration (currently date+field primary key, settings only one mosque). Model Mosque(id, name, zone), SourceRevision(id, mosqueId, source hash, approval timestamp, layout, coverage), PublishedTimes keyed by source/date/field and explicit override precedence; no blind merge. Keep stable mosque IDs; migrate existing approved data and widget settings without reimport. Primary / secondary saved sources; per-widget follow-active vs fixed bound mosque; switch with explicit labelled source and timezone, no mixed Jamaat values. Temporary Holiday selection with expiry, explicit return to home, no GPS auto-switch by default. Missing coverage stays missing. Ramadan overlays only for approved dates/source, distinguish Suhoor, Fajr beginning, actual sunset and separately published Iftar/Maghrib Jamaat; calendar/derived night data labelled accurately. Never use calculated fallback unless independently approved and labelled. Ramadan mode can be manually enabled; date cannot assert local moonsighting.
+The [dashboard reference](android-dashboard.md#masjids-and-holiday-mode) describes the current multi-masjid, holiday and widget selection model. A future Ramadan PDF override needs explicit source revision history and approval for its dates and fields. Keep the original annual values accessible, show precedence and allow removal. Distinguish Suhoor, Fajr beginning, sunset and separately published Iftar and Maghrib Jamaat. Any calculation requires separate approval and a clear label.
 
 ### Quran 13-line reader (A12)
 
