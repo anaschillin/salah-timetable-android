@@ -47,10 +47,10 @@ class FastingTimetableTest {
         val next = DayRow(annual.plusDays(1), times)
         val targets = DashboardLogic.fastingTargets(row, next, zone, FastingMode.ALWAYS)
         fun at(instant: String) = targets.firstOrNull { it.at.isAfter(Instant.parse(instant)) }?.label
-        assertEquals("Suhoor ends", at("2026-12-31T05:14:59Z"))
+        assertEquals("Suhoor", at("2026-12-31T05:14:59Z"))
         assertEquals("Iftar", at("2026-12-31T05:15:00Z"))
         assertEquals("Iftar", at("2026-12-31T18:01:00Z"))
-        assertEquals("Tomorrow · Suhoor ends", at("2026-12-31T18:04:00Z"))
+        assertEquals("Tomorrow · Suhoor", at("2026-12-31T18:04:00Z"))
         assertEquals(Instant.parse("2027-01-01T05:15:00Z"), targets.last().at)
         assertEquals(2, DashboardLogic.fastingTargets(row, DayRow(annual.plusDays(2), times),
             zone, FastingMode.ALWAYS).size)

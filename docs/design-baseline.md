@@ -69,6 +69,7 @@ Cell spans are suggestions, not real dp: select layout from host-reported width 
 
 | Widget | Compact priority | Expanded priority |
 | --- | --- | --- |
+| Ramadan | Show the date and the two named times at equal size. Stack on narrow tall hosts. Use a visible label for the Maghrib fallback. | Outline the next fasting time. Add an optional native countdown and a separate refresh target where space permits. Keep tomorrow’s pair and date together. |
 | Next Beginning/Jamaat | Two equally prominent times, clear short labels, essential date. Countdown only if legible; whole surface opens app. | Same two times, optional separate countdown, mosque/date and refresh with non-overlapping target. |
 | Five-prayer filmstrip | One configured time row or two only if legible; five aligned columns, no crowding. Selected prayer and past status clear. | Intentional growth and additional configured row; split AM/PM where measured fit improves; selected-prayer emphasis; optional refresh when actual room allows. |
 | Next Jamaat square | One event, readable label, time, explicit future date; optional countdown. | Independent typography budgets for time, name and countdown; optional native progress only when source/expiry are correct. |

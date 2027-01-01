@@ -46,6 +46,7 @@ object DashboardLogic {
     }
 
     data class FastingTimes(val suhoorEnd: LocalTime?, val iftar: LocalTime?, val usesMaghrib: Boolean) {
+        val iftarField get() = if (usesMaghrib) PrayerField.MAGHRIB_BEGIN else PrayerField.IFTAR
         val iftarLabel get() = if (usesMaghrib) "Iftar (Maghrib begins)" else "Iftar"
     }
 
@@ -75,10 +76,9 @@ object DashboardLogic {
         val times = fastingTimes(day, mode) ?: return emptyList()
         fun target(row: DayRow, field: PrayerField, label: String = field.title) =
             PrayerEvents.publishedEvent(row, field, zone)?.let { FastingTarget(label, it.at.toInstant()) }
-        val evening = if (times.usesMaghrib) PrayerField.MAGHRIB_BEGIN else PrayerField.IFTAR
         return listOfNotNull(
             target(day, PrayerField.SEHRI_END),
-            target(day, evening, times.iftarLabel),
+            target(day, times.iftarField, times.iftarLabel),
             tomorrow?.takeIf { it.date == day.date.plusDays(1) && fastingTimes(it, mode) != null }
                 ?.let { target(it, PrayerField.SEHRI_END, "Tomorrow · ${PrayerField.SEHRI_END.title}") }
         ).sortedBy { it.at }

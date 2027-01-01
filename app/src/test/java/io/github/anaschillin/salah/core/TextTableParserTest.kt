@@ -26,6 +26,7 @@ class TextTableParserTest {
     }
 
     @Test fun fastingAliasesPreserveThePublishedTimeAndUseTheSuhoorLabel() {
+        assertEquals("Suhoor", PrayerField.SEHRI_END.title)
         for (name in listOf("Suhoor", "Suhur", "Sehri", "Sahri")) {
             for (suffix in listOf("", " End", " Ends")) {
                 val day = parse("Date | $name$suffix | Fajr Begin\n2026-11-08 | 05:31 | 05:40").rows.single()
@@ -36,7 +37,7 @@ class TextTableParserTest {
         val error = assertThrows(InvalidPrayerOrder::class.java) {
             parse("Date | Sehri Ends | Fajr Begin\n2026-11-08 | 05:41 | 05:40")
         }
-        assertTrue(error.message.orEmpty().contains("Suhoor ends 05:41"))
+        assertTrue(error.message.orEmpty().contains("Suhoor 05:41"))
     }
 
     @Test fun equivalentHeadersAcrossPagesKeepColumnsAndMissingValues() {

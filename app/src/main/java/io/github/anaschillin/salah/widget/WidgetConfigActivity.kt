@@ -32,7 +32,8 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
     SQUARE("Next Jamaat countdown", SquareJamaatWidget::class.java, 144, 160),
     STRIP("Five-prayer Jamaat strip", JamaatStripWidget::class.java, 286, 76),
     HUB("Salah dashboard", DashboardHubWidget::class.java, 320, 360),
-    TIMELINE("My Mosque", PrayerTimelineWidget::class.java, 360, 235);
+    TIMELINE("My Mosque", PrayerTimelineWidget::class.java, 360, 235),
+    RAMADAN("Ramadan · Suhoor and Iftar", RamadanWidget::class.java, 330, 150);
 
     fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance, widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews {
         snapshot.coverage?.takeIf { it.ended }?.let { return WidgetCoverage.ended(context, it, appearance, w, h) }
@@ -43,6 +44,7 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
             STRIP -> WidgetUpdater.stripViews(context, snapshot, w, appearance, h)
             HUB -> WidgetUpdater.hubViews(context, snapshot, w, h, appearance, widgetId)
             TIMELINE -> TimelineWidgetRenderer.views(context, snapshot, w, h, appearance)
+            RAMADAN -> RamadanWidgetRenderer.views(context, snapshot, w, h, appearance)
         }
     }
 
@@ -146,28 +148,28 @@ class WidgetConfigActivity : AppCompatActivity() {
                 .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }
         else emptyList()
         val selectedSize = sizes.maxByOrNull { if (landscape) it.width else it.height }
-        val timelineTarget = if (kind == WidgetKind.TIMELINE)
+        val hostTarget = if (kind == WidgetKind.TIMELINE || kind == WidgetKind.RAMADAN)
             TimelineHostSizing.previewTarget(options, landscape, android.util.SizeF(kind.width.toFloat(), kind.height.toFloat()))
         else null
-        val width = timelineTarget?.width?.toInt() ?: selectedSize?.width?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+        val width = hostTarget?.width?.toInt() ?: selectedSize?.width?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
             else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 }
             ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: kind.width
-        val height = timelineTarget?.height?.toInt() ?: selectedSize?.height?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+        val height = hostTarget?.height?.toInt() ?: selectedSize?.height?.toInt() ?: options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
             else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }
             ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).takeIf { it > 0 } ?: kind.height
-        val bounds = timelineTarget?.let { WidgetConfigPreview.timelineBounds(this, width, height) }
+        val bounds = hostTarget?.let { WidgetConfigPreview.timelineBounds(this, width, height) }
         val renderWidth = bounds?.first ?: minOf(width, maxWidth.coerceAtLeast(100), 420)
         val renderHeight = bounds?.second ?: height.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
         // Render at the actual host's dp budget, then uniformly scale only the
         // resulting picture to fit this screen. Never reflow to the preview box.
         val previewWidth: Int
         val previewHeight: Int
-        if (timelineTarget != null) {
+        if (hostTarget != null) {
             val scale = minOf(1f, minOf(maxWidth.coerceAtLeast(100), 420).toFloat() / renderWidth, 320f / renderHeight)
             previewWidth = (renderWidth * scale).toInt().coerceAtLeast(1)
             previewHeight = (renderHeight * scale).toInt().coerceAtLeast(1)
-            body.addView(text(TimelineHostSizing.description(options, landscape, renderWidth, renderHeight,
-                resources.configuration.fontScale, timelineTarget), 12f).apply {
+            if (kind == WidgetKind.TIMELINE) body.addView(text(TimelineHostSizing.description(options, landscape, renderWidth, renderHeight,
+                resources.configuration.fontScale, hostTarget), 12f).apply {
                 setTextColor(SalahPalette.muted(this@WidgetConfigActivity))
                 setTextIsSelectable(true)
             })
@@ -178,7 +180,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         val preview = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Widget appearance preview"
-            if (timelineTarget != null) foreground = android.graphics.drawable.GradientDrawable().apply {
+            if (hostTarget != null) foreground = android.graphics.drawable.GradientDrawable().apply {
                 setColor(android.graphics.Color.TRANSPARENT)
                 setStroke(dp(1).coerceAtLeast(1), SalahPalette.outline(this@WidgetConfigActivity))
                 cornerRadius = dp(24).toFloat()
@@ -233,8 +235,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         body.addView(typography)
         body.addView(text("Text still fits automatically when the widget is resized.", 12f))
         body.addView(text("Content", 18f))
+        if (kind == WidgetKind.RAMADAN) {
+            body.addView(text("Fasting times stay visible year-round. After Iftar, the widget shows tomorrow’s times when available.", 14f))
+        }
         if (kind != WidgetKind.STRIP) toggle("Show mosque name", appearance.showMosque) { appearance = appearance.copy(showMosque = it) }
-        if (kind == WidgetKind.UPCOMING || kind == WidgetKind.SQUARE || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE)
+        if (kind in listOf(WidgetKind.UPCOMING, WidgetKind.SQUARE, WidgetKind.HUB, WidgetKind.TIMELINE, WidgetKind.RAMADAN))
             toggle("Show live countdown when available", appearance.showCountdown) { appearance = appearance.copy(showCountdown = it) }
         if (kind == WidgetKind.DAILY || kind == WidgetKind.STRIP || kind == WidgetKind.HUB || kind == WidgetKind.TIMELINE)
             toggle("Dim passed prayers", appearance.dimPast) { appearance = appearance.copy(dimPast = it) }
@@ -343,7 +348,7 @@ internal object WidgetConfigPreview {
 
     fun render(context: Context, kind: WidgetKind, snapshot: WidgetSnapshot, widthDp: Int, heightDp: Int,
         appearance: WidgetAppearance): Bitmap? = safely {
-        val (boundedWidth, boundedHeight) = if (kind == WidgetKind.TIMELINE)
+        val (boundedWidth, boundedHeight) = if (kind == WidgetKind.TIMELINE || kind == WidgetKind.RAMADAN)
             timelineBounds(context, widthDp, heightDp)
         else widthDp.coerceIn(72, 420) to heightDp.coerceIn(72, if (kind == WidgetKind.HUB) 480 else 320)
         val density = context.resources.displayMetrics.density

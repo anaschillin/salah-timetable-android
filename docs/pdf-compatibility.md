@@ -14,11 +14,11 @@ These adapters were ported from the MIT-licensed [`home-assistant-salah-timetabl
 
 ## Column names
 
-The app uses **Suhoor ends** for the published fasting cutoff. Existing approved timetables keep their original values and need no reimport. The time remains separate from Fajr.
+The app uses **Suhoor** for the published fasting cutoff. Existing approved timetables keep their original values and need no reimport. The time remains separate from Fajr.
 
 | Generic PDF heading | App field |
 | --- | --- |
-| Suhoor, Suhur, Sehri or Sahri, optionally followed by End or Ends | Suhoor ends |
+| Suhoor, Suhur, Sehri or Sahri, optionally followed by End or Ends | Suhoor |
 | Iftar or Iftaar | Iftar |
 | Dhuhr, Zuhr or Zohar with a start or congregation heading | Dhuhr begins or Dhuhr Jamaat |
 | Asr or Asar, Maghrib or Magrib, Isha or Esha with a start or congregation heading | Corresponding prayer beginning or Jamaat |
