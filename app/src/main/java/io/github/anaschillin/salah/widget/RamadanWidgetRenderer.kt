@@ -78,23 +78,24 @@ internal object RamadanWidgetRenderer {
             else -> iftar
         }
         val inlineClock = layout.clock && !layout.stacked && !layout.footer
-        val header = inner - (if (layout.refresh) 48 else 0) - (if (inlineClock) 8 else 0)
+        val header = inner - if (layout.refresh) 48 else 0
+        val rowWidth = header - if (inlineClock) 8 else 0
         val dateHeight = when {
             !layout.mosque -> layout.header.toFloat()
             layout.header >= 48 -> 22f
             else -> 17f
         }
         val dateWidth = when {
-            shortFallback -> header * .54f
-            !inlineClock -> header
-            else -> header * .48f
+            shortFallback -> rowWidth * .54f
+            !inlineClock -> rowWidth
+            else -> rowWidth * .48f
         }
         val dateText = if (!layout.stacked && width < 200) data.date else date
         val dateSize = fit(dateText, dateWidth, dateHeight, 17)
         text(R.id.widget_date, dateText, dateSize, colors.muted)
         views.setContentDescription(R.id.widget_date, date)
         if (layout.mosque) {
-            val nameSize = fit("Ag", dateWidth, layout.header - dateHeight, 20, true)
+            val nameSize = fit("Ag", header, layout.header - dateHeight, 20, true)
             text(R.id.widget_mosque, snapshot.mosque, nameSize, colors.ink)
         }
         views.setViewPadding(R.id.fasting_header, 0, 0, 0, px(layout.gap))
@@ -108,7 +109,7 @@ internal object RamadanWidgetRenderer {
             val clockSize = when {
                 layout.footer -> fit(sample, inner, 28f, 22, bold = true)
                 layout.stacked -> fit(sample, inner, 21f, 17)
-                else -> fit(sample, header * .48f, layout.header.toFloat(), 19)
+                else -> fit(sample, rowWidth * .48f, dateHeight, 19)
             }
             views.setTextColor(clockId, colors.accent)
             views.setTextViewTextSize(clockId, TypedValue.COMPLEX_UNIT_SP, clockSize.coerceAtLeast(4f))

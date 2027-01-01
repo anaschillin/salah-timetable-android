@@ -167,6 +167,23 @@ class RamadanWidgetVisualTest {
         }
     }
 
+    @Test fun standardHeaderGivesTheMosqueItsOwnLineWithoutDroppingTheCountdown() {
+        val sample = data(at = "14:03:14", name = "Sample Central Mosque")
+        for ((w, h) in listOf(330 to 150, 360 to 162, 380 to 199)) {
+            val root = render("standard-$w", w, h, sample)
+            root.checkPair("05:14", "17:27")
+            val name = root.findViewById<TextView>(R.id.widget_mosque)
+            assertEquals(0, name.layout.getEllipsisCount(0))
+            assertTrue(name.textSize >= 18 * context.resources.displayMetrics.density)
+            assertEquals("Fri 20 Feb", root.value(R.id.widget_date))
+            assertTrue(root.visible(R.id.fasting_clock))
+            assertFalse(root.visible(R.id.fasting_footer_clock))
+            val date = root.findViewById<TextView>(R.id.widget_date)
+            val clock = root.findViewById<Chronometer>(R.id.fasting_clock)
+            assertTrue(date.right + 8 * context.resources.displayMetrics.density <= clock.left)
+        }
+    }
+
     @Test fun resizingAndLosingAccessStopTheOldCountdownAndReleaseItsSpace() {
         val sample = data("05:13")
         val root = render("tall-before", 392, 224, sample)
@@ -251,6 +268,7 @@ class RamadanWidgetVisualTest {
                 root.checkPair("5:12 am", "5:27 pm")
                 assertFalse(root.visible(R.id.widget_mosque))
                 assertFalse(root.visible(R.id.fasting_clock))
+                assertFalse(root.findViewById<View>(R.id.fasting_footer_clock)?.visibility == View.VISIBLE)
                 assertTrue(root.value(R.id.widget_date).contains("21 Feb"))
             }
             val tomorrow = render("tall-tomorrow", 392, 224, sample,
@@ -269,10 +287,15 @@ class RamadanWidgetVisualTest {
             putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(SizeF(360f, 162f)))
         }
         val responsive = WidgetUpdater.sizedViews(context, WidgetKind.RAMADAN, snap, options, midnight)
-        val selected = RemoteViews::class.java.getDeclaredMethod("getRemoteViewsToApply",
+        val select = RemoteViews::class.java.getDeclaredMethod("getRemoteViewsToApply",
             android.content.Context::class.java, SizeF::class.java)
-            .invoke(responsive, context, SizeF(286f, 64f)) as RemoteViews
-        render("resized", 286, 64, snap, views = selected).checkPair("05:14", "17:27")
+        fun selected(w: Int, h: Int) = select.invoke(responsive, context, SizeF(w.toFloat(), h.toFloat())) as RemoteViews
+        render("resized", 286, 64, snap, views = selected(286, 64)).checkPair("05:14", "17:27")
+        // The host may keep the original dimensions while it switches to a much taller slot.
+        val tall = render("resized-tall", 392, 224, snap, views = selected(392, 224))
+        tall.checkPair("05:14", "17:27")
+        assertTrue(tall.visible(R.id.fasting_footer_clock))
+        assertFalse(tall.visible(R.id.fasting_clock))
         val preview = requireNotNull(WidgetConfigPreview.render(context, WidgetKind.RAMADAN, snap, 360, 64, midnight))
         assertEquals((64 * context.resources.displayMetrics.density).toInt(), preview.height)
         preview.recycle()
