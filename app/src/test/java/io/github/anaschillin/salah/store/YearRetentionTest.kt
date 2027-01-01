@@ -89,7 +89,7 @@ class YearRetentionTest {
         }
     }
 
-    private fun annualPdf(pages: List<String>): Timetable {
+    private fun annualPdf(pages: List<String>): ByteArray {
         // Generate all 14 pages in memory. Never bundle an actual mosque PDF.
         PDFBoxResourceLoader.init(context)
         val bytes = ByteArrayOutputStream()
@@ -111,15 +111,18 @@ class YearRetentionTest {
             }
             pdf.save(bytes)
         }
-        val data = bytes.toByteArray()
-        return PdfTimetableParser.parse(PdfTextExtractor.extract(context, data), TextTableParser.sha256(data))
+        return bytes.toByteArray()
     }
+
+    private fun parseAnnual(data: ByteArray) =
+        PdfTimetableParser.parse(PdfTextExtractor.extract(context, data), TextTableParser.sha256(data))
 
     @Test fun secondAnnualLayoutKeepsBothPrimaryYearsAndIsolatesMissingJamaatOnWidgets() {
         val calendars = PublishedPdfLayoutsTest()
         val first = PdfTimetableParser.parse(calendars.aAnnual(2026), "a".repeat(64))
         val next = PdfTimetableParser.parse(calendars.aAnnual(2027), "b".repeat(64))
-        val second = annualPdf(calendars.bMarchConflict())
+        val data = annualPdf(calendars.bMarchConflict())
+        val second = parseAnnual(data)
         withDb { db ->
             db.approve(first, name, zone)
             db.approve(next, name, zone, db.saved().review(next, name, zone), addOnly = true)
@@ -138,6 +141,7 @@ class YearRetentionTest {
             val saved = requireNotNull(db.load())
             assertEquals(second.rows, saved.rows)
             assertEquals(second.sources, saved.sources)
+            assertEquals(TextTableParser.sha256(data), saved.sourceHash)
             assertNotNull(PublishedPdfLayouts.sourceNotice(saved))
             val now = Instant.parse("2027-03-28T11:00:00Z")
             val snapshot = WidgetSnapshot.create(saved, away.name, zone, now, true)
@@ -157,7 +161,8 @@ class YearRetentionTest {
 
     @Test fun migratedMosqueAAcceptsNextAnnualPdfThroughAndroidExtractor() {
         makeV1(false)
-        val incoming = annualPdf(PublishedPdfLayoutsTest().aAnnual(2027))
+        val data = annualPdf(PublishedPdfLayoutsTest().aAnnual(2027))
+        val incoming = parseAnnual(data)
         assertEquals(365, incoming.rows.size)
         assertEquals(january, incoming.start)
         assertEquals("mosque_a_annual_v1", incoming.layout)
