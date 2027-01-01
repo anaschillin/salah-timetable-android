@@ -12,4 +12,6 @@
     <string name="widget_hub_description">Next Salah and Jamaat, daily timetable and optional dashboard sections.</string>
     <string name="widget_timeline_name">My Mosque</string>
     <string name="widget_timeline_description">Prayer timeline with Beginning, Jamaat, or both published times.</string>
+    <string name="widget_ramadan_name">Ramadan · Suhoor and Iftar</string>
+    <string name="widget_ramadan_description">Suhoor and Iftar from your timetable with a countdown to the next time.</string>
 </resources>

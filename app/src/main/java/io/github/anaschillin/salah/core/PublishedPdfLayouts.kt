@@ -31,6 +31,13 @@ object PublishedPdfLayouts {
 
     private fun fail(message: String): Nothing = throw UnrecognisedTimetable(message)
     private fun compact(text: String) = text.replace('’', '\'').replace("Jumu?ah", "Jumu'ah").replace("Sun-\nrise", "Sunrise").replace(Regex("\\s+"), "")
+    // Match the full inspected signatures. Only the fasting name may vary in its known slot.
+    private fun fastingHeadersA(template: String) = TimetableColumn.SUHOOR_END.names.map { name ->
+        compact(template.replace("Sehri Ends", "$name Ends"))
+    }.toSet()
+    private val annualHeadersA = fastingHeadersA(HEADER_A)
+    private val monthlyHeadersA = fastingHeadersA(HEADER_A_MONTHLY)
+
     private fun date(month: Int, year: Int, day: Int): LocalDate = try { LocalDate.of(year, month, day) }
         catch (_: Exception) { fail("Invalid published calendar date") }
     private fun year(year: Int) { if (year !in 1900..2199) fail("Unsupported calendar year") }
@@ -65,7 +72,7 @@ object PublishedPdfLayouts {
     private fun time(value: Int): LocalTime = LocalTime.of(value / 60, value % 60)
     private fun mappingA(day: LocalDate, t: List<Int>): DayRow {
         val times = mutableMapOf(
-            PrayerField.SEHRI_END to time(t[0]),
+            TimetableColumn.SUHOOR_END.field to time(t[0]),
             PrayerField.FAJR_BEGIN to time(t[1]),
             PrayerField.SUNRISE to time(t[2]),
             PrayerField.DHUHR_BEGIN to time(t[4]),
@@ -122,8 +129,7 @@ object PublishedPdfLayouts {
             val firstRow = lines.indexOfFirst { rowA.matches(it.trim()) }
             if (firstRow <= marker.single()) fail("Mosque A table header is incomplete")
             val actualHeader = compact(lines.subList(marker.single() + 1, firstRow).joinToString("\n"))
-            val expectedHeader = compact(HEADER_A)
-            if (actualHeader != expectedHeader && actualHeader != expectedHeader.removePrefix("Date")) {
+            if (actualHeader !in annualHeadersA && "Date$actualHeader" !in annualHeadersA) {
                 fail("Mosque A column headings are not supported")
             }
             rows += rowsA(lines, m, yr, false)
@@ -146,7 +152,7 @@ object PublishedPdfLayouts {
             lastYear = y; lastMonth = m
             val lines = page.lines().map(String::trim).filter(String::isNotBlank)
             val firstRow = lines.indexOfFirst { rowA.matches(it) }
-            if (firstRow < 2 || lines.first() != MOON_NOTE || compact(lines.subList(1, firstRow).joinToString("\n")) != compact(HEADER_A_MONTHLY)) {
+            if (firstRow < 2 || lines.first() != MOON_NOTE || compact(lines.subList(1, firstRow).joinToString("\n")) !in monthlyHeadersA) {
                 fail("Mosque A monthly table header is not recognised")
             }
             val lastRow = lines.indexOfLast { rowA.matches(it) }
@@ -169,6 +175,12 @@ object PublishedPdfLayouts {
     private const val B_SEHRI0 = "DATE SEHRI FAJR ZOHAR ASAR MAGRIB ISHA"
     private const val B_SEHRI1 = "DATE DAY ISLAMIC END START JAMAAT SUNRISE START JAMAAT START JAMAAT START START JAMAAT"
     private const val B_FEB1 = "DATE DAY ISLAMIC SEHRI START JAMAAT SUNRISE START JAMAAT START JAMAAT START START JAMAAT"
+    private val fastingHeadersB = TimetableColumn.SUHOOR_END.names.map { name ->
+        listOf(B_SEHRI0.replace("SEHRI", name.uppercase(Locale.ROOT)), B_SEHRI1)
+    }
+    private val februaryHeadersB = TimetableColumn.SUHOOR_END.names.map { name ->
+        listOf(B_PLAIN0, B_FEB1.replace("SEHRI", name.uppercase(Locale.ROOT)))
+    }
     private val rowB = Regex("^((?:[0-9]{1,2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{1,2},?\\s*(?:…|\\.{3})|May (?:…|\\.{3}))) (Mon|Tue|Wed|Thu|Fri|Sat|Sun|$B_FRI) ([0-9]{1,2}) (.+)$")
     private val bMonthTitle = Regex("(${Month.entries.joinToString("|") { it.getDisplayName(TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH) }}) ([0-9]{4})")
     private fun clockB(value: String, col: Int): Int {
@@ -183,7 +195,7 @@ object PublishedPdfLayouts {
         return hour * 60 + m
     }
     private fun mappingB(day: LocalDate, values: List<Int?>): DayRow {
-        val fields = listOf(PrayerField.SEHRI_END, PrayerField.FAJR_BEGIN, PrayerField.FAJR_JAMAAT,
+        val fields = listOf(TimetableColumn.SUHOOR_END.field, PrayerField.FAJR_BEGIN, PrayerField.FAJR_JAMAAT,
             PrayerField.SUNRISE, PrayerField.DHUHR_BEGIN, PrayerField.DHUHR_JAMAAT,
             PrayerField.ASR_BEGIN, PrayerField.ASR_JAMAAT, PrayerField.MAGHRIB_BEGIN,
             PrayerField.ISHA_BEGIN, PrayerField.ISHA_JAMAAT)
@@ -205,13 +217,14 @@ object PublishedPdfLayouts {
             if (!page.contains(B_SITE) || titles != listOf(title, title)) fail("Mosque B monthly page identity does not match")
             val lines = page.lines().map(String::trim).filter(String::isNotBlank)
             if (lines.size < 11) fail("Mosque B monthly header is incomplete")
-            val hasSehri = m in 2..5
-            val headings = when (m) {
-                2 -> listOf(B_PLAIN0, B_FEB1)
-                in 3..5 -> listOf(B_SEHRI0, B_SEHRI1)
-                else -> listOf(B_PLAIN0, B_PLAIN1)
+            val hasSuhoor = m in 2..5
+            val headings = lines.slice(9..10)
+            val recognised = when (m) {
+                2 -> headings in februaryHeadersB
+                in 3..5 -> headings in fastingHeadersB
+                else -> headings == listOf(B_PLAIN0, B_PLAIN1)
             }
-            if (lines.slice(9..10) != headings) fail("Mosque B printed column headings differ")
+            if (!recognised) fail("Mosque B printed column headings differ")
             val count = date(m, 2026, 1).lengthOfMonth()
             if (lines.size < 11 + count + 5) fail("Incomplete Mosque B month")
             val monthRows = lines.drop(11).take(count)
@@ -244,10 +257,10 @@ object PublishedPdfLayouts {
                     fail("Mosque B published date or weekday mismatch")
                 }
                 val raw = match.groupValues[4].trim().split(Regex("\\s+"))
-                if (raw.size != if (hasSehri) 11 else 10) fail("Mosque B row has wrong number of time cells")
-                val valueList = raw.mapIndexed { i, value -> clockB(value, if (hasSehri) i else i + 1) }
+                if (raw.size != if (hasSuhoor) 11 else 10) fail("Mosque B row has wrong number of time cells")
+                val valueList = raw.mapIndexed { i, value -> clockB(value, if (hasSuhoor) i else i + 1) }
                 if (!(0 until valueList.lastIndex).all { valueList[it] <= valueList[it + 1] }) fail("Mosque B daily times are out of order")
-                rows += mappingB(day, if (hasSehri) valueList.map { it } else listOf(null) + valueList.map { it })
+                rows += mappingB(day, if (hasSuhoor) valueList.map { it } else listOf(null) + valueList.map { it })
             }
         }
         return Timetable(rows, hash, layout = "mosque_b_annual_v1")

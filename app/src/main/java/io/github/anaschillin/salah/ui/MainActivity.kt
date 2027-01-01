@@ -74,6 +74,7 @@ class MainActivity : AppCompatActivity() {
     private val tick = object : Runnable {
         override fun run() {
             if (destination == AppDestination.TODAY) dashboard?.tick()
+            if (destination == AppDestination.TIMETABLE) browser?.tick()
             handler.postDelayed(this, 1000L)
         }
     }
@@ -253,6 +254,12 @@ class MainActivity : AppCompatActivity() {
                 { choosePdf() }, { confirmErase() }, if (loadFailed) ::retryLoading else null).view(), table != null)
             AppDestination.IMPORT -> shell.show(target, newScroll(), table != null)
         }
+    }
+
+    internal fun openFastingTimetable(date: java.time.LocalDate, seasonal: Boolean) {
+        if (active == null) return
+        showDestination(AppDestination.TIMETABLE)
+        browser?.openFasting(date, seasonal)
     }
 
     private fun showHome() {

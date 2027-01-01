@@ -28,7 +28,8 @@ internal fun WidgetSnapshot.forHostClock(jamaatMinutes: Int? = null): WidgetSnap
     val sample = requireNotNull(mosqueWidget).jamaat.now
     if (jamaatMinutes != null) assertEquals(sample.plusSeconds(jamaatMinutes * 60L), jamaatTarget)
     val offset = System.currentTimeMillis() - sample.toEpochMilli()
-    return copy(jamaatTarget = jamaatTarget?.plusMillis(offset), beginningTarget = beginningTarget?.plusMillis(offset))
+    return copy(jamaatTarget = jamaatTarget?.plusMillis(offset), beginningTarget = beginningTarget?.plusMillis(offset),
+        fasting = fasting?.let { it.copy(target = it.target?.plusMillis(offset)) })
 }
 
 internal fun assertClock(root: View, id: Int, snapshot: WidgetSnapshot, minutes: Int, beginning: Boolean = false) {

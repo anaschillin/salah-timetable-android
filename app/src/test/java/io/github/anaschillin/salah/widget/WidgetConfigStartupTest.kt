@@ -82,6 +82,7 @@ class WidgetConfigStartupTest {
                     WidgetKind.STRIP -> R.layout.widget_jamaat_strip
                     WidgetKind.HUB -> R.layout.widget_hub
                     WidgetKind.TIMELINE -> R.layout.widget_timeline
+                    WidgetKind.RAMADAN -> R.layout.widget_ramadan
                 }
             }
             shadowOf(manager).addBoundWidget(id, info)

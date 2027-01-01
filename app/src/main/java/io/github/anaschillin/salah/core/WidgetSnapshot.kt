@@ -25,6 +25,7 @@ data class WidgetSnapshot(
     val coverage: TimetableCoverage? = null,
     val jamaatTarget: Instant? = null,
     val beginningTarget: Instant? = null,
+    val fasting: FastingWidgetModel? = null,
 ) {
 
     data class EventDisplay(val name: String, val time: String, val date: String?)
@@ -34,10 +35,11 @@ data class WidgetSnapshot(
         val beginningState: RowState = RowState.NORMAL)
 
     /** Timeline progress is sampled periodically. Native countdowns need no minute alarm. */
-    fun nextRefresh(now: Instant, mosqueWidgetPlaced: Boolean = false): Instant? {
+    fun nextRefresh(now: Instant, mosqueWidgetPlaced: Boolean = false, fastingWidgetPlaced: Boolean = false): Instant? {
         val quarter = if (mosqueWidgetPlaced && mosqueWidget?.let { it.jamaat.valid || it.beginning.valid } == true)
             now.plusSeconds(15 * 60) else null
-        return listOfNotNull(nextBoundary, quarter).filter { it.isAfter(now) }.minOrNull()
+        val fastingBoundary = if (fastingWidgetPlaced) fasting?.target else null
+        return listOfNotNull(nextBoundary, quarter, fastingBoundary).filter { it.isAfter(now) }.minOrNull()
     }
 
     companion object {
@@ -128,7 +130,9 @@ data class WidgetSnapshot(
                 mosqueWidget = MosqueWidgetModel.create(table, zone, now, use24Hour),
                 coverage = TimetableCoverage.noticeFor(table, today)?.takeIf { it.ended },
                 jamaatTarget = live.nextJamaat?.event?.at?.toInstant(),
-                beginningTarget = live.nextBeginning?.event?.at?.toInstant())
+                beginningTarget = live.nextBeginning?.event?.at?.toInstant(),
+                fasting = day?.let { FastingWidgetModel.create(it, DashboardLogic.rowForDate(table, tomorrow),
+                    zone, now, use24Hour) })
         }
     }
 }

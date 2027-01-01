@@ -6,6 +6,38 @@ package io.github.anaschillin.salah.core
  * Layout constants must match the RemoteViews templates.
  */
 object WidgetLayoutPolicy {
+    // Keep a one-row alternative even if a host reports only its larger size.
+    val fastingBreakpoints = listOf(140 to 60, 140 to 128, 210 to 64, 280 to 64,
+        320 to 74, 240 to 114, 280 to 140, 360 to 150, 320 to 200, 420 to 220)
+
+    data class Fasting(
+        val stacked: Boolean, val inset: Int, val vertical: Int, val refresh: Boolean,
+        val mosque: Boolean, val clock: Boolean, val header: Int, val gap: Int,
+        val cellWidth: Float, val cellHeight: Float
+    )
+
+    fun fasting(width: Int, height: Int, mosque: Boolean, clock: Boolean): Fasting {
+        val stacked = width < 220 && height >= 120
+        val inset = if (width < 220) 8 else 12
+        val vertical = when { height < 72 -> 5; height < 140 -> 8; else -> 10 }
+        val refresh = !stacked && width >= 258 && height >= 138
+        val name = mosque && if (stacked) height >= 180 else width >= 220 && height >= 106
+        val countdown = clock && if (stacked) height >= 144 else width >= 220
+        val header = when {
+            refresh -> 48
+            name -> 36
+            height >= 110 -> 20
+            height >= 72 -> 16
+            else -> 14
+        }
+        val gap = if (height >= 100) 4 else 2
+        val inner = width - 2 * inset
+        val body = height - 2 * vertical - header - gap - if (stacked && countdown) 22 else 0
+        return Fasting(stacked, inset, vertical, refresh, name, countdown, header, gap,
+            (if (stacked) inner.toFloat() else (inner - 4) / 2f) - 6f,
+            if (stacked) (body - 4) / 2f else body.toFloat())
+    }
+
     data class Upcoming(
         val compact: Boolean,
         val showRefresh: Boolean,
