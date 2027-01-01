@@ -1,6 +1,8 @@
 package io.github.anaschillin.salah.ui
 
+import android.content.ComponentName
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Insets
 import android.graphics.Rect
 import android.os.Looper
@@ -8,6 +10,7 @@ import android.view.DisplayCutout
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -16,7 +19,12 @@ import io.github.anaschillin.salah.core.PdfTimetableParser
 import io.github.anaschillin.salah.core.TextTableParser
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
 import io.github.anaschillin.salah.store.TimetableDb
+import io.github.anaschillin.salah.widget.RamadanWidget
+import io.github.anaschillin.salah.widget.WidgetAppearance
+import io.github.anaschillin.salah.widget.WidgetKind
+import io.github.anaschillin.salah.widget.WidgetUpdater
 import java.io.File
+import java.time.Instant
 import java.time.ZoneId
 import org.junit.After
 import org.junit.Assert.*
@@ -57,6 +65,25 @@ class Android16ReleaseTest {
             activity.onBackPressedDispatcher.onBackPressed()
             assertTrue(texts(root).any { it.text == "Choose PDF" })
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun ramadanProviderDisplaysTheSavedSehriColumnAsSuhoor() {
+        val receiver = app.packageManager.getReceiverInfo(ComponentName(app, RamadanWidget::class.java),
+            PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong()))
+        assertFalse(receiver.exported)
+        assertEquals(R.xml.widget_ramadan_info, receiver.metaData.getInt("android.appwidget.provider"))
+        val input = PdfTimetableParser.parse(listOf(
+            "Date | Sehri Ends | Fajr Begins | Maghrib Begins | Iftar\n" +
+                "2026-02-20 | 05:14 | 05:22 | 17:24 | 17:27"), "a".repeat(64))
+        val db = TimetableDb(app)
+        try { db.approve(input, "Sample Mosque", ZoneId.of("Europe/London")) } finally { db.close() }
+        val snapshot = WidgetUpdater.loadSnapshot(app, Instant.parse("2026-02-20T08:00:00Z"), trackRefresh = false)
+        val root = WidgetKind.RAMADAN.views(app, snapshot, 330, 150, WidgetAppearance()).apply(app, FrameLayout(app))
+        assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_events).visibility)
+        assertEquals("Suhoor", root.findViewById<TextView>(R.id.fasting_suhoor_label).text.toString())
+        assertEquals("05:14", root.findViewById<TextView>(R.id.fasting_suhoor_time).text.toString())
+        assertEquals("Iftar", root.findViewById<TextView>(R.id.fasting_iftar_label).text.toString())
+        assertEquals("17:27", root.findViewById<TextView>(R.id.fasting_iftar_time).text.toString())
     }
 
     @Test fun systemBarsCutoutAndKeyboardUseTheLargestInsetOnEachEdge() {

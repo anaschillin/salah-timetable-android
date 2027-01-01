@@ -6,6 +6,60 @@ package io.github.anaschillin.salah.core
  * Layout constants must match the RemoteViews templates.
  */
 object WidgetLayoutPolicy {
+    // Keep a one-row alternative even if a host reports only its larger size.
+    val fastingBreakpoints = listOf(140 to 60, 140 to 128, 210 to 64, 280 to 64,
+        320 to 74, 240 to 114, 280 to 140, 360 to 150, 320 to 200, 380 to 216, 420 to 220)
+
+    data class Fasting(
+        val stacked: Boolean, val inset: Int, val vertical: Int, val refresh: Boolean,
+        val mosque: Boolean, val clock: Boolean, val footer: Boolean, val header: Int, val gap: Int,
+        val padX: Int, val padY: Int, val cellWidth: Float, val cellHeight: Float
+    )
+
+    fun fasting(width: Int, height: Int, mosque: Boolean, clock: Boolean): Fasting {
+        val stacked = width < 220 && height >= 120
+        val inset = if (width < 220) 8 else 12
+        val vertical = when { height < 72 -> 5; height < 140 -> 8; else -> 10 }
+        val refresh = !stacked && width >= 258 && height >= 138
+        val name = mosque && if (stacked) height >= 180 else width >= 220 && height >= 106
+        val countdown = clock && if (stacked) height >= 144 else width >= 220
+        // Only put the clock below a horizontal pair when at least 96dp remains for the times.
+        val footer = countdown && !stacked && height >= 200
+        val header = when {
+            refresh || (name && height >= 200) -> 48
+            name -> 36
+            height >= 110 -> 20
+            height >= 72 -> 16
+            else -> 14
+        }
+        val gap = if (height >= 100) 4 else 2
+        val inner = width - 2 * inset
+        val bottom = when {
+            footer -> 32 // 28dp clock and 4dp separation
+            stacked && countdown -> 22
+            else -> 0
+        }
+        val body = height - 2 * vertical - header - gap - bottom
+        val slotWidth = if (stacked) inner.toFloat() else (inner - 4) / 2f
+        val slotHeight = if (stacked) (body - 4) / 2f else body.toFloat()
+        // Each slot centres a content-sized outline. Leave the same space for both values
+        // so the text stays aligned when the highlight moves or the clock is hidden.
+        val padX = when {
+            slotWidth < 86 -> 3
+            slotWidth < 128 -> 6
+            else -> (slotWidth * .08f).toInt().coerceAtMost(18)
+        }
+        val padY = when {
+            slotHeight >= 110 -> 8
+            slotHeight >= 88 -> 5
+            slotHeight >= 64 -> 3
+            slotHeight >= 50 -> 2
+            else -> 1
+        }
+        return Fasting(stacked, inset, vertical, refresh, name, countdown, footer, header, gap,
+            padX, padY, slotWidth - 2 * padX, slotHeight - 2 * padY - 1) // 1dp label-to-time gap
+    }
+
     data class Upcoming(
         val compact: Boolean,
         val showRefresh: Boolean,

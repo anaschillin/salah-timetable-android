@@ -101,6 +101,18 @@ def run():
     tap(wait_for("Timetable"))
     wait_for("14 imported dates", contains=True)
     screenshot("02-phone")
+    tap(wait_for("Month"))
+    wait_for("14 published dates · 16 missing", contains=True)
+    tap(wait_for("Fasting"))
+    wait_for("Suhoor", contains=True)
+    # Bring the first published Sunday into view after the uncovered first week.
+    shell("input", "swipe", "525", "1670", "525", "1020", "750")
+    wait_for("Sunday, 8 November 2026", contains=True)
+    screenshot("06-month-fasting")
+    tap(wait_for("Ramadan"))
+    wait_for("No approved dates in a calculated Ramadan", contains=True)
+    tap(wait_for("Days"))
+    wait_for("Jump to month")
     tap(wait_for("Open settings"))
     fingerprint = hashlib.sha256(SAMPLE.read_bytes()).hexdigest()
     wait_for(fingerprint, contains=True, scroll=True)
@@ -117,6 +129,7 @@ def run():
     wait_for("Yesterday")
     screenshot("05-today")
     print("PASS: Android 16 optimized import, 14 dates, saved PDF fingerprint, restart, Back and resize")
+    print("PASS: Monthly fasting table, 16 uncovered dates, unavailable Ramadan and return to Days")
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ python3 scripts/verify_release.py
 
 The unsigned verification APK is `app/build/outputs/apk/release/app-release-unsigned.apk`. It has debugging disabled, uses R8 with optimized defaults and shrinks resources. The release build excludes Bouncy Castle PQC resources and checks that no PQC classes survive optimization. Only Preview includes the update UI, background job and install provider. The one optional PDFBox JPEG 2000 decoder warning is scoped to that image class. The importer still requires selectable text.
 
-The APK checks use build tools 35.0.0 under `ANDROID_HOME`. They check both package IDs and SDK levels, the release debug flag, permissions, update components, DEX content and release resources. The release-source Android 16 tests cover the synthetic text PDF, Back, keyboard and cutout insets, and navigation at phone and tablet widths.
+The APK checks use build tools 35.0.0 under `ANDROID_HOME`. They check both package IDs and SDK levels, the release debug flag, permissions, update components, DEX content and release resources. The release-source Android 16 tests cover the synthetic text PDF, Back, keyboard and cutout insets, and navigation at phone and tablet widths. They also check the Ramadan provider registration and render the saved Suhoor and Iftar values from a synthetic PDF table headed “Sehri Ends”.
 
 ## Optimized emulator check
 
@@ -29,7 +29,7 @@ adb -e install -t app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk
 python3 scripts/release_smoke.py
 ```
 
-The check uses the Android file picker, approves the 14 sample dates, relaunches the app, verifies the source fingerprint and exercises Back and resizing. The CI screenshots contain synthetic data. The signed production package still needs its own installation and import check before distribution.
+The check uses the Android file picker, approves the 14 sample dates, relaunches the app, verifies the source fingerprint and exercises Back and resizing. It also opens Month → Fasting, checks 16 missing November dates and confirms that the November-only sample has no saved dates during calculated Ramadan. The CI screenshots contain synthetic data. The signed production package still needs its own installation and import check before distribution.
 
 ## Owner-managed signing
 

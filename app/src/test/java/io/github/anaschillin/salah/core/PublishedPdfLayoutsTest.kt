@@ -86,6 +86,26 @@ class PublishedPdfLayoutsTest {
         assertEquals("05:00", actual.rows[31].times[PrayerField.SEHRI_END].toString())
         assertNull(actual.rows.first().times[PrayerField.MAGHRIB_JAMAAT])
     }
+    @Test fun knownFastingSpellingsPreserveEveryFieldInPrintedLayouts() {
+        for (pages in listOf(nuneatonPdfBoxSourceOrder(), aMonthly(), bAnnual())) {
+            val original = PdfTimetableParser.parse(pages, hash)
+            val renamed = pages.map { it.replace("Sehri", "Suhoor").replace("SEHRI", "SUHOOR") }
+            val imported = PdfTimetableParser.parse(renamed, hash)
+            assertEquals(original.layout, imported.layout)
+            assertEquals(original.rows, imported.rows)
+            assertEquals("05:00", imported.rows.first { PrayerField.SEHRI_END in it.times }
+                .times[PrayerField.SEHRI_END].toString())
+        }
+    }
+
+    @Test fun fastingAliasesNeverPermitUnreviewedColumnPositionsOrNames() {
+        for (pages in listOf(
+            aAnnual().map { it.replace("Sehri Ends Dawn", "Dawn Suhoor Ends") },
+            aMonthly().map { it.replace("Sehri Ends", "Suhoor Starts") },
+            bAnnual().map { it.replace("SEHRI FAJR", "FAJR SUHOOR") }
+        )) assertThrows(UnrecognisedTimetable::class.java) { PdfTimetableParser.parse(pages, hash) }
+    }
+
     @Test fun rejectsCorruptMonthWithoutTimeGuessing() {
         val bad = aAnnual().toMutableList()
         bad[2] = bad[2].replace("1 Thu", "1 Wed")

@@ -256,7 +256,7 @@ class DashboardLogicTest {
         assertNull(DashboardLogic.nextJamaat(table, zone, Instant.parse("2026-11-07T23:00:00Z")))
     }
 
-    @Test fun missingJamaatDoesNotUseBeginningSunriseSehriOrIftar() {
+    @Test fun missingJamaatDoesNotUseBeginningSunriseSuhoorOrIftar() {
         val onlyBeginnings = DayRow(sunday.date, mapOf(
             PrayerField.FAJR_BEGIN to LocalTime.of(5, 0),
             PrayerField.SUNRISE to LocalTime.of(7, 0),
