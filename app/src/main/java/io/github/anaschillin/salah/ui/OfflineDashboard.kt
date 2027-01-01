@@ -261,7 +261,17 @@ class OfflineDashboard(
             gravity = Gravity.CENTER_VERTICAL
         }
         val name = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        name.addView(text(mosqueName, 20f, ink, true))
+        val selection = activity.masjids?.takeIf { it.all.size > 1 }
+        name.addView(text(if (selection == null) mosqueName else "$mosqueName  ▾", 20f, ink, true))
+        if (selection != null) {
+            val holiday = selection.lastHolidayDay
+            if (holiday != null) name.addView(text("Holiday through $holiday", 13f, green))
+            name.minimumHeight = dp(48)
+            name.gravity = Gravity.CENTER_VERTICAL
+            name.contentDescription = "Change masjid, $mosqueName, ${zone.id}" +
+                (holiday?.let { ", holiday through $it" } ?: "")
+            name.setOnClickListener { activity.openMasjids() }
+        }
         if (zone.rules != ZoneId.systemDefault().rules) name.addView(text(zone.id, 12f, pale))
         horizontal.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         clock = text("", 16f, ink, true).apply { gravity = Gravity.END }

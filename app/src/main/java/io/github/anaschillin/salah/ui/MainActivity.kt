@@ -28,6 +28,8 @@ import io.github.anaschillin.salah.core.UnrecognisedTimetable
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
 import io.github.anaschillin.salah.reminder.TimetableReminder
+import io.github.anaschillin.salah.store.ApprovedMasjid
+import io.github.anaschillin.salah.store.Masjid
 import io.github.anaschillin.salah.store.ImportReview
 import io.github.anaschillin.salah.store.SavedTimetable
 import io.github.anaschillin.salah.store.TimetableDb
@@ -45,6 +47,9 @@ class MainActivity : AppCompatActivity() {
     private val muted by lazy { SalahPalette.muted(this) }
     private val pickPdfCode = 201
     private val addYearCode = 202
+    private val addMasjidCode = 203
+    private var pickerMasjid: Long = 0
+    private var masjidsReturn = AppDestination.TODAY
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) TimetableReminder.refresh(this)
         message(if (granted) "Timetable notifications allowed" else "Timetable notifications are off")
@@ -65,7 +70,9 @@ class MainActivity : AppCompatActivity() {
     private var restoredDay = 0
     private var restoredScroll = 0
     private var importGeneration = 0
-    private var active: Timetable? = null
+    private var approved: ApprovedMasjid? = null
+    private val active get() = approved?.table
+    internal val masjids get() = approved?.selection
     private var loadFailed = false
     private var pending: Timetable? = null
     private var dashboard: OfflineDashboard? = null
@@ -73,6 +80,10 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
+            // No polling of SQLite. Re-read once at the selected masjid's local return boundary.
+            if (destination != AppDestination.IMPORT && masjids?.returnAt?.let { !Instant.now().isBefore(it) } == true) {
+                refreshSelection()
+            }
             if (destination == AppDestination.TODAY) dashboard?.tick()
             if (destination == AppDestination.TIMETABLE) browser?.tick()
             handler.postDelayed(this, 1000L)
@@ -87,17 +98,36 @@ class MainActivity : AppCompatActivity() {
         readApproved()
         shell = AdaptiveAppShell(this, { showDestination(it) }, { openSettings() }, { back() })
         setContentView(shell.root)
-        restoredDay = savedInstanceState?.getInt("today_day") ?: 0
-        restoredScroll = savedInstanceState?.getInt("today_scroll") ?: 0
-        restoredBrowser = savedInstanceState?.getBundle("browser")
+        pickerMasjid = savedInstanceState?.getLong("picker_masjid") ?: 0L
+        masjidsReturn = restoreDestination(savedInstanceState?.getString("masjids_return"), AppDestination.TODAY)
+        val sameMasjid = savedInstanceState?.getLong("active_masjid") == approved?.masjid?.id
+        if (sameMasjid) restoredDay = savedInstanceState?.getInt("today_day") ?: 0
+        if (sameMasjid) restoredScroll = savedInstanceState?.getInt("today_scroll") ?: 0
+        if (sameMasjid) restoredBrowser = savedInstanceState?.getBundle("browser")
         returnDestination = restoreDestination(savedInstanceState?.getString("return_destination"), AppDestination.TODAY)
         val requested = restoreDestination(savedInstanceState?.getString("destination"),
             if (intent.getBooleanExtra(OPEN_SETTINGS, false)) AppDestination.SETTINGS else AppDestination.TODAY)
         showDestination(if (requested == AppDestination.IMPORT) AppDestination.TODAY else requested)
         onBackPressedDispatcher.addCallback(this, pageBack)
+        if (savedInstanceState == null) offerWidgetMasjid(intent)
     }
 
-    companion object { internal const val OPEN_SETTINGS = "open_settings" }
+    companion object {
+        internal const val OPEN_SETTINGS = "open_settings"
+        internal const val REQUEST_MASJID = "request_masjid"
+    }
+
+    // An incoming intent may request a switch, never perform one without a user decision.
+    private fun offerWidgetMasjid(intent: Intent) {
+        val id = intent.getLongExtra(REQUEST_MASJID, 0L)
+        val state = masjids ?: return
+        val chosen = state.all.firstOrNull { it.id == id && it != state.active } ?: return
+        val warning = if (state.returnAt != null) " This will end holiday mode." else ""
+        MaterialAlertDialogBuilder(this).setTitle("Switch to ${chosen.name}?")
+            .setMessage("Today is using ${state.active.name}. The widget is fixed to ${chosen.name}.$warning")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Switch") { _, _ -> selectMasjid(chosen) }.show()
+    }
 
     private fun restoreDestination(value: String?, fallback: AppDestination) =
         AppDestination.entries.firstOrNull { it.name == value } ?: fallback
@@ -109,10 +139,17 @@ class MainActivity : AppCompatActivity() {
             pending = null
             showDestination(importReturn)
         }
-        if (intent.getBooleanExtra(OPEN_SETTINGS, false)) openSettings() else showDestination(AppDestination.TODAY)
+        refreshSelection()
+        if (intent.getBooleanExtra(OPEN_SETTINGS, false)) openSettings() else {
+            showDestination(AppDestination.TODAY)
+            offerWidgetMasjid(intent)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong("picker_masjid", pickerMasjid)
+        outState.putLong("active_masjid", approved?.masjid?.id ?: 0L)
+        outState.putString("masjids_return", masjidsReturn.name)
         outState.putString("destination", destination.name)
         outState.putString("return_destination", returnDestination.name)
         outState.putInt("today_day", dashboard?.selectedOffset ?: restoredDay)
@@ -157,11 +194,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun readApproved() {
         try {
-            active = db.load()
+            approved = db.approved()
             loadFailed = false
         } catch (_: Exception) {
             // A failed database read must never look like an invitation to replace the timetable.
-            active = null
+            approved = null
             loadFailed = true
         }
     }
@@ -178,8 +215,47 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRestart() {
         super.onRestart()
-        // Another instance can approve a file while this empty screen is in the background.
-        if (active == null && destination != AppDestination.IMPORT) retryLoading()
+        if (destination != AppDestination.IMPORT) refreshSelection()
+    }
+
+    private fun refreshSelection() {
+        val previous = masjids
+        val failed = loadFailed
+        readApproved()
+        if (previous != masjids || failed != loadFailed) {
+            resetPages()
+            showDestination(destination)
+            WidgetUpdater.refresh(this)
+        }
+    }
+
+    internal fun openMasjids() {
+        if (masjids == null) return
+        masjidsReturn = destination
+        showDestination(AppDestination.MASJIDS)
+    }
+
+    internal fun selectMasjid(masjid: Masjid, primary: Boolean = false, lastDay: java.time.LocalDate? = null) {
+        changeMasjids { db.select(masjid, primary, lastDay) }
+    }
+
+    internal fun removeMasjid(masjid: Masjid) {
+        changeMasjids(stay = true) { db.remove(masjid) }
+    }
+
+    private fun changeMasjids(stay: Boolean = false, update: () -> Unit) {
+        try {
+            update()
+        } catch (_: Exception) {
+            refreshSelection()
+            message("Could not make that change. Check the saved masjid and try again.")
+            return
+        }
+        readApproved()
+        resetPages()
+        showDestination(if (stay) AppDestination.MASJIDS else AppDestination.TODAY)
+        TimetableReminder.refresh(this)
+        WidgetUpdater.refresh(this)
     }
 
     private fun openSettings() {
@@ -195,6 +271,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun back() {
         when (destination) {
+            AppDestination.MASJIDS -> showDestination(masjidsReturn)
             AppDestination.SETTINGS -> showDestination(returnDestination)
             AppDestination.TIMETABLE -> showDestination(AppDestination.TODAY)
             AppDestination.IMPORT -> {
@@ -208,7 +285,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showDestination(requested: AppDestination) {
-        val target = if (requested == AppDestination.TIMETABLE && active == null) AppDestination.TODAY else requested
+        val target = if (requested in listOf(AppDestination.TIMETABLE, AppDestination.MASJIDS) && active == null) AppDestination.TODAY else requested
         destination = target
         pageBack.isEnabled = target != AppDestination.TODAY
         val table = active
@@ -231,8 +308,8 @@ class MainActivity : AppCompatActivity() {
                             paragraph("PDFs are processed locally. Unsupported layouts are rejected without replacing your saved data.")
                         }
                     } else {
-                        val view = OfflineDashboard(this, table, db.mosqueName() ?: "My Mosque",
-                            db.mosqueZone() ?: ZoneId.systemDefault(), restoredDay)
+                        val view = OfflineDashboard(this, table, checkNotNull(approved).masjid.name,
+                            checkNotNull(approved).masjid.zone, restoredDay)
                         dashboard = view
                         body.addView(view.view())
                     }
@@ -246,10 +323,11 @@ class MainActivity : AppCompatActivity() {
                 val existing = browser
                 val view = if (existing != null) existing.also { it.refresh() }
                     else TimetableBrowserPane(this, requireNotNull(table),
-                        db.mosqueName() ?: "My Mosque", db.mosqueZone() ?: ZoneId.systemDefault(), restoredBrowser)
+                        checkNotNull(approved).masjid.name, checkNotNull(approved).masjid.zone, restoredBrowser)
                         .also { browser = it; restoredBrowser = null }
                 shell.show(target, view.view(), true)
             }
+            AppDestination.MASJIDS -> shell.show(target, MasjidsPane(this, checkNotNull(masjids)).view(), true)
             AppDestination.SETTINGS -> shell.show(target, SettingsPane(this, table, { showAppearancePicker() },
                 { choosePdf() }, { confirmErase() }, if (loadFailed) ::retryLoading else null).view(), table != null)
             AppDestination.IMPORT -> shell.show(target, newScroll(), table != null)
@@ -262,13 +340,17 @@ class MainActivity : AppCompatActivity() {
         browser?.openFasting(date, seasonal)
     }
 
-    private fun showHome() {
+    private fun resetPages() {
         todayScroll = null
         dashboard = null
         browser = null
         restoredBrowser = null
         restoredDay = 0
         restoredScroll = 0
+    }
+
+    private fun showHome() {
+        resetPages()
         showDestination(AppDestination.TODAY)
     }
 
@@ -312,18 +394,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmErase() {
+        val expected = masjids?.all?.singleOrNull()?.saved() ?: return
         MaterialAlertDialogBuilder(this)
             .setTitle("Delete all local Salah data?")
             .setMessage("The approved timetable, mosque information, source fingerprint and display preferences will be deleted from this app. Your original PDF will remain untouched.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Delete") { _, _ ->
                 try {
-                    db.erase()
+                    db.erase(expected)
                     TimetableReminder.refresh(this)
                     getSharedPreferences(OfflineDashboard.PREFS, MODE_PRIVATE).edit().clear().apply()
                     getSharedPreferences(TimetableBrowserActivity.PREFS, MODE_PRIVATE).edit().clear().apply()
                     WidgetAppearance.clear(this)
-                    active = null
+                    approved = null
                     pending = null
                     WidgetUpdater.refresh(this)
                     showHome()
@@ -335,9 +418,11 @@ class MainActivity : AppCompatActivity() {
     }
     internal fun choosePdf() = pickPdf(pickPdfCode)
     internal fun chooseAdditionalYear() = pickPdf(addYearCode)
+    internal fun chooseMasjidPdf() = pickPdf(addMasjidCode)
 
     // Keep the add-only constraint even if Android recreates the activity in the picker.
     private fun pickPdf(requestCode: Int) {
+        pickerMasjid = approved?.masjid?.id ?: 0L
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/pdf"
@@ -347,9 +432,11 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("For this dependency-light prototype; migrate to Activity Result APIs later")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || (requestCode != pickPdfCode && requestCode != addYearCode)) return
+        if (resultCode != RESULT_OK || requestCode !in listOf(pickPdfCode, addYearCode, addMasjidCode)) return
         val uri: Uri = data?.data ?: return
         importReturn = destination
+        val addingMasjid = requestCode == addMasjidCode
+        val targetId = pickerMasjid
         val generation = ++importGeneration
         showDestination(AppDestination.IMPORT)
         heading("Extracting PDF locally")
@@ -360,11 +447,13 @@ class MainActivity : AppCompatActivity() {
                 val digest = TextTableParser.sha256(bytes)
                 val pages = PdfTextExtractor.extract(applicationContext, bytes)
                 val imported = PdfTimetableParser.parse(pages, digest)
-                val saved = db.saved()
+                val saved = if (addingMasjid) SavedTimetable(null, null, emptyMap()) else db.saved()
+                // A picker can remain open while a holiday ends or another screen switches masjids.
+                check(addingMasjid || (saved.masjidId ?: 0L) == targetId)
                 runOnUiThread {
                     if (!isDestroyed && generation == importGeneration) {
                         pending = imported
-                        showReview(imported, saved, addOnly = requestCode == addYearCode)
+                        showReview(imported, saved, addOnly = requestCode == addYearCode, addMasjid = addingMasjid)
                     }
                 }
             } catch (error: Exception) {
@@ -381,10 +470,20 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    internal fun showReview(candidate: Timetable, saved: SavedTimetable, addOnly: Boolean = false) {
+    internal fun showReview(candidate: Timetable, saved: SavedTimetable, addOnly: Boolean = false,
+        addMasjid: Boolean = false) {
         showDestination(AppDestination.IMPORT)
         val year = candidate.start.year
-        heading(if (addOnly) "Add $year timetable" else "Review before approving")
+        heading(when {
+            addMasjid -> "Add masjid"
+            addOnly -> "Add $year timetable"
+            else -> "Review before approving"
+        })
+        if (addMasjid) {
+            paragraph("Choose a distinct name and check the local timezone. Your saved masjids and current selection will stay the same.")
+        } else if (!addOnly && saved.name != null) {
+            paragraph("Updating ${saved.name}. For a different masjid, use Add masjid in Manage masjids.")
+        }
         paragraph("Import is not active yet. Review source coverage and sample times.")
         paragraph("Dates: ${candidate.start} – ${candidate.end}; ${candidate.rows.size} rows")
         paragraph("Missing dates within range: ${candidate.missingDates}; missing daily beginnings: ${candidate.missingBeginnings}")
@@ -408,7 +507,8 @@ class MainActivity : AppCompatActivity() {
                 if (saved.zone != plan.zone) append("Timezone changed from ${saved.zone} to ${plan.zone}.\n")
                 val layout = saved.sources.values.first().layout
                 if (layout != candidate.layout) append("PDF layout changed from $layout to ${candidate.layout}.\n")
-                append("All saved dates will be removed.\n")
+                if ((masjids?.all?.size ?: 0) > 1) append("Only ${saved.name} will lose its saved dates.\n")
+                else append("All saved dates will be removed.\n")
                 append("The new timetable starts on ${candidate.start}.\n")
             }
             append("Add: ${years(plan.added)}\nReplace: ${years(plan.replaced)}\n")
@@ -440,7 +540,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val name = TextInputEditText(this).apply {
-            setText(saved.name ?: "My Mosque")
+            setText(if (addMasjid) "" else saved.name ?: "My Mosque")
             setSingleLine()
             setTextColor(foregroundColor)
             setHintTextColor(muted)
@@ -469,9 +569,13 @@ class MainActivity : AppCompatActivity() {
             val zone = runCatching { ZoneId.of(timezone.text.toString().trim()) }.getOrNull() ?: return null
             return saved.review(candidate, mosque, zone)
         }
+        fun duplicate(plan: ImportReview) = masjids?.all.orEmpty().any {
+            it.id != plan.saved.masjidId && it.name.equals(plan.name, ignoreCase = true)
+        }
         fun updateImpact() {
             val plan = review()
             impact.text = if (plan == null) "Enter a mosque name and valid timezone to review changes."
+            else if (duplicate(plan)) "That name is already saved. Choose a different name."
             else impactFor(plan)
         }
         val watcher = object : TextWatcher {
@@ -483,19 +587,27 @@ class MainActivity : AppCompatActivity() {
         timezone.addTextChangedListener(watcher)
         updateImpact()
         samples()
-        button("Approve and save locally") {
+        button(if (addMasjid) "Approve and add masjid" else "Approve and save locally") {
             val plan = review() ?: run {
                 message("Enter a mosque name (1–100 characters) and a valid timezone, e.g. Europe/London")
                 return@button
             }
+            if (duplicate(plan)) {
+                message("That name is already saved. Choose a different name.")
+                return@button
+            }
             if (!plan.replaceAll && plan.replaced.isEmpty()) {
-                saveApproved(candidate, plan)
+                saveApproved(candidate, plan, addMasjid = addMasjid)
             } else {
                 val dialog = MaterialAlertDialogBuilder(this)
-                    .setTitle(if (plan.replaceAll) "Remove all saved dates?" else "Replace ${plan.year}?")
+                    .setTitle(if (plan.replaceAll) "Remove all dates for ${saved.name}?" else "Replace ${plan.year}?")
                     .setMessage(impact.text)
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton(if (plan.replaceAll) "Remove all and import" else "Replace year") { _, _ ->
+                    .setPositiveButton(when {
+                        !plan.replaceAll -> "Replace year"
+                        (masjids?.all?.size ?: 0) > 1 -> "Replace this masjid"
+                        else -> "Remove all and import"
+                    }) { _, _ ->
                         saveApproved(candidate, plan, removalConfirmed = plan.replaceAll)
                     }
                 if (plan.replaceAll && year !in saved.sources && saved.sources.values.all { it.layout == candidate.layout }) {
@@ -511,16 +623,20 @@ class MainActivity : AppCompatActivity() {
         button("Reject this import", primary = false, action = ::reject)
     }
     private fun saveApproved(table: Timetable, plan: ImportReview, removalConfirmed: Boolean = false,
-        addOnly: Boolean = false) {
-        active = try {
-            db.approve(table, plan.name, plan.zone, plan, removalConfirmed, addOnly)
+        addOnly: Boolean = false, addMasjid: Boolean = false) {
+        try {
+            db.approve(table, plan.name, plan.zone, plan, removalConfirmed, addOnly, addMasjid)
         } catch (_: Exception) {
             message("Save failed. The previous approved timetable is unchanged.")
             return
         }
-        loadFailed = false
+        readApproved()
         pending = null
-        showHome()
+        if (addMasjid) {
+            resetPages()
+            showDestination(AppDestination.MASJIDS)
+            message("${plan.name} saved. Choose it to switch timetables.")
+        } else showHome()
         TimetableReminder.refresh(this)
         WidgetUpdater.refresh(this)
     }

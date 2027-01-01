@@ -46,6 +46,6 @@ Run `gradle --no-daemon -PsignRelease=true :app:assembleRelease` on that machine
 
 ## Before distribution
 
-- Test selecting a trusted local PDF in the optimized app. Check the year, published dates, representative times and fingerprint. Approve, restart and check the saved dates. Reject a second import and verify the first is unchanged.
+- Test selecting a trusted local PDF in the optimized app. Check the year, published dates, representative times and fingerprint. Approve, restart and check the saved dates. Reject a second import and verify the first is unchanged. Validate an in-place upgrade with two approved years. Add a second masjid with overlapping dates and verify isolated switching, deletion and pinned widgets.
 - On Android 16, check system bars, display cutouts, keyboard, widgets and Back on a phone and a tablet. Verify navigation survives a resize and returns from Settings to the prior destination.
 - Complete the [source audit and parser security review](implementation-roadmap.md) before public distribution.

@@ -26,6 +26,7 @@ data class WidgetSnapshot(
     val jamaatTarget: Instant? = null,
     val beginningTarget: Instant? = null,
     val fasting: FastingWidgetModel? = null,
+    val masjidRemoved: Boolean = false,
 ) {
 
     data class EventDisplay(val name: String, val time: String, val date: String?)

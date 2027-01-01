@@ -69,6 +69,44 @@ class WidgetConfigStartupTest {
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
     }
 
+    @Test fun changingMasjidIsStagedAcrossRotationAndCancelLeavesTheOtherWidgetAlone() {
+        val db = TimetableDb(app)
+        val state = try {
+            val table = checkNotNull(db.load())
+            val candidate = Timetable(listOf(table.rows.first()), "b".repeat(64))
+            val zone = ZoneId.of("Europe/London")
+            val plan = io.github.anaschillin.salah.store.SavedTimetable(null, null, emptyMap())
+                .review(candidate, "Second Masjid", zone)
+            db.approve(candidate, "Second Masjid", zone, plan, addMasjid = true)
+            checkNotNull(db.selection())
+        } finally { db.close() }
+        val manager = AppWidgetManager.getInstance(app)
+        val id = 511
+        shadowOf(manager).addBoundWidget(id, AppWidgetProviderInfo().apply {
+            provider = ComponentName(app, WidgetKind.RAMADAN.provider)
+            initialLayout = R.layout.widget_ramadan
+        })
+        WidgetAppearance.save(app, id + 1, WidgetAppearance(masjidId = state.primary.id))
+        val intent = Intent(app, WidgetConfigActivity::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        val controller = Robolectric.buildActivity(WidgetConfigActivity::class.java, intent).setup()
+        try {
+            fun label(value: String) = descendants(controller.get().window.decorView).filterIsInstance<TextView>()
+                .single { it.text.toString() == value }
+            label("Follow active masjid · Test Masjid").performClick()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            val list = dialog.listView
+            assertEquals(3, list.adapter.count)
+            list.performItemClick(list.adapter.getView(2, null, list), 2, 2L)
+            assertEquals("Fixed masjid · Second Masjid", label("Fixed masjid · Second Masjid").text.toString())
+            controller.recreate()
+            assertNotNull(label("Fixed masjid · Second Masjid"))
+            label("Cancel").performClick()
+            assertNull(WidgetAppearance.read(app, id).masjidId)
+            assertEquals(state.primary.id, WidgetAppearance.read(app, id + 1).masjidId)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun allBoundWidgetsOpenSettingsAndAllowThemeChanges() {
         val manager = AppWidgetManager.getInstance(app)
         for ((index, kind) in WidgetKind.entries.withIndex()) {

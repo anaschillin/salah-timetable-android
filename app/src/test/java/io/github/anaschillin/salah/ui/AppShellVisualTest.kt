@@ -202,6 +202,74 @@ class AppShellVisualTest {
         return PdfTimetableParser.parse(pages, (if (year == 2026) "a" else "b").repeat(64))
     }
 
+    @Test fun manageMasjidsKeepsPrimaryAndSwitchesTodayAndTimetable() {
+        fixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val db = TimetableDb(app)
+        try {
+            val activity = controller.get()
+            val root = measure(activity, 360, 780)
+            fun labels() = descendants(root).filterIsInstance<TextView>()
+            fun tap(label: String) {
+                labels().single { it.text.toString() == label }.performClick()
+                measure(activity, 360, 780)
+            }
+            val home = checkNotNull(db.approved())
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            tap("Manage masjids")
+            tap("Add masjid")
+            val picker = shadowOf(activity).nextStartedActivityForResult
+            assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, picker.intent.action)
+            assertEquals("application/pdf", picker.intent.type)
+            val away = "Sample Central Masjid"
+            val sample = Timetable(listOf(DayRow(LocalDate.now(zone),
+                mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(5, 11)))), "b".repeat(64))
+            activity.showReview(sample, io.github.anaschillin.salah.store.SavedTimetable(null, null, emptyMap()),
+                addMasjid = true)
+            val inputs = labels().filterIsInstance<com.google.android.material.textfield.TextInputEditText>()
+            assertTrue(inputs.first().text.isNullOrBlank())
+            inputs.first().setText("sample mosque")
+            tap("Approve and add masjid")
+            assertEquals(1, db.selection()?.all?.size)
+            inputs.first().setText(away)
+            inputs.last().setText(zone.id)
+            measure(activity, 360, 780)
+            render(root, "masjid-approval")
+            tap("Approve and add masjid")
+            assertEquals(home.masjid, db.selection()?.primary)
+            assertEquals(home.masjid, db.selection()?.active)
+            assertEquals(2, db.selection()?.all?.size)
+            assertTrue(labels().any { it.text == "Primary · In use" })
+            assertSettingsHorizontalFit(root)
+            render(root, "masjid-phone")
+            measure(activity, 840, 800)
+            assertSettingsHorizontalFit(root)
+            render(root, "masjid-wide")
+            tap("Use this masjid")
+            assertEquals(away, db.mosqueName())
+            assertEquals(sample.rows, db.load()?.rows)
+            assertEquals(home.table.rows, db.approved(home.masjid.id)?.table?.rows)
+            val header = labels().single { it.text.startsWith(away) }
+            render(root, "masjid-today")
+            (header.parent as View).performClick()
+            measure(activity, 360, 780)
+            assertTrue(labels().any { it.text == "Secondary · In use" })
+            render(root, "masjid-away")
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            root.findViewById<View>(R.id.nav_timetable).performClick()
+            measure(activity, 360, 780)
+            assertTrue(labels().any { away in it.text })
+            root.findViewById<View>(R.id.app_toolbar_action).performClick()
+            tap("Manage masjids")
+            tap("Return to primary")
+            assertEquals(home.masjid, db.selection()?.active)
+            assertEquals(home.table.rows, db.load()?.rows)
+        } finally {
+            controller.pause().stop().destroy()
+            db.close()
+        }
+    }
+
     @Test fun approvalAddsNextYearAndKeepsThisYear() = checkTwoYears(2026, 2027)
 
     @Test fun approvalRestoresThisYearWithoutRemovingNextYear() = checkTwoYears(2027, 2026)

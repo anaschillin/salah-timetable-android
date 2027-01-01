@@ -1,6 +1,7 @@
 package io.github.anaschillin.salah.widget
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -24,6 +25,9 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.radiobutton.MaterialRadioButton
 import io.github.anaschillin.salah.core.WidgetSnapshot
 import io.github.anaschillin.salah.ui.SalahPalette
+import io.github.anaschillin.salah.store.TimetableDb
+import io.github.anaschillin.salah.ui.MainActivity
+import io.github.anaschillin.salah.R
 
 internal enum class WidgetKind(val title: String, val provider: Class<out SalahWidgetProvider>,
     val width: Int, val height: Int) {
@@ -36,8 +40,9 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
     RAMADAN("Ramadan · Suhoor and Iftar", RamadanWidget::class.java, 330, 150);
 
     fun views(context: Context, snapshot: WidgetSnapshot, w: Int, h: Int, appearance: WidgetAppearance, widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID): RemoteViews {
-        snapshot.coverage?.takeIf { it.ended }?.let { return WidgetCoverage.ended(context, it, appearance, w, h) }
-        return when (this) {
+        val view = if (snapshot.masjidRemoved) WidgetCoverage.status(context, snapshot.status, appearance, w, h)
+        else snapshot.coverage?.takeIf { it.ended }?.let { WidgetCoverage.ended(context, it, appearance, w, h) }
+        ?: when (this) {
             DAILY -> WidgetUpdater.dailyViews(context, snapshot, w, h, appearance)
             UPCOMING -> WidgetUpdater.upcomingViews(context, snapshot, w, h, appearance)
             SQUARE -> WidgetUpdater.squareViews(context, snapshot, appearance, w, h)
@@ -46,6 +51,17 @@ internal enum class WidgetKind(val title: String, val provider: Class<out SalahW
             TIMELINE -> TimelineWidgetRenderer.views(context, snapshot, w, h, appearance)
             RAMADAN -> RamadanWidgetRenderer.views(context, snapshot, w, h, appearance)
         }
+        if (appearance.masjidId != null && widgetId > 0) {
+            val intent = if (snapshot.masjidRemoved) Intent(context, WidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            else Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.REQUEST_MASJID, appearance.masjidId)
+            view.setOnClickPendingIntent(R.id.widget_body, PendingIntent.getActivity(context, widgetId,
+                intent.setAction("${context.packageName}.widget.OPEN_MASJID"),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
+        return view
     }
 
     companion object {
@@ -91,7 +107,8 @@ class WidgetConfigActivity : AppCompatActivity() {
                 runCatching { WidgetAppearance.Typography.valueOf(savedInstanceState.getString("typography") ?: "BALANCED") }
                     .getOrDefault(WidgetAppearance.Typography.BALANCED),
                 runCatching { WidgetAppearance.StripContent.valueOf(savedInstanceState.getString("hubDaily") ?: "BOTH") }
-                    .getOrDefault(WidgetAppearance.StripContent.BOTH))
+                    .getOrDefault(WidgetAppearance.StripContent.BOTH),
+                savedInstanceState.getLong("masjidId").takeUnless { it == 0L })
         }
         val scroll = ScrollView(this).apply { setBackgroundColor(SalahPalette.background(this@WidgetConfigActivity)); isFillViewport = true }
         val body = LinearLayout(this).apply {
@@ -190,8 +207,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         previewUnavailable.visibility = View.GONE
         body.addView(preview, LinearLayout.LayoutParams(dp(previewWidth), dp(previewHeight)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         body.addView(previewUnavailable)
-        val snapshot = runCatching { WidgetUpdater.loadSnapshot(applicationContext, trackRefresh = false) }
+        fun loadPreview() = runCatching {
+            WidgetUpdater.loadSnapshot(applicationContext, trackRefresh = false, fixedId = appearance.masjidId)
+        }
             .getOrElse { WidgetSnapshot.create(null, null, null, java.time.Instant.now(), true, loadFailed = true) }
+        var snapshot = loadPreview()
         fun render() {
             val bitmap = WidgetConfigPreview.render(applicationContext, kind, snapshot, renderWidth, renderHeight, appearance)
             preview.setImageBitmap(bitmap)
@@ -199,6 +219,34 @@ class WidgetConfigActivity : AppCompatActivity() {
             previewUnavailable.visibility = if (bitmap == null) View.VISIBLE else View.GONE
         }
         refreshPreview = ::render
+        val db = TimetableDb(applicationContext)
+        val state = try { db.selection() } catch (_: Exception) { null } finally { db.close() }
+        if (state != null || appearance.masjidId != null) {
+            val masjids = state?.all.orEmpty()
+            fun title(): String {
+                val fixed = appearance.masjidId
+                if (fixed == null) return "Follow active masjid · ${state?.active?.name.orEmpty()}"
+                val name = masjids.firstOrNull { it.id == fixed }?.name ?: return "Choose another masjid"
+                return "Fixed masjid · $name"
+            }
+            body.addView(text("Timetable", 18f))
+            lateinit var source: TextView
+            source = SalahPalette.button(this, title(), false) {
+                val choices = listOf("Follow active masjid") + masjids.map { "${it.name} · ${it.zone.id}" }
+                val checked = if (appearance.masjidId == null) 0 else
+                    choices.indices.firstOrNull { it > 0 && masjids[it - 1].id == appearance.masjidId } ?: -1
+                MaterialAlertDialogBuilder(this).setTitle("Widget timetable")
+                    .setSingleChoiceItems(choices.toTypedArray(), checked) { dialog, index ->
+                        appearance = appearance.copy(masjidId = masjids.getOrNull(index - 1)?.id)
+                        source.text = title()
+                        snapshot = loadPreview()
+                        render()
+                        dialog.dismiss()
+                    }.setNegativeButton("Cancel", null).show()
+            }
+            body.addView(source)
+            body.addView(text("A fixed widget keeps its own timetable when you switch masjids or travel.", 14f))
+        }
         body.addView(text("Appearance", 18f))
         val themes = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         val themeIds = WidgetAppearance.Theme.entries.associateWith { View.generateViewId() }
@@ -312,6 +360,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         outState.putInt("hub", appearance.hubModules)
         outState.putString("typography", appearance.typography.name)
         outState.putString("hubDaily", appearance.hubDailyContent.name)
+        outState.putLong("masjidId", appearance.masjidId ?: 0L)
     }
 
     companion object {

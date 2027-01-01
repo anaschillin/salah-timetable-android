@@ -51,14 +51,14 @@ class TimetableBrowserActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         SalahPalette.applySystemBars(this)
         db = TimetableDb(applicationContext)
-        val loaded = try { db.load() } catch (_: Exception) { null }
+        val loaded = try { db.approved() } catch (_: Exception) { null }
         if (loaded == null) {
             Toast.makeText(this, "Import and approve a PDF before browsing its dates", Toast.LENGTH_LONG).show()
             finish()
             return
         }
-        val browser = TimetableBrowserPane(this, loaded, db.mosqueName() ?: "My Mosque",
-            db.mosqueZone() ?: ZoneId.systemDefault(), savedInstanceState?.getBundle("browser"))
+        val browser = TimetableBrowserPane(this, loaded.table, loaded.masjid.name,
+            loaded.masjid.zone, savedInstanceState?.getBundle("browser"))
         pane = browser
         // Keep the old non-exported Activity as a compatible entry point. New
         // navigation embeds the exact same pane in MainActivity.
