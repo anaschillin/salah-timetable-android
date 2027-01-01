@@ -7,7 +7,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * Ports of the *inspected* Mosque A annual/monthly and Mosque B 2026 annual PDF
+ * Ports of the *inspected* Mosque A annual/monthly and Mosque B annual PDF
  * text layouts. These adapters must never infer missing rows or clock values.
  *
  * Source: home-assistant-salah-timetable/parsers/{mosque_a_layout,
@@ -168,6 +168,7 @@ object PublishedPdfLayouts {
         return Timetable(rows, hash, layout = "mosque_a_monthly_v1")
     }
 
+    private const val B_LAYOUT = "mosque_b_annual_v1"
     private const val B_SITE = "www."
     private const val B_FRI = "ﻪﻌﻤﺟ"
     private const val B_PLAIN0 = "DATE FAJR ZOHAR ASAR MAGRIB ISHA"
@@ -181,89 +182,160 @@ object PublishedPdfLayouts {
     private val februaryHeadersB = TimetableColumn.SUHOOR_END.names.map { name ->
         listOf(B_PLAIN0, B_FEB1.replace("SEHRI", name.uppercase(Locale.ROOT)))
     }
+    // The 2027 artwork uses DHUR only on the January table and the Ramadan summary.
+    // Keep other months tied to their own printed two-line signatures.
+    private val january2027 = listOf(B_PLAIN0.replace("ZOHAR", "DHUR"), B_PLAIN1)
     private val rowB = Regex("^((?:[0-9]{1,2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{1,2},?\\s*(?:…|\\.{3})|May (?:…|\\.{3}))) (Mon|Tue|Wed|Thu|Fri|Sat|Sun|$B_FRI) ([0-9]{1,2}) (.+)$")
     private val bMonthTitle = Regex("(${Month.entries.joinToString("|") { it.getDisplayName(TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH) }}) ([0-9]{4})")
-    private fun clockB(value: String, col: Int): Int {
+    private val spaces = Regex("\\s+")
+    private val fridayLabels = setOf(B_FRI, B_FRI.reversed(), "هعمج", "جمعه")
+    private val row2027 = Regex("^(.{1,14}?) (Mon|Tue|Wed|Thu|Fri|Sat|Sun|${fridayLabels.joinToString("|")}) ([0-9]{1,2}) (.+)$")
+
+    private fun checkDateB(cell: String, day: LocalDate) {
+        if (day.year == 2026) {
+            val label = when {
+                cell.all(Char::isDigit) -> {
+                    if (day.dayOfMonth == 1 && day.monthValue != 1) fail("First day needs published month label")
+                    cell.toInt()
+                }
+                day.dayOfMonth != 1 -> fail("Month label found outside first day")
+                cell == "May …" || cell == "May ..." -> if (day.month == Month.MAY) 1 else fail("Unrecognised clipped day label")
+                else -> {
+                    val text = Regex("^([A-Z][a-z]{2}) ([0-9]{1,2}),?\\s*(?:…|\\.{3})$").matchEntire(cell)
+                        ?: fail("Published month/day label not recognised")
+                    if (text.groupValues[1] != day.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)) fail("Wrong month label")
+                    text.groupValues[2].toInt()
+                }
+            }
+            if (label != day.dayOfMonth) fail("Mosque B calendar day does not match")
+            return
+        }
+        // The designer clipped a different amount of text in May and July. Only
+        // accept the actual first-day labels, never complete a missing number.
+        val expected = when {
+            day.dayOfMonth != 1 || day.month == Month.JANUARY -> day.dayOfMonth.toString()
+            day.month == Month.MAY -> "May1…"
+            day.month == Month.JULY -> "Jul1,2…"
+            else -> day.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) + "1,…"
+        }
+        val printed = if (cell.first().isDigit()) cell else cell.replace("...", "…").replace(" ", "")
+        if (printed != expected) fail("Mosque B calendar day does not match")
+    }
+
+    private fun clockB(value: String, field: PrayerField): LocalTime {
         if (!clock12.matches(value)) fail("Invalid Mosque B published time")
         val h = value.substringBefore(':').toInt()
         val m = value.substringAfter(':').toInt()
-        val hour = when {
-            col < 4 -> h % 12
-            col == 4 || col == 5 -> if (h == 1) 13 else if (h in 11..12) h else fail("Unsupported Mosque B noon time")
+        val hour = when (field) {
+            PrayerField.SEHRI_END, PrayerField.FAJR_BEGIN, PrayerField.FAJR_JAMAAT, PrayerField.SUNRISE -> h % 12
+            PrayerField.DHUHR_BEGIN, PrayerField.DHUHR_JAMAAT ->
+                if (h == 1) 13 else if (h in 11..12) h else fail("Unsupported Mosque B noon time")
             else -> h % 12 + 12
         }
-        return hour * 60 + m
+        return LocalTime.of(hour, m)
     }
-    private fun mappingB(day: LocalDate, values: List<Int?>): DayRow {
-        val fields = listOf(TimetableColumn.SUHOOR_END.field, PrayerField.FAJR_BEGIN, PrayerField.FAJR_JAMAAT,
-            PrayerField.SUNRISE, PrayerField.DHUHR_BEGIN, PrayerField.DHUHR_JAMAAT,
-            PrayerField.ASR_BEGIN, PrayerField.ASR_JAMAAT, PrayerField.MAGHRIB_BEGIN,
-            PrayerField.ISHA_BEGIN, PrayerField.ISHA_JAMAAT)
-        return DayRow(day, fields.zip(values).mapNotNull { (field, value) -> value?.let { field to time(it) } }.toMap())
+
+    private val bFields = listOf(PrayerField.FAJR_BEGIN, PrayerField.FAJR_JAMAAT, PrayerField.SUNRISE,
+        PrayerField.DHUHR_BEGIN, PrayerField.DHUHR_JAMAAT, PrayerField.ASR_BEGIN, PrayerField.ASR_JAMAAT,
+        PrayerField.MAGHRIB_BEGIN, PrayerField.ISHA_BEGIN, PrayerField.ISHA_JAMAAT)
+    private val bFastingFields = listOf(TimetableColumn.SUHOOR_END.field) + bFields
+
+    // This edition prints an earlier Jamaat on the day the clocks change. Only
+    // this exact pair may be incomplete. Never infer a corrected time from DST.
+    private val conflictDate = LocalDate.of(2027, 3, 28)
+    private val conflictStart = LocalTime.of(13, 20)
+    private val conflictJamaat = LocalTime.of(12, 40)
+
+    /** The missing field identifies the reviewed exception after a database reopen too. */
+    internal fun sourceNotice(table: Timetable): String? {
+        if (table.sources[conflictDate.year]?.layout != B_LAYOUT) return null
+        val row = table.rows.firstOrNull { it.date == conflictDate } ?: return null
+        if (row.times[PrayerField.DHUHR_BEGIN] != conflictStart || PrayerField.DHUHR_JAMAAT in row.times) return null
+        return "28 March 2027 · Dhuhr Jamaat left blank. The PDF lists Jamaat at $conflictJamaat, " +
+            "before Dhuhr begins at $conflictStart. Please check with the masjid."
     }
+
+    private fun checkedBRow(day: LocalDate, raw: List<String>): DayRow {
+        val fields = if (day.monthValue in 2..5) bFastingFields else bFields
+        if (raw.size != fields.size) fail("Mosque B row has wrong number of time cells")
+        val times = linkedMapOf<PrayerField, LocalTime>()
+        fields.forEachIndexed { i, field -> times[field] = clockB(raw[i], field) }
+        if (day == conflictDate && times[PrayerField.DHUHR_BEGIN] == conflictStart &&
+            times[PrayerField.DHUHR_JAMAAT] == conflictJamaat) {
+            times.remove(PrayerField.DHUHR_JAMAAT)
+        }
+        if (times.values.zipWithNext().any { (a, b) -> a > b }) fail("Mosque B daily times are out of order")
+        return DayRow(day, times)
+    }
+
     fun mosqueBAnnual(pages: List<String>, hash: String): Timetable {
         if (pages.size != 14) fail("Mosque B annual calendar requires 14 pages")
         val cover = pages.first()
-        val years = yearLine.findAll(cover).map { it.groupValues[1] }.toList()
-        if (!cover.contains(B_SITE) || compact(cover).contains("CALENDAR&TIMETABLE").not() || years != listOf("2026")) fail("Mosque B annual cover is not recognised")
-        if (!pages.last().contains("RAMADHAN 2026") || !pages.last().contains("Ramadhan Kareem 1447 AH") || !pages.last().contains(B_SITE)) {
+        val yr = yearLine.findAll(cover).singleOrNull()?.value?.toInt()
+        if (yr == null || yr !in 2026..2027 || B_SITE !in cover || "CALENDAR&TIMETABLE" !in compact(cover)) {
+            fail("Mosque B annual cover is not recognised")
+        }
+        // All 2027 tables carry the same site as the cover. Match it locally,
+        // without looking up a URL or depending on the selected file name.
+        val site = if (yr == 2027) {
+            cover.lineSequence().map { it.trim() }.singleOrNull { it.startsWith(B_SITE) }
+                ?: fail("Mosque B website missing from cover")
+        } else B_SITE
+        val ramadan = pages.last()
+        val hijri = if (yr == 2027) 1448 else 1447
+        if ("RAMADHAN $yr" !in ramadan || "Ramadhan Kareem $hijri AH" !in ramadan || site !in ramadan) {
             fail("Mosque B Ramadan context page is not recognised")
         }
         val rows = mutableListOf<DayRow>()
         for (m in 1..12) {
             val page = pages[m]
             val titles = bMonthTitle.findAll(page).map { it.groupValues[1] to it.groupValues[2] }.toList()
-            val title = Month.of(m).getDisplayName(TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH) to "2026"
-            if (!page.contains(B_SITE) || titles != listOf(title, title)) fail("Mosque B monthly page identity does not match")
-            val lines = page.lines().map(String::trim).filter(String::isNotBlank)
-            if (lines.size < 11) fail("Mosque B monthly header is incomplete")
-            val hasSuhoor = m in 2..5
-            val headings = lines.slice(9..10)
-            val recognised = when (m) {
-                2 -> headings in februaryHeadersB
-                in 3..5 -> headings in fastingHeadersB
+            val title = Month.of(m).getDisplayName(TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH) to yr.toString()
+            // The 2027 title is drawn three times on top of itself. PDFBox may
+            // suppress overlapping copies. Every surviving copy must agree.
+            val copies = if (yr == 2027) 1..3 else 2..2
+            if (site !in page || titles.size !in copies || titles.any { it != title }) {
+                fail("Mosque B monthly page identity does not match")
+            }
+            val lines = page.lines().map { if (yr == 2027) it.trim().replace(spaces, " ") else it.trim() }
+                .filter(String::isNotBlank)
+            val header = lines.indexOfFirst { it.startsWith("DATE ") }
+            if (header !in (if (yr == 2027) 9..11 else 9..9) || header + 1 >= lines.size) {
+                fail("Mosque B monthly header is incomplete")
+            }
+            val headings = lines.subList(header, header + 2)
+            val recognised = when {
+                yr == 2027 && m == 1 -> headings == january2027
+                m == 2 -> headings in februaryHeadersB
+                m in 3..5 -> headings in fastingHeadersB
                 else -> headings == listOf(B_PLAIN0, B_PLAIN1)
             }
             if (!recognised) fail("Mosque B printed column headings differ")
-            val count = date(m, 2026, 1).lengthOfMonth()
-            if (lines.size < 11 + count + 5) fail("Incomplete Mosque B month")
-            val monthRows = lines.drop(11).take(count)
-            val footer = lines.drop(11 + count)
-            if (footer.size !in 5..6 || !footer[0].startsWith(B_SITE) || !footer[1].startsWith("Contact Number:") ||
+            val count = date(m, yr, 1).lengthOfMonth()
+            val first = header + 2
+            if (lines.size < first + count + 5) fail("Incomplete Mosque B month")
+            val monthRows = lines.subList(first, first + count)
+            val footer = lines.drop(first + count)
+            val caption = compact(footer.subList(3, footer.lastIndex).joinToString(""))
+            val siteMatches = if (yr == 2027) footer[0] == site else footer[0].startsWith(B_SITE)
+            if (footer.size !in 5..6 || !siteMatches || !footer[1].startsWith("Contact Number:") ||
                 !footer[2].startsWith("Email:") || !footer.last().startsWith("Please Visit on - https://") ||
-                !compact(footer.subList(3, footer.lastIndex).joinToString("")).startsWith(compact("${title.first} 2026${title.first} 2026"))) {
+                !caption.startsWith("${title.first}$yr".repeat(titles.size))) {
                 fail("Mosque B month footer is not recognised")
             }
             for ((index, line) in monthRows.withIndex()) {
-                val match = rowB.matchEntire(line) ?: fail("Mosque B dated row is not recognised")
-                val day = date(m, 2026, index + 1)
-                val dateCell = match.groupValues[1]
-                val label = when {
-                    dateCell.matches(Regex("[0-9]{1,2}")) -> {
-                        if (index == 0 && m != 1) fail("First day needs published month label")
-                        dateCell.toInt()
-                    }
-                    index != 0 -> fail("Month label found outside first day")
-                    dateCell == "May …" || dateCell == "May ..." -> if (m == 5) 1 else fail("Unrecognised clipped day label")
-                    else -> {
-                        val text = Regex("^([A-Z][a-z]{2}) ([0-9]{1,2}),?\\s*(?:…|\\.{3})$").matchEntire(dateCell)
-                            ?: fail("Published month/day label not recognised")
-                        if (text.groupValues[1] != day.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)) fail("Wrong month label")
-                        text.groupValues[2].toInt()
-                    }
-                }
-                val weekday = if (match.groupValues[2] == B_FRI) "Fri" else match.groupValues[2]
-                if (label != day.dayOfMonth || weekday != weekdays[day.dayOfWeek.value - 1] || match.groupValues[3].toInt() !in 1..30) {
+                val day = date(m, yr, index + 1)
+                val match = if (yr == 2027) row2027.matchEntire(line) else rowB.matchEntire(line)
+                if (match == null) fail("Mosque B dated row is not recognised")
+                checkDateB(match.groupValues[1], day)
+                val weekday = if (match.groupValues[2] in fridayLabels) "Fri" else match.groupValues[2]
+                if (weekday != weekdays[day.dayOfWeek.value - 1] || match.groupValues[3].toInt() !in 1..30) {
                     fail("Mosque B published date or weekday mismatch")
                 }
-                val raw = match.groupValues[4].trim().split(Regex("\\s+"))
-                if (raw.size != if (hasSuhoor) 11 else 10) fail("Mosque B row has wrong number of time cells")
-                val valueList = raw.mapIndexed { i, value -> clockB(value, if (hasSuhoor) i else i + 1) }
-                if (!(0 until valueList.lastIndex).all { valueList[it] <= valueList[it + 1] }) fail("Mosque B daily times are out of order")
-                rows += mappingB(day, if (hasSuhoor) valueList.map { it } else listOf(null) + valueList.map { it })
+                rows += checkedBRow(day, match.groupValues[4].trim().split(spaces))
             }
         }
-        return Timetable(rows, hash, layout = "mosque_b_annual_v1")
+        return Timetable(rows, hash, layout = B_LAYOUT)
     }
 }
 

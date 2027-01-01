@@ -7,10 +7,10 @@ The Android app imports **local, selectable-text PDFs only**. It has no URL impo
 | ISO `Date | Fajr Begin | ...` or aligned text table | Kotlin parser with synthetic tests (including an optional explicitly labelled Khutbah column for Friday context) | `TextTableParser` |
 | Mosque A full-year calendar (cover, contact page, twelve monthly tables) | Kotlin adapter with synthetic extracted-text tests | `mosque_a_annual_v1` |
 | Mosque A monthly page(s) | Kotlin adapter with synthetic extracted-text tests | `mosque_a_monthly_v1` |
-| Mosque B 2026 annual calendar | Kotlin adapter with synthetic extracted-text tests | `mosque_b_annual_v1` |
+| Mosque B 2026 and 2027 annual calendars | Shared layout ID for adding the second year. Distinct printed headings, clipped date labels and Ramadan page checks | `mosque_b_annual_v1` |
 | Mosque B Ramadan override, arbitrary mosque PDFs, scanned PDFs | **Not supported** | Require a reviewed adapter / OCR design |
 
-These adapters were ported from the MIT-licensed [`home-assistant-salah-timetable` project](https://github.com/anaschillin/home-assistant-salah-timetable/tree/main/custom_components/salah_timetable/parsers). Dates and published 12-hour columns follow each inspected layout's explicit rules. Repeated quotation-mark Jamaat cells resolve from prior published cells **within the same month only**. The app rejects missing rows, inconsistent dates, unexpected headings, unknown layouts, impossible clocks, and ambiguous matches; **no prayer time is calculated or invented**.
+The original mosque adapters were ported from the MIT-licensed [`home-assistant-salah-timetable` project](https://github.com/anaschillin/home-assistant-salah-timetable/tree/main/custom_components/salah_timetable/parsers). Dates and published 12-hour columns follow each inspected layout's explicit rules. Repeated quotation-mark Jamaat cells resolve from prior published cells **within the same month only**. The app rejects missing rows, inconsistent dates, unexpected headings, unknown layouts, impossible clocks, and ambiguous matches; **no prayer time is calculated or invented**.
 
 ## Column names
 
@@ -20,13 +20,21 @@ The app uses **Suhoor** for the published fasting cutoff. Existing approved time
 | --- | --- |
 | Suhoor, Suhur, Sehri or Sahri, optionally followed by End or Ends | Suhoor |
 | Iftar or Iftaar | Iftar |
-| Dhuhr, Zuhr or Zohar with a start or congregation heading | Dhuhr begins or Dhuhr Jamaat |
+| Dhuhr, Dhur, Zuhr or Zohar with a start or congregation heading | Dhuhr begins or Dhuhr Jamaat |
 | Asr or Asar, Maghrib or Magrib, Isha or Esha with a start or congregation heading | Corresponding prayer beginning or Jamaat |
 | Jumu’ah, Jumuah, Jummah or Jumah with a congregation or Khutbah heading | Jumu’ah Jamaat or Khutbah |
 
 The generic table still starts with **Date**. Beginning columns accept Begin, Begins, Beginning, Start or Starts. Congregation columns accept Jamaat, Jama’at, Jamah, Jamaah or Jama’ah. Case and separators are normalised. The reader matches complete headings, rejects unknown and duplicate fields, and requires the same field order on each page. A bare prayer name such as Fajr is ambiguous.
 
 [TimetableColumn.kt](../app/src/main/java/io/github/anaschillin/salah/core/TimetableColumn.kt) defines spellings and maps them to published fields. Add an equivalent name to the matching entry and cover it in a parser test. Keep display wording in `PrayerField.title` and the persisted key `SEHRI_END` stable. Mosque A and B check their complete printed headers and allow the four fasting names only in the existing fasting slot. Other changes to those layouts require separate review.
+
+## Mosque B annual calendars
+
+The 2027 reader checks the cover, twelve consecutive month tables and the 1448 AH Ramadan page. January prints **Dhur** and the other months print **Zohar**. February puts Sehri on the second header line. March to May print Sehri above End. No other month supplies Suhoor. The twelve monthly tables supply the 365 dates. The last page repeats dates and cannot override them. Magrib Start provides Maghrib beginning. Where an Iftar time is needed, the app labels its Maghrib fallback. There is no published Maghrib Jamaat column.
+
+**28 March 2027** has one ordering conflict in the reviewed edition. Dhuhr begins at 13:20 and Jamaat is printed as 12:40. The review and Settings → Approved timetable flag this specific pair. Only that Jamaat is left blank and excluded from countdowns. Confirm it with the masjid. A corrected PDF with a valid pair retains both values and clears the warning on replacement. Other ordering conflicts still reject the file.
+
+The original PDF stays outside the repository. Desktop checks compared 3,770 time cells in source order with the positions of the printed columns, including 120 Suhoor values. All 30 repeated Ramadan rows agreed with the monthly tables. This comparison does not establish Android extraction parity on the original file.
 
 ## Import review and saved years
 
@@ -43,7 +51,6 @@ The generic table still starts with **Date**. Beginning columns accept Begin, Be
 - Original mosque PDFs may evolve layout/column placement between years. Such revisions must be explicitly reviewed and tested before being accepted.
 - Khutbah is retained only for explicit generic-table columns; no legacy adapter guesses a sermon start time from Jamaat. Merging monthly, annual or Ramadan sources within a year remains unsupported.
 - Mosque A has one printed `Istewa` column, which the canonical model does not yet retain. Its published value is still parsed and validated but not displayed. Mosque A's printed Maghrib Jamaat/Iftar time is represented in both corresponding fields.
-- Mosque B does not publish a Maghrib Jamaat time in its inspected layout; the app does **not** create one.
 
 ## If import fails
 
@@ -51,4 +58,4 @@ The app displays a persistent error dialog explaining that the PDF was not impor
 
 ## Developer checks
 
-Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` using the Android SDK. `PublishedPdfLayoutsTest` checks synthetic annual/monthly layout recognition, representative prayer times, Friday-only Jumu'ah, missing published values, strict rejection and generic compatibility. Android CI publishes the signed test-only Preview artifact after successful build, tests and privacy checks. No production-APK claim is made until tested on a real device with known source PDFs.
+Run `gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` using the Android SDK. `PublishedPdfLayoutsTest` checks synthetic annual/monthly layout recognition, representative prayer times, Friday-only Jumu'ah, missing published values, strict rejection and generic compatibility. YearRetentionTest reads a synthetic annual calendar through the Android extractor, saves it as a second masjid and compares both primary years after reopening. Android CI publishes the signed test-only Preview artifact after successful build, tests and privacy checks. No production-APK claim is made until tested on a real device with known source PDFs.

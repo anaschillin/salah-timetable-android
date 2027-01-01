@@ -73,6 +73,15 @@ class TextTableParserTest {
         }
     }
 
+    @Test fun dhurIsAnAliasForBothMiddayColumnsOnlyWithAnExplicitRole() {
+        val row = parse("Date | DHUR Start | Dhur Jamaat\n2027-01-01 | 12:05 | 12:45").rows.single()
+        assertEquals("12:05", row.times[PrayerField.DHUHR_BEGIN].toString())
+        assertEquals("12:45", row.times[PrayerField.DHUHR_JAMAAT].toString())
+        for (head in listOf("Dhur", "Dhur Start | Zohar Begins")) {
+            assertThrows(UnrecognisedTimetable::class.java) { parse("Date | $head\n2027-01-01 | 12:05") }
+        }
+    }
+
     @Test fun rejectsAmbiguousHeading() {
         assertThrows(UnrecognisedTimetable::class.java) {
             parse("Date | Fajr\n2026-11-08 | 05:40")

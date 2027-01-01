@@ -21,6 +21,7 @@ import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import io.github.anaschillin.salah.core.DashboardLogic
 import io.github.anaschillin.salah.core.PrayerTimeline
+import io.github.anaschillin.salah.core.PublishedPdfLayouts
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.widget.WidgetConfigActivity
 import io.github.anaschillin.salah.widget.WidgetUpdater
@@ -200,6 +201,7 @@ internal class SettingsPane(
                 info(source, "$year · PDF layout · ${pdf.layout}")
                 info(source, "SHA-256\n${pdf.sha256}")
             }
+            PublishedPdfLayouts.sourceNotice(table)?.let { info(source, it) }
             action(source, "Add another year", activity::chooseAdditionalYear)
             action(source, "Import / replace PDF", onImport)
             info(source, "One silent notification seven days before the primary masjid’s last saved date, " +

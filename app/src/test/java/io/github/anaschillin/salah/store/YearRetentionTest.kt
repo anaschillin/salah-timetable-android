@@ -89,13 +89,12 @@ class YearRetentionTest {
         }
     }
 
-    @Test fun migratedMosqueAAcceptsNextAnnualPdfThroughAndroidExtractor() {
-        makeV1(false)
-        // Generate all 14 pages in memory. Never bundle an actual mosque PDF or its values.
+    private fun annualPdf(pages: List<String>): Timetable {
+        // Generate all 14 pages in memory. Never bundle an actual mosque PDF.
         PDFBoxResourceLoader.init(context)
         val bytes = ByteArrayOutputStream()
         PDDocument().use { pdf ->
-            for (text in PublishedPdfLayoutsTest().aAnnual(2027)) {
+            for (text in pages) {
                 val page = PDPage()
                 pdf.addPage(page)
                 PDPageContentStream(pdf, page).use { stream ->
@@ -113,7 +112,52 @@ class YearRetentionTest {
             pdf.save(bytes)
         }
         val data = bytes.toByteArray()
-        val incoming = PdfTimetableParser.parse(PdfTextExtractor.extract(context, data), TextTableParser.sha256(data))
+        return PdfTimetableParser.parse(PdfTextExtractor.extract(context, data), TextTableParser.sha256(data))
+    }
+
+    @Test fun secondAnnualLayoutKeepsBothPrimaryYearsAndIsolatesMissingJamaatOnWidgets() {
+        val calendars = PublishedPdfLayoutsTest()
+        val first = PdfTimetableParser.parse(calendars.aAnnual(2026), "a".repeat(64))
+        val next = PdfTimetableParser.parse(calendars.aAnnual(2027), "b".repeat(64))
+        val second = annualPdf(calendars.bMarchConflict())
+        withDb { db ->
+            db.approve(first, name, zone)
+            db.approve(next, name, zone, db.saved().review(next, name, zone), addOnly = true)
+            val blank = SavedTimetable(null, null, emptyMap())
+            db.approve(second, "Away", zone, blank.review(second, "Away", zone), addMasjid = true)
+        }
+        withDb { db ->
+            val state = requireNotNull(db.selection())
+            assertEquals(state.primary, state.active)
+            val home = requireNotNull(db.load())
+            assertEquals(first.rows + next.rows, home.rows)
+            assertEquals(first.sources + next.sources, home.sources)
+            assertNull(PublishedPdfLayouts.sourceNotice(home))
+            val away = state.all.single { it.name == "Away" }
+            db.select(away)
+            val saved = requireNotNull(db.load())
+            assertEquals(second.rows, saved.rows)
+            assertEquals(second.sources, saved.sources)
+            assertNotNull(PublishedPdfLayouts.sourceNotice(saved))
+            val now = Instant.parse("2027-03-28T11:00:00Z")
+            val snapshot = WidgetSnapshot.create(saved, away.name, zone, now, true)
+            assertEquals("13:20", snapshot.rows[1].beginning)
+            assertEquals("—", snapshot.rows[1].jamaat)
+            assertEquals("Asr", snapshot.jamaatDisplay?.name)
+            assertEquals("—", snapshot.rows[3].jamaat)
+            assertEquals("05:00", snapshot.fasting?.suhoor)
+            assertEquals("18:17", snapshot.fasting?.iftar)
+            assertEquals(true, snapshot.fasting?.usesMaghrib)
+            val pinned = requireNotNull(db.approved(state.primary.id)).table
+            assertEquals("13:45", WidgetSnapshot.create(pinned, name, zone, now, true).rows[1].jamaat)
+            db.select(state.primary)
+            assertEquals(home.rows, db.load()?.rows)
+        }
+    }
+
+    @Test fun migratedMosqueAAcceptsNextAnnualPdfThroughAndroidExtractor() {
+        makeV1(false)
+        val incoming = annualPdf(PublishedPdfLayoutsTest().aAnnual(2027))
         assertEquals(365, incoming.rows.size)
         assertEquals(january, incoming.start)
         assertEquals("mosque_a_annual_v1", incoming.layout)

@@ -36,7 +36,7 @@ class PublishedPdfLayoutsTest {
             "$title 2022", "Dates Beginning / End Times Jamaat Times",
             "Second Jumu'ah Khutbah will commence at 4:15pm").joinToString("\n")
     }
-    private fun bAnnual(): List<String> {
+    internal fun bAnnual(year: Int = 2026, titleCopies: Int = 2): List<String> {
         val header0 = "DATE FAJR ZOHAR ASAR MAGRIB ISHA"
         val header1 = "DATE DAY ISLAMIC START JAMAAT SUNRISE START JAMAAT START JAMAAT START START JAMAAT"
         val headerS0 = "DATE SEHRI FAJR ZOHAR ASAR MAGRIB ISHA"
@@ -44,9 +44,9 @@ class PublishedPdfLayoutsTest {
         val headerFeb = "DATE DAY ISLAMIC SEHRI START JAMAAT SUNRISE START JAMAAT START JAMAAT START START JAMAAT"
         val prelude = (1..9).map { "Fictional publication line $it" }
         val pages = (1..12).map { m ->
-            val year = 2026
             val hasSehri = m in 2..5
             val headings = when (m) {
+                1 -> listOf(if (year == 2027) header0.replace("ZOHAR", "DHUR") else header0, header1)
                 2 -> listOf(header0, headerFeb)
                 in 3..5 -> listOf(headerS0, headerS1)
                 else -> listOf(header0, header1)
@@ -54,13 +54,100 @@ class PublishedPdfLayoutsTest {
             val title = "${Month.of(m).getDisplayName(TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH)} $year"
             val rows = (1..LocalDate.of(year, m, 1).lengthOfMonth()).map { n ->
                 val day = LocalDate.of(year, m, n)
-                val date = if (n > 1) "$n" else if (m == 5) "May ..." else "${day.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} 1,..."
-                "$date ${weekdays[day.dayOfWeek.value-1]} ${(n+10)%30+1} ${(if(hasSehri) bValues else bValues.drop(1)).joinToString(" ")}"
+                val short = day.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                val date = when {
+                    n > 1 || year == 2027 && m == 1 -> "$n"
+                    m == 5 -> if (year == 2027) "May 1…" else "May ..."
+                    year == 2027 && m == 7 -> "Jul 1, 2…"
+                    year == 2027 -> "$short 1, …"
+                    else -> "$short 1,..."
+                }
+                val times = if (hasSehri) bValues else bValues.drop(1)
+                "$date ${weekdays[day.dayOfWeek.value-1]} ${(n+10)%30+1} ${times.joinToString(" ")}"
             }
-            (prelude + headings + rows + listOf("www.fictional.example", "Contact Number: Fictional", "Email: fictional@example.com", "$title$title", "Please Visit on - https://www.fictional.example")).joinToString("\n")
+            (prelude + headings + rows + listOf("www.fictional.example", "Contact Number: Fictional", "Email: fictional@example.com",
+                title.repeat(titleCopies), "Please Visit on - https://www.fictional.example")).joinToString("\n")
         }
-        return listOf("SYNTHETIC CALENDAR & TIMETABLE\n2026\nwww.fictional.example") + pages + listOf("Ramadhan Kareem 1447 AH\nwww.fictional.example\nRAMADHAN 2026")
+        val hijri = if (year == 2027) 1448 else 1447
+        return listOf("SYNTHETIC CALENDAR & TIMETABLE\n$year\nwww.fictional.example") + pages +
+            listOf("Ramadhan Kareem $hijri AH\nwww.fictional.example\nRAMADHAN $year")
     }
+    internal fun bMarchConflict(): List<String> = bAnnual(2027).mapIndexed { month, page ->
+        if (month != 3) page else page.lines().joinToString("\n") {
+            if (it.startsWith("28 Sun ")) it.replace("12:05 12:45", "1:20 12:40") else it
+        }
+    }
+
+    @Test fun onlyTheReviewedMarchJamaatIsWithheldAndAValidCorrectionNeedsNoWarning() {
+        val pages = bMarchConflict()
+        val table = PdfTimetableParser.parse(pages, hash)
+        val march = table.rows.filter { it.date.monthValue == 3 }
+        assertEquals(365, table.rows.size)
+        assertEquals(3769, table.rows.sumOf { it.times.size })
+        assertEquals("13:20", march[27].times[PrayerField.DHUHR_BEGIN].toString())
+        assertEquals(listOf(march[27]), table.rows.filter { PrayerField.DHUHR_JAMAAT !in it.times })
+        assertNotNull(PublishedPdfLayouts.sourceNotice(table))
+        val fixed = PdfTimetableParser.parse(pages.map { it.replace("1:20 12:40", "1:20 1:35") }, hash)
+        assertEquals("13:35", fixed.rows.first { it.date == march[27].date }.times[PrayerField.DHUHR_JAMAAT].toString())
+        assertNull(PublishedPdfLayouts.sourceNotice(fixed))
+        for (bad in listOf(
+            pages.map { it.replace("1:20 12:40", "1:20 12:41") },
+            pages.map { it.replace("1:20 12:40", "1:21 12:40") },
+            pages.map { it.replace("1:20 12:40 3:15", "1:20 12:40 1:10") },
+            pages.map { it.replace("12:05 12:45", "1:20 12:40") }
+        )) assertThrows(UnrecognisedTimetable::class.java) { PdfTimetableParser.parse(bad, hash) }
+    }
+
+    @Test fun importsMosqueB2027WithClippedLabelsAndOverprintedCaptions() {
+        for (copies in 1..3) {
+            val pages = bAnnual(2027, copies).map { it.replace(" Fri ", " ﻪﻌﻤﺟ ") }
+            val table = PdfTimetableParser.parse(pages, hash)
+            assertEquals("mosque_b_annual_v1", table.layout)
+            assertEquals(hash, table.sourceHash)
+            assertEquals(LocalDate.of(2027, 1, 1), table.start)
+            assertEquals(LocalDate.of(2027, 12, 31), table.end)
+            assertEquals(365, table.rows.size)
+            assertEquals(0L, table.missingDates)
+            assertEquals(120, table.rows.count { PrayerField.SEHRI_END in it.times })
+            assertEquals(3770, table.rows.sumOf { it.times.size })
+            assertTrue(table.rows.all { PrayerField.MAGHRIB_JAMAAT !in it.times && PrayerField.IFTAR !in it.times })
+            assertEquals("12:05", table.rows.first().times[PrayerField.DHUHR_BEGIN].toString())
+            assertEquals("12:45", table.rows.first().times[PrayerField.DHUHR_JAMAAT].toString())
+            assertEquals("18:17", table.rows.last().times[PrayerField.MAGHRIB_BEGIN].toString())
+            assertEquals("21:07", table.rows.last().times[PrayerField.ISHA_JAMAAT].toString())
+        }
+    }
+
+    @Test fun rejectsMixedOrUnreviewedMosqueBEditionsAndDamagedDates() {
+        val pages = bAnnual(2027)
+        for ((index, before, after) in listOf(
+            Triple(0, "2027", "2028"),
+            Triple(1, "DHUR", "FAJR"),
+            Triple(1, "1 Fri", "1 Thu"),
+            Triple(2, "SEHRI START", "START SEHRI"),
+            Triple(3, "MARCH 2027", "MARCH 2026"),
+            Triple(4, "Apr 1,", "Mar 1,"),
+            Triple(5, "May 1…", "May …"),
+            Triple(6, "6:05 7:00", "7:00"),
+            Triple(7, "Jul 1, 2…", "Jul 1, 3…"),
+            Triple(8, "12:05 12:45", "1:05 12:45"),
+            Triple(9, "www.fictional.example", "www.unrelated.example"),
+            Triple(9, "ZOHAR", "DHUR"),
+            Triple(10, "Oct 1, …", "Oct 2, …"),
+            Triple(11, "7:00 12:05", "7:00 2:05"),
+            Triple(12, "8:11 9:07", "9:07 8:11"),
+            Triple(13, "1448 AH", "1447 AH"),
+            Triple(13, "RAMADHAN 2027", "RAMADHAN 2026")
+        )) {
+            val altered = pages.toMutableList()
+            assertTrue(before, before in altered[index])
+            altered[index] = altered[index].replaceFirst(before, after)
+            assertThrows(before, UnrecognisedTimetable::class.java) { PdfTimetableParser.parse(altered, hash) }
+        }
+        assertThrows(UnrecognisedTimetable::class.java) { PdfTimetableParser.parse(bAnnual(2026, 1), hash) }
+        assertThrows(UnrecognisedTimetable::class.java) { PdfTimetableParser.parse(pages.dropLast(1), hash) }
+    }
+
     @Test fun importsMosqueAAnnualWithFridaySplitAndAnnualCoverage() {
         val actual = PdfTimetableParser.parse(aAnnual(), hash)
         assertEquals("mosque_a_annual_v1", actual.layout)
@@ -87,7 +174,7 @@ class PublishedPdfLayoutsTest {
         assertNull(actual.rows.first().times[PrayerField.MAGHRIB_JAMAAT])
     }
     @Test fun knownFastingSpellingsPreserveEveryFieldInPrintedLayouts() {
-        for (pages in listOf(nuneatonPdfBoxSourceOrder(), aMonthly(), bAnnual())) {
+        for (pages in listOf(nuneatonPdfBoxSourceOrder(), aMonthly(), bAnnual(), bAnnual(2027))) {
             val original = PdfTimetableParser.parse(pages, hash)
             val renamed = pages.map { it.replace("Sehri", "Suhoor").replace("SEHRI", "SUHOOR") }
             val imported = PdfTimetableParser.parse(renamed, hash)

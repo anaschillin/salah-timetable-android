@@ -15,6 +15,8 @@ import io.github.anaschillin.salah.R
 import io.github.anaschillin.salah.core.DayRow
 import io.github.anaschillin.salah.core.PdfTimetableParser
 import io.github.anaschillin.salah.core.PrayerField
+import io.github.anaschillin.salah.core.PublishedPdfLayoutsTest
+import io.github.anaschillin.salah.store.SavedTimetable
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.store.TimetableDb
 import java.io.File
@@ -202,6 +204,31 @@ class AppShellVisualTest {
         return PdfTimetableParser.parse(pages, (if (year == 2026) "a" else "b").repeat(64))
     }
 
+    @Test fun annualWarningIsReadableBeforeApprovalAndRejectionIsReadOnly() {
+        fixture()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val db = TimetableDb(app)
+        try {
+            val activity = controller.get()
+            val home = db.saved()
+            val annual = PdfTimetableParser.parse(PublishedPdfLayoutsTest().bMarchConflict(), "b".repeat(64))
+            activity.showReview(annual, SavedTimetable(null, null, emptyMap()), addMasjid = true)
+            val root = measure(activity, 360, 780)
+            val labels = descendants(root).filterIsInstance<TextView>()
+            val warning = labels.single { "28 March 2027" in it.text }
+            assertTrue("12:40" in warning.text && "13:20" in warning.text && "left blank" in warning.text)
+            assertTrue((0 until warning.lineCount).all { warning.layout.getEllipsisCount(it) == 0 })
+            assertTrue(bounds(root, warning).bottom <= root.height)
+            render(root, "annual-review-phone")
+            labels.single { it.text == "Reject this import" }.performClick()
+            assertEquals(home, db.saved())
+            assertEquals(1, db.selection()?.all?.size)
+        } finally {
+            controller.pause().stop().destroy()
+            db.close()
+        }
+    }
+
     @Test fun manageMasjidsKeepsPrimaryAndSwitchesTodayAndTimetable() {
         fixture()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -224,7 +251,7 @@ class AppShellVisualTest {
             val away = "Sample Central Masjid"
             val sample = Timetable(listOf(DayRow(LocalDate.now(zone),
                 mapOf(PrayerField.FAJR_BEGIN to LocalTime.of(5, 11)))), "b".repeat(64))
-            activity.showReview(sample, io.github.anaschillin.salah.store.SavedTimetable(null, null, emptyMap()),
+            activity.showReview(sample, SavedTimetable(null, null, emptyMap()),
                 addMasjid = true)
             val inputs = labels().filterIsInstance<com.google.android.material.textfield.TextInputEditText>()
             assertTrue(inputs.first().text.isNullOrBlank())

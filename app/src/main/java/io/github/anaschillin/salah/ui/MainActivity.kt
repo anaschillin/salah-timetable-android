@@ -25,6 +25,7 @@ import android.widget.Toast
 import io.github.anaschillin.salah.core.TextTableParser
 import io.github.anaschillin.salah.core.PdfTimetableParser
 import io.github.anaschillin.salah.core.UnrecognisedTimetable
+import io.github.anaschillin.salah.core.PublishedPdfLayouts
 import io.github.anaschillin.salah.core.Timetable
 import io.github.anaschillin.salah.pdf.PdfTextExtractor
 import io.github.anaschillin.salah.reminder.TimetableReminder
@@ -499,6 +500,7 @@ class MainActivity : AppCompatActivity() {
         paragraph("Import is not active yet. Review source coverage and sample times.")
         paragraph("Dates: ${candidate.start} – ${candidate.end}; ${candidate.rows.size} rows")
         paragraph("Missing dates within range: ${candidate.missingDates}; missing daily beginnings: ${candidate.missingBeginnings}")
+        PublishedPdfLayouts.sourceNotice(candidate)?.let { body.addView(text(it, 16f, accent)) }
         paragraph("Recognised layout: ${candidate.layout}")
         paragraph("SHA-256: ${candidate.sourceHash.take(16)}…")
         fun samples() {
