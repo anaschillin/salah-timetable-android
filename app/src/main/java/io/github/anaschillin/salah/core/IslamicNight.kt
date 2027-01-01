@@ -18,7 +18,7 @@ object IslamicNight {
     /**
      * The night following the selected civil date, from published Maghrib
      * beginning to the immediately following day's published Fajr beginning.
-     * No Jamaat/Sehri substitution or interpolation of missing values.
+     * No Jamaat/Suhoor substitution or interpolation of missing values.
      */
     fun forEvening(table: Timetable, date: LocalDate, zone: ZoneId): Period? {
         val nextDate = date.plusDays(1)

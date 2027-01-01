@@ -59,8 +59,7 @@ abstract class SalahWidgetProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
         // Use the resize event's actual options rather than assuming the
         // manager's separately queried options have already caught up.
-        if (this is PrayerTimelineWidget) WidgetUpdater.refresh(context, goAsync(), id, Bundle(newOptions), restoreReminder = true)
-        else WidgetUpdater.refresh(context, goAsync(), restoreReminder = true)
+        WidgetUpdater.refresh(context, goAsync(), id, Bundle(newOptions), restoreReminder = true)
     }
 }
 
@@ -70,6 +69,7 @@ class SquareJamaatWidget : SalahWidgetProvider()
 class JamaatStripWidget : SalahWidgetProvider()
 class DashboardHubWidget : SalahWidgetProvider()
 class PrayerTimelineWidget : SalahWidgetProvider()
+class RamadanWidget : SalahWidgetProvider()
 
 object WidgetUpdater {
     const val REFRESH_ACTION = "io.github.anaschillin.salah.widget.REFRESH"
@@ -79,31 +79,29 @@ object WidgetUpdater {
 
     /** Serial refreshes prevent an older snapshot overwriting a later import/delete. */
     fun refresh(context: Context, pending: BroadcastReceiver.PendingResult? = null,
-        resizedTimelineId: Int = AppWidgetManager.INVALID_APPWIDGET_ID, resizedOptions: Bundle? = null,
+        resizedWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID, resizedOptions: Bundle? = null,
         restoreReminder: Boolean = false) {
         val app = context.applicationContext
         executor.execute {
             try {
                 val manager = AppWidgetManager.getInstance(app) ?: return@execute
-                val daily = manager.getAppWidgetIds(ComponentName(app, DailyTimetableWidget::class.java))
-                val upcoming = manager.getAppWidgetIds(ComponentName(app, UpcomingPrayerWidget::class.java))
-                val square = manager.getAppWidgetIds(ComponentName(app, SquareJamaatWidget::class.java))
-                val strip = manager.getAppWidgetIds(ComponentName(app, JamaatStripWidget::class.java))
-                val hub = manager.getAppWidgetIds(ComponentName(app, DashboardHubWidget::class.java))
-                val timeline = manager.getAppWidgetIds(ComponentName(app, PrayerTimelineWidget::class.java))
-                WidgetAppearance.observeHubPlacements(app, hub)
-                if (daily.isEmpty() && upcoming.isEmpty() && square.isEmpty() && strip.isEmpty() && hub.isEmpty() && timeline.isEmpty()) {
+                val placements = WidgetKind.entries.associateWith {
+                    manager.getAppWidgetIds(ComponentName(app, it.provider))
+                }
+                WidgetAppearance.observeHubPlacements(app, placements.getValue(WidgetKind.HUB))
+                if (placements.values.all { it.isEmpty() }) {
                     WidgetTiming.schedule(app, null)
                     return@execute
                 }
                 val now = Instant.now()
                 val snapshot = loadSnapshot(app, now)
                 // A failed or removed launcher instance must not cancel the next boundary.
-                WidgetTiming.schedule(app, snapshot.nextRefresh(now, timeline.isNotEmpty()))
-                for ((kind, ids) in listOf(WidgetKind.DAILY to daily, WidgetKind.UPCOMING to upcoming,
-                    WidgetKind.SQUARE to square, WidgetKind.STRIP to strip, WidgetKind.HUB to hub, WidgetKind.TIMELINE to timeline)) {
+                WidgetTiming.schedule(app, snapshot.nextRefresh(now,
+                    mosqueWidgetPlaced = placements.getValue(WidgetKind.TIMELINE).isNotEmpty(),
+                    fastingWidgetPlaced = placements.getValue(WidgetKind.RAMADAN).isNotEmpty()))
+                for ((kind, ids) in placements) {
                     for (id in ids) {
-                        val options = if (kind == WidgetKind.TIMELINE && id == resizedTimelineId && resizedOptions != null)
+                        val options = if (id == resizedWidgetId && resizedOptions != null)
                             resizedOptions else manager.getAppWidgetOptions(id)
                         manager.updateAppWidget(id, sizedViews(app, kind, snapshot, options,
                             WidgetAppearance.read(app, id, kind), id))
@@ -148,10 +146,12 @@ object WidgetUpdater {
             @Suppress("DEPRECATION")
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                 .orEmpty().filter { it.width in 48f..1600f && it.height in 48f..1600f }.distinct().take(16)
-            if (kind == WidgetKind.TIMELINE) {
+            if (kind == WidgetKind.TIMELINE || kind == WidgetKind.RAMADAN) {
                 // Preserve genuine paired portrait/landscape sizes before
                 // supplementing them with conservative responsive alternatives.
-                val variants = TimelineHostSizing.variants(options)
+                val variants = if (kind == WidgetKind.RAMADAN)
+                    TimelineHostSizing.variants(options, WidgetLayoutPolicy.fastingBreakpoints)
+                else TimelineHostSizing.variants(options)
                 return RemoteViews(variants.associateWith {
                     kind.views(context, snapshot, it.width.toInt(), it.height.toInt(), appearance, widgetId)
                 })

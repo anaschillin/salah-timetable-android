@@ -157,8 +157,8 @@ class TodayVisualTest {
             fixture = source, now = Instant.parse("2026-02-25T13:20:00Z")) { root ->
             assertPrimaryRow(root, "Asr", setOf("Asr Beginning", "Asr Jamaat"))
             val items = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
-            assertTrue(items.containsAll(listOf("Sehri ends", "05:51", "Iftar", "16:02")))
-            assertTrue(items.indexOf("NEXT JAMAAT") < items.indexOf("Sehri ends"))
+            assertTrue(items.containsAll(listOf("Suhoor", "05:51", "Iftar", "16:02")))
+            assertTrue(items.indexOf("NEXT JAMAAT") < items.indexOf("Suhoor"))
             assertTrue(items.indexOf("Iftar") < items.indexOf("Fajr"))
             assertTrue(items.indexOf("Isha") < items.indexOf("Prayer day"))
         }
@@ -166,7 +166,7 @@ class TodayVisualTest {
             assertPrimaryRow(root, "Asr", setOf("Maghrib Beginning", "Asr Jamaat"))
             val items = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue(items.none { "SHA-256" in it || "generic-text-table" in it || it == "Iftar" })
-            assertTrue(items.any { it.startsWith("Sehri ends") })
+            assertTrue(items.any { it.startsWith("Suhoor") })
             assertTrue(items.any { "moonsighting" in it })
             assertTrue(items.any { "Maghrib begins at sunset" in it })
         }
@@ -193,7 +193,7 @@ class TodayVisualTest {
             now = Instant.parse("2026-02-25T13:20:00Z")) { root ->
             val items = descendants(root)
             assertTrue(items.any { it.contentDescription?.toString()?.equals("Iftar (Maghrib begins), 3:57 pm", true) == true })
-            assertTrue(items.any { it.contentDescription == "Sehri ends, not published" })
+            assertTrue(items.any { it.contentDescription == "Suhoor, not published" })
         }
     }
 
@@ -257,4 +257,31 @@ class TodayVisualTest {
             assertTrue(labels.contains("Sunrise · 08:16"))
             assertPrimaryRow(root, "Asr", setOf("Maghrib Beginning", "Asr Jamaat"))
         }
+
+    @Test fun manualFastingCountdownChangesAtPublishedInstantsWithoutChangingPrayerTargets() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences(OfflineDashboard.PREFS, 0)
+        prefs.edit().clear().putString(OfflineDashboard.FASTING_MODE, "ALWAYS").commit()
+        val data = times + mapOf(PrayerField.SEHRI_END to LocalTime.of(6, 3), PrayerField.IFTAR to LocalTime.of(16, 2))
+        val first = DayRow(date, data)
+        val fixture = Timetable(listOf(first, DayRow(date.plusDays(1), data)), "synthetic")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            var now = Instant.parse("2026-12-25T06:02:59Z")
+            val dashboard = OfflineDashboard(controller.get(), fixture, "Sample Mosque", zone, nowProvider = { now })
+            val root = dashboard.view()
+            fun labels() = descendants(root).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue("Suhoor in 00:00:01" in labels())
+            now = now.plusSeconds(1)
+            dashboard.tick()
+            assertTrue("Iftar in 09:59:00" in labels())
+            now = Instant.parse("2026-12-25T16:02:00Z")
+            dashboard.tick()
+            assertTrue("Tomorrow · Suhoor in 14:01:00" in labels())
+            descendants(root).filterIsInstance<TextView>().first { it.text == "Tomorrow" }.performClick()
+            assertFalse(labels().any { " in " in it && ("Iftar" in it || "Suhoor" in it) })
+            prefs.edit().putString(OfflineDashboard.FASTING_MODE, "OFF").commit()
+            dashboard.view()
+            assertFalse("View fasting timetable" in labels())
+        } finally { controller.pause().stop().destroy(); prefs.edit().clear().commit() }
+    }
 }

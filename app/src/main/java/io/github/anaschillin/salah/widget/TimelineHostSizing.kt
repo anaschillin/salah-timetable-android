@@ -41,14 +41,14 @@ internal object TimelineHostSizing {
         } ?: paired else reported.maxByOrNull { if (landscape) it.width else it.height } ?: fallback
     }
 
-    fun variants(options: Bundle): List<SizeF> {
+    fun variants(options: Bundle, breakpoints: List<Pair<Int, Int>> = WidgetLayoutPolicy.mosqueBreakpoints): List<SizeF> {
         // A phone normally has two exact sizes. Give genuine reported pairs
         // precedence over generic breakpoints, including legacy paired sizes
         // where the launcher's API31+ list is empty. Keep room for resize
         // fallbacks even if a foldable/host sends an exceptionally long list.
         val supplied = (exact(options) + listOfNotNull(legacy(options, false), legacy(options, true)))
             .distinct().take(8)
-        val base = WidgetLayoutPolicy.mosqueBreakpoints.map { (w, h) -> SizeF(w.toFloat(), h.toFloat()) }
+        val base = breakpoints.map { (w, h) -> SizeF(w.toFloat(), h.toFloat()) }
         // Some hosts report pre-padding dimensions then select using a smaller
         // content rectangle. Offer slightly smaller fitting pairs at the
         // reported width/height, only when the resulting size is valid.

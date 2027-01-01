@@ -14,6 +14,7 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W6 | Per-widget appearance and content options | High | Widget customization and physical acceptance |
 | W12 | Configurable all-in-one dashboard widget | High | Modular dashboard physical acceptance |
 | W13 | Prayer timeline widget (owner-accepted Samsung layout; wider verification remaining) | High | Phase 2C remaining device coverage |
+| W14 | Ramadan widget | High | Verify header and highlight sizing after a launcher resize |
 | W11 | Circular countdown and optional prayer icons/progress | High | Separate widget variant after W6 |
 | W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
 | W8 | Responsive layout policy, readable typography and accessibility | High | First widget design PR, then every subsequent PR |
@@ -42,7 +43,7 @@ Validate the single non-waking RTC alarm on physical launchers. Keep next Salah 
 
 - Differentiate a stale rendered snapshot from missing/expired approved source coverage and from storage/read failures. A local annual PDF is not inherently stale merely because it was imported months ago.
 - Verify the conditional last-successful timestamp and retry on read failures. Investigate missed-refresh detection and ways to signal a stale host snapshot without relying on app execution. Investigate host-side expiry limitations: if background execution is suspended, do not promise that a stale banner appears automatically.
-- On all six widgets, check compact and expanded placements during the last week and on the final day. Verify that expiry labels stay off the widgets, refresh actions remain usable and published times and tomorrow dates fit. After expiry, verify that the import prompt opens the app and replaces all times and clocks until renewal. Test widget updates after restart with the [A19 renewal reminder](implementation-roadmap.md) enabled and disabled.
+- On all seven widgets, check compact and expanded placements during the last week and on the final day. Verify that expiry labels stay off the widgets, refresh actions remain usable and published times and tomorrow dates fit. After expiry, verify that the import prompt opens the app and replaces all times and clocks until renewal. Test widget updates after restart with the [A19 renewal reminder](implementation-roadmap.md) enabled and disabled.
 
 **Acceptance:** simulate missed refresh, date change, failed database load, deletion, replacement, expired annual coverage and missing internal dates. Never silently fall back to fabricated prayer times.
 
@@ -66,6 +67,12 @@ Validate the single non-waking RTC alarm on physical launchers. Keep next Salah 
 - **Owner-approved layout:** Samsung screenshots of v0.2.70 demonstrate readable five-prayer 4×1 Beginning-only, Jamaat-only and Both, plus the refined 4×2 Both layout. The owner explicitly approved merge. The accepted behaviour is documented in the [dashboard reference](android-dashboard.md) and [design baseline](design-baseline.md); preserve it in future changes.
 - **Native regression coverage:** 187 tests passed, including 30 timeline visual tests. Preserve measured fit and native-host selection for 360×64→74dp and 360×150→162dp, exact 360×162dp, 376×160dp inset-safe, 392×176dp portrait, 720×106dp landscape and 440×230dp medium. Maintain the 48dp refresh target, bounded whole-prayer shading, rail alignment, all enabled values and readable future-date headers (including the 286×130dp two-line case). Retain tests for stale resize options, legacy settings and full/medium/narrow/short reflow.
 - **Remaining physical coverage:** verify that the gap labels are absent and the single live clock targets the next Jamaat in all time modes, including Beginning only. Check 4×2 single-time modes and typography presets independently, actual host dp and configuration-preview/launcher parity, other launcher grids, full and narrow fallback sizes, 12/24-hour/system font scaling, Friday, after-Isha tomorrow date, missing coverage, settings persistence and manual/inexact refresh. The screenshots do not establish these additional results. Track refresh and timing under W1–W3 and typography/appearance under W6/W8. The widget remains offline; preserve the published values, independent modes and best-effort cadence. Optional dashboard integration remains deferred.
+
+### W14 — Ramadan widget
+
+Verify the [Ramadan widget](android-dashboard.md#home-screen-widgets) on One UI and a stock launcher. Check the date, readable Suhoor and Iftar values and the next-time outline in 4×1, 4×2 and narrow tall placements with both clock formats and larger text. Recheck the reported tall One UI placement. Confirm the outline wraps just the next label and time, both values line up and the larger mosque name, date and countdown fit. Resize down and back with the countdown enabled, then disabled. Verify a single clock with no clipping, stale text or reserved blank row. Confirm per-instance settings, older picker previews, tap to open, refresh and resize. Check that a placed widget works outside the Today card’s visibility window.
+
+**Acceptance** covers the original Sehri field, missing cells, labelled Maghrib beginning, no Jamaat substitution, denied alarm access, local midnight, after-Iftar rollover to the next approved day across years, gaps, final day and expired data. Check a placement as the only widget and alongside My Mosque. Use W1–W3 for timing and W6/W8 for configuration and accessibility.
 
 ### W11 — Circular countdown, icons and progress
 
@@ -118,11 +125,12 @@ Investigate platform and launcher support, particularly Samsung One UI and relev
 
 1. W1 + W3: agree on the scheduling and freshness contract; deliver a reliable refresh foundation.
 2. W2: add countdowns against that foundation, with safe expiry behaviour.
-3. W8 + W6 + W12: prioritise a coherent responsive-layout policy and visual proof for all five existing widget variants, starting with strip/upcoming then square/daily/hub. W7 context follows where it fits; include W8 checks in every PR. W1–W3 timing/freshness correctness remains required for countdown changes.
+3. W8 + W6 + W12: prioritise a coherent responsive-layout policy and visual proof for the five original widget variants, starting with strip/upcoming then square/daily/hub. W7 context follows where it fits; include W8 checks in every PR. W1–W3 timing/freshness correctness remains required for countdown changes.
 4. Phase 2C standalone W13 timeline layout is owner-accepted; retain outstanding broader device and timing verification. Square and filmstrip polish can proceed separately without blocking the app roadmap.
-5. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
-6. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
-7. W10: feasibility first, then a separate implementation if supported.
+5. Verify the standalone Ramadan widget under W14 alongside A8.
+6. W11: circular countdown and optional progress/icons once safe expiry and appearance foundations are validated.
+7. W9: reminders as an independent opt-in feature; coordinate with the broader alarm roadmap.
+8. W10: feasibility first, then a separate implementation if supported.
 
 For each code PR, increment version code/name for the installable preview, retain the existing preview app ID and pinned signing certificate, and publish the test APK through the existing GitHub Actions pipeline. Run pure Kotlin event/model tests, Robolectric RemoteViews/lifecycle tests, Android build and privacy checks; verify XML resources, upgrade/data retention, no-timetable and coverage gaps, Friday and next-day rollovers, ambiguous/nonexistent local times, multiple widget sizes and light/dark display.
 

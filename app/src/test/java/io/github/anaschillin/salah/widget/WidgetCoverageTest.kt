@@ -32,6 +32,7 @@ class WidgetCoverageTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val end = LocalDate.of(2026, 12, 31)
     private val times = mapOf(
+        PrayerField.SEHRI_END to LocalTime.of(6, 2), PrayerField.IFTAR to LocalTime.of(15, 58),
         PrayerField.FAJR_BEGIN to LocalTime.of(6, 8), PrayerField.FAJR_JAMAAT to LocalTime.of(7, 0),
         PrayerField.SUNRISE to LocalTime.of(8, 20), PrayerField.DHUHR_BEGIN to LocalTime.of(12, 10),
         PrayerField.DHUHR_JAMAAT to LocalTime.of(13, 0), PrayerField.JUMUAH_JAMAAT to LocalTime.of(13, 15),
@@ -40,7 +41,7 @@ class WidgetCoverageTest {
         PrayerField.ISHA_BEGIN to LocalTime.of(18, 3), PrayerField.ISHA_JAMAAT to LocalTime.of(18, 15))
     private val table = Timetable((8L downTo 0L).map { DayRow(end.minusDays(it), times) }, "a".repeat(64))
     private val next = Timetable((1L..31L).map { DayRow(end.plusDays(it),
-        times + (PrayerField.FAJR_JAMAAT to LocalTime.of(7, 5))) }, "b".repeat(64))
+        times + (PrayerField.FAJR_JAMAAT to LocalTime.of(7, 5)) + (PrayerField.SEHRI_END to LocalTime.of(6, 3))) }, "b".repeat(64))
     private val renewed = Timetable.fromDatabase(table.rows + next.rows, table.sources + next.sources)
     private fun snapshot(source: Timetable, at: String) = WidgetSnapshot.create(source, "My Mosque",
         ZoneId.of("Europe/London"), Instant.parse(at), true).forHostClock()
@@ -92,26 +93,27 @@ class WidgetCoverageTest {
                 layout.getLineWidth(it) <= label.width + 1 })
     }
 
-    @Test fun allSixKeepTimesWithoutAnEndLabelThroughoutTheFinalWeek() {
+    @Test fun allProvidersKeepTimesWithoutAnEndLabelThroughoutTheFinalWeek() {
         for (kind in WidgetKind.entries) {
             for (date in listOf("2026-12-23", "2026-12-24", "2026-12-30")) {
                 val data = snapshot(table, date + "T04:00:00Z")
                 assertNull(data.coverage)
-                checkActive(render(kind, data, date), "$kind $date")
+                checkActive(render(kind, data, date), "$kind $date", if (kind == WidgetKind.RAMADAN) "06:02" else "07:00")
             }
         }
     }
 
-    @Test fun allSixKeepTheFinalDayAndShowTheNewYearsActualTimeOnRenewal() {
+    @Test fun allProvidersKeepTheFinalDayAndShowTheNewYearsActualTimeOnRenewal() {
         val now = "2026-12-31T04:00:00Z"
         for (kind in WidgetKind.entries) {
             val root = render(kind, snapshot(table, now), "final-day")
-            checkActive(root, kind.name)
+            val expected = if (kind == WidgetKind.RAMADAN) "06:02" else "07:00"
+            checkActive(root, kind.name, expected)
             val reapplied = render(kind, snapshot(renewed, now), "renewed", previous = root)
-            checkActive(reapplied, kind.name)
+            checkActive(reapplied, kind.name, expected)
             for (at in listOf("2026-12-31T19:00:00Z", "2027-01-01T00:01:00Z")) {
                 val day = render(kind, snapshot(renewed, at), at.take(10))
-                checkActive(day, "$kind at $at", "07:05")
+                checkActive(day, "$kind at $at", if (kind == WidgetKind.RAMADAN) "06:03" else "07:05")
             }
         }
     }
