@@ -14,7 +14,7 @@ This living backlog tracks pending home-screen widget improvements. Current widg
 | W6 | Per-widget appearance and content options | High | Widget customization and physical acceptance |
 | W12 | Configurable all-in-one dashboard widget | High | Modular dashboard physical acceptance |
 | W13 | Prayer timeline widget (owner-accepted Samsung layout; wider verification remaining) | High | Phase 2C remaining device coverage |
-| W14 | Ramadan widget | High | In-place upgrade and physical launcher verification |
+| W14 | Ramadan widget | High | Verify header and highlight sizing after a launcher resize |
 | W11 | Circular countdown and optional prayer icons/progress | High | Separate widget variant after W6 |
 | W7 | Sunrise, calculated Hijri date and Friday context | Medium | Widget customization |
 | W8 | Responsive layout policy, readable typography and accessibility | High | First widget design PR, then every subsequent PR |
@@ -70,7 +70,7 @@ Validate the single non-waking RTC alarm on physical launchers. Keep next Salah 
 
 ### W14 — Ramadan widget
 
-Verify the [Ramadan widget](android-dashboard.md#home-screen-widgets) on One UI and a stock launcher. Check the date, readable Suhoor and Iftar values and the next-time outline in 4×1, 4×2 and narrow tall placements with both clock formats and larger text. Confirm per-instance settings, older picker previews, tap to open, refresh and resize. Check that a placed widget works outside the Today card’s visibility window.
+Verify the [Ramadan widget](android-dashboard.md#home-screen-widgets) on One UI and a stock launcher. Check the date, readable Suhoor and Iftar values and the next-time outline in 4×1, 4×2 and narrow tall placements with both clock formats and larger text. Recheck the reported tall One UI placement. Confirm the outline wraps just the next label and time, both values line up and the larger mosque name, date and countdown fit. Resize down and back with the countdown enabled, then disabled. Verify a single clock with no clipping, stale text or reserved blank row. Confirm per-instance settings, older picker previews, tap to open, refresh and resize. Check that a placed widget works outside the Today card’s visibility window.
 
 **Acceptance** covers the original Sehri field, missing cells, labelled Maghrib beginning, no Jamaat substitution, denied alarm access, local midnight, after-Iftar rollover to the next approved day across years, gaps, final day and expired data. Check a placement as the only widget and alongside My Mosque. Use W1–W3 for timing and W6/W8 for configuration and accessibility.
 

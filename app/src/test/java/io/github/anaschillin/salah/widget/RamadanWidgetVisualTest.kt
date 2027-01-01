@@ -114,8 +114,10 @@ class RamadanWidgetVisualTest {
             assertEquals("Iftar", root.value(R.id.fasting_iftar_label))
             assertNotNull(root.findViewById<View>(R.id.fasting_iftar_group).background)
             if (w >= 250) {
-                assertTrue(root.visible(R.id.fasting_clock))
-                assertTrue(root.value(R.id.fasting_clock).startsWith("Iftar in "))
+                val clock = if (h >= 200) R.id.fasting_footer_clock else R.id.fasting_clock
+                assertTrue(root.visible(clock))
+                assertTrue(root.value(clock).startsWith("Iftar in "))
+                assertFalse(root.visible(R.id.fasting_clock) && root.visible(R.id.fasting_footer_clock))
             }
             if (h >= 140 && w >= 280) {
                 val refresh = root.findViewById<View>(R.id.widget_refresh)
@@ -124,6 +126,72 @@ class RamadanWidgetVisualTest {
             }
             assertTrue(root.isClickable)
         }
+    }
+
+    // The supplied Samsung placement was roughly 1.74:1. Its dp size is launcher-dependent.
+    @Test fun expandedTimesAndHeadersGrowWhileTheOutlineFollowsItsContents() {
+        val sample = data(at = "14:03:14", name = "Sample Central Mosque")
+        val density = context.resources.displayMetrics.density
+        for ((w, h) in listOf(352 to 202, 392 to 224, 400 to 230, 460 to 264)) {
+            val root = render("expanded-$w", w, h, sample)
+            root.checkPair("05:14", "17:27")
+            fun field(id: Int) = root.findViewById<TextView>(id)
+            fun atLeast(id: Int, dp: Int) {
+                val text = field(id)
+                assertTrue("$w × $h, " + text.text + " size " + text.textSize, text.textSize >= dp * density)
+            }
+            atLeast(R.id.widget_mosque, 18)
+            atLeast(R.id.widget_date, 16)
+            atLeast(R.id.fasting_footer_clock, 20)
+            atLeast(R.id.fasting_iftar_label, 20)
+            atLeast(R.id.fasting_suhoor_time, if (w >= 392) 52 else 45)
+            assertEquals(0, field(R.id.widget_mosque).layout.getEllipsisCount(0))
+            assertFalse(root.visible(R.id.fasting_clock))
+            val clock = root.findViewById<Chronometer>(R.id.fasting_footer_clock)
+            val pair = root.findViewById<View>(R.id.widget_events)
+            assertTrue(clock.isCountDown && clock.visibility == View.VISIBLE && clock.text.startsWith("Iftar in "))
+            assertTrue(clock.top >= pair.bottom && clock.bottom <= root.height - root.paddingBottom)
+            val group = root.findViewById<View>(R.id.fasting_iftar_group)
+            assertNotNull(group.background)
+            assertNull(root.findViewById<View>(R.id.fasting_suhoor_group).background)
+            val label = field(R.id.fasting_iftar_label)
+            val time = field(R.id.fasting_iftar_time)
+            assertTrue(label.top in (3 * density).toInt()..(9 * density).toInt())
+            assertEquals(label.top, group.height - time.bottom)
+            assertTrue(group.height <= label.height + time.height + 18 * density)
+            assertTrue(group.width <= maxOf(label.width, time.width) + 36 * density)
+            assertTrue(group.width <= pair.width / 2)
+            assertTrue(group.top >= 0 && group.bottom <= pair.height)
+            assertEquals(field(R.id.fasting_suhoor_time).baseline + field(R.id.fasting_suhoor_time).top,
+                time.baseline + time.top)
+        }
+    }
+
+    @Test fun resizingAndLosingAccessStopTheOldCountdownAndReleaseItsSpace() {
+        val sample = data("05:13")
+        val root = render("tall-before", 392, 224, sample)
+        val inline = root.findViewById<Chronometer>(R.id.fasting_clock)
+        val footer = root.findViewById<Chronometer>(R.id.fasting_footer_clock)
+        assertTrue(footer.text.startsWith("Suhoor in "))
+        assertNotNull(root.findViewById<View>(R.id.fasting_suhoor_group).background)
+        val pair = root.findViewById<View>(R.id.widget_events)
+        val withClock = pair.height
+        render("shrink", 360, 74, sample, previous = root)
+        assertEquals(View.VISIBLE, inline.visibility)
+        assertEquals(View.GONE, footer.visibility)
+        root.checkPair("05:14", "17:27")
+        render("regrow", 392, 224, data(), previous = root)
+        assertEquals(View.GONE, inline.visibility)
+        assertEquals(View.VISIBLE, footer.visibility)
+        assertTrue(footer.text.startsWith("Iftar in "))
+        assertNotNull(root.findViewById<View>(R.id.fasting_iftar_group).background)
+        assertEquals(withClock, pair.height)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        render("tall-no-access", 392, 224, data(), previous = root)
+        assertEquals(View.GONE, inline.visibility)
+        assertEquals(View.GONE, footer.visibility)
+        assertTrue(pair.height >= withClock + 28 * context.resources.displayMetrics.density)
+        root.checkPair("05:14", "17:27")
     }
 
     @Test fun rolloverAndPermissionChangesClearOldHighlightsAndClocks() {
@@ -155,7 +223,7 @@ class RamadanWidgetVisualTest {
 
     @Test fun fallbackAndMissingTimesAreExplicitAtEverySize() {
         val sample = data(fields = times - PrayerField.SEHRI_END - PrayerField.IFTAR)
-        for ((w, h) in listOf(140 to 64, 144 to 150, 286 to 76, 330 to 150)) {
+        for ((w, h) in listOf(140 to 64, 144 to 150, 286 to 76, 330 to 150, 392 to 224)) {
             val root = render("fallback-$w", w, h, sample, midnight.copy(theme = WidgetAppearance.Theme.LIGHT))
             root.checkPair("—", "17:24")
             assertTrue(root.value(R.id.fasting_iftar_label).contains("Maghrib") ||
@@ -178,13 +246,18 @@ class RamadanWidgetVisualTest {
             val appearance = WidgetAppearance(theme = WidgetAppearance.Theme.AMOLED,
                 showCountdown = false, showMosque = false, typography = WidgetAppearance.Typography.EXTRA_LARGE)
             val sample = data("18:00", false)
-            for ((w, h) in listOf(140 to 64, 160 to 150, 286 to 74, 360 to 162)) {
+            for ((w, h) in listOf(140 to 64, 160 to 150, 286 to 74, 360 to 162, 392 to 224)) {
                 val root = render("large-$w", w, h, sample, appearance)
                 root.checkPair("5:12 am", "5:27 pm")
                 assertFalse(root.visible(R.id.widget_mosque))
                 assertFalse(root.visible(R.id.fasting_clock))
                 assertTrue(root.value(R.id.widget_date).contains("21 Feb"))
             }
+            val tomorrow = render("tall-tomorrow", 392, 224, sample,
+                midnight.copy(typography = WidgetAppearance.Typography.EXTRA_LARGE))
+            tomorrow.checkPair("5:12 am", "5:27 pm")
+            assertEquals("Tomorrow · 21 Feb", tomorrow.value(R.id.widget_date))
+            assertTrue(tomorrow.visible(R.id.fasting_footer_clock))
         } finally {
             resources.updateConfiguration(original, resources.displayMetrics)
         }

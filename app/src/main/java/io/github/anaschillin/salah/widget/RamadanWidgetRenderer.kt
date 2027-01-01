@@ -45,9 +45,15 @@ internal object RamadanWidgetRenderer {
         show(R.id.widget_mosque, layout.mosque && data != null)
         show(R.id.fasting_note, false)
         val inner = width - 2f * layout.inset
+        // A resize may reapply the same RemoteViews. Stop the clock in the unused position.
+        val clockId = if (layout.footer) R.id.fasting_footer_clock else R.id.fasting_clock
+        if (!layout.stacked) {
+            val unused = if (layout.footer) R.id.fasting_clock else R.id.fasting_footer_clock
+            WidgetTiming.bind(views, unused, null)
+        }
         if (data == null) {
             // Hosts can reapply the previous instance. Clear clocks and stale descriptions too.
-            WidgetTiming.bind(views, R.id.fasting_clock, null)
+            WidgetTiming.bind(views, clockId, null)
             val status = snapshot.status.ifEmpty { "No approved times for this date" }
             val stamp = if (snapshot.stale && snapshot.updated.isNotEmpty()) "As of " + snapshot.updated else ""
             val spare = height - 2f * layout.vertical - if (layout.refresh) 48 else 0
@@ -71,41 +77,56 @@ internal object RamadanWidgetRenderer {
             data.usesMaghrib -> "$iftar (Maghrib)"
             else -> iftar
         }
-        val header = inner - (if (layout.refresh) 48 else 0) - (if (layout.clock && !layout.stacked) 8 else 0)
-        val dateHeight = if (layout.mosque) 17f else layout.header.toFloat()
-        // Give an explicit future date priority over an optional live clock.
-        val separateClock = layout.stacked || !layout.clock
+        val inlineClock = layout.clock && !layout.stacked && !layout.footer
+        val header = inner - (if (layout.refresh) 48 else 0) - (if (inlineClock) 8 else 0)
+        val dateHeight = when {
+            !layout.mosque -> layout.header.toFloat()
+            layout.header >= 48 -> 22f
+            else -> 17f
+        }
         val dateWidth = when {
             shortFallback -> header * .54f
-            separateClock -> header
+            !inlineClock -> header
             else -> header * .48f
         }
         val dateText = if (!layout.stacked && width < 200) data.date else date
-        val dateSize = fit(dateText, dateWidth, dateHeight, 14)
+        val dateSize = fit(dateText, dateWidth, dateHeight, 17)
         text(R.id.widget_date, dateText, dateSize, colors.muted)
         views.setContentDescription(R.id.widget_date, date)
-        if (layout.mosque) text(R.id.widget_mosque, snapshot.mosque, fit("Ag", dateWidth, 19f, 15, true), colors.ink)
+        if (layout.mosque) {
+            val nameSize = fit("Ag", dateWidth, layout.header - dateHeight, 20, true)
+            text(R.id.widget_mosque, snapshot.mosque, nameSize, colors.ink)
+        }
         views.setViewPadding(R.id.fasting_header, 0, 0, 0, px(layout.gap))
         if (shortFallback) {
             show(R.id.fasting_note, true)
             text(R.id.fasting_note, "*Maghrib", fit("*Maghrib", header * .45f, dateHeight, 12), colors.muted)
         }
         val target = if (morning) suhoor else iftar
-        val clockSize = if (!layout.clock) 14f else fit("$target in " + WidgetTiming.SAMPLE,
-            if (layout.stacked) inner else header * .48f, if (layout.stacked) 21f else dateHeight, 16)
-        views.setTextColor(R.id.fasting_clock, colors.accent)
-        views.setTextViewTextSize(R.id.fasting_clock, TypedValue.COMPLEX_UNIT_SP, clockSize.coerceAtLeast(4f))
-        WidgetTiming.bind(views, R.id.fasting_clock, base?.takeIf { layout.clock }, "$target in %s")
+        if (layout.clock) {
+            val sample = "$target in " + WidgetTiming.SAMPLE
+            val clockSize = when {
+                layout.footer -> fit(sample, inner, 28f, 22, bold = true)
+                layout.stacked -> fit(sample, inner, 21f, 17)
+                else -> fit(sample, header * .48f, layout.header.toFloat(), 19)
+            }
+            views.setTextColor(clockId, colors.accent)
+            views.setTextViewTextSize(clockId, TypedValue.COMPLEX_UNIT_SP, clockSize.coerceAtLeast(4f))
+        }
+        WidgetTiming.bind(views, clockId, base?.takeIf { layout.clock }, "$target in %s")
 
         // Size the two published times as peers, including suffixes at 12-hour settings.
         val cell = layout.cellWidth
-        val room = layout.cellHeight - if (layout.cellHeight >= 50) 7 else 3
-        val labelHeight = (room * .38f).coerceIn(14f, 30f)
-        val labelSize = listOf(suhoor, eveningLabel).minOf { fit(it, cell, labelHeight, 18) }
-        val timeSize = listOf(data.suhoor, data.iftar).minOf { fit(it, cell, room - labelHeight, 46, true) }
+        val room = layout.cellHeight
+        val labelHeight = (room * .33f).coerceIn(14f, 32f)
+        val labelSize = listOf(suhoor, eveningLabel).minOf { fit(it, cell, labelHeight, 23) }
+        val timeSize = listOf(data.suhoor, data.iftar).minOf { fit(it, cell, room - labelHeight, 62, true) }
+        val padX = px(layout.padX)
+        val padY = px(layout.padY)
         fun bind(group: Int, labelId: Int, timeId: Int, label: String, value: String,
             selected: Boolean, description: String = label) {
             views.setInt(group, "setBackgroundResource", if (selected) colors.highlightBackground else 0)
+            views.setViewPadding(group, padX, padY, padX, padY)
             text(labelId, label, labelSize, if (selected) colors.highlightInk else colors.muted)
             text(timeId, value, timeSize, if (selected) colors.highlightInk else colors.ink)
             val published = if (value == "—") "not published" else value

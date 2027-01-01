@@ -26,4 +26,8 @@
         <include layout="@layout/widget_ramadan_suhoor" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
         <include layout="@layout/widget_ramadan_iftar" android:layout_marginStart="4dp" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
     </LinearLayout>
+    <Chronometer android:id="@+id/fasting_footer_clock" android:layout_width="match_parent"
+        android:layout_height="28dp" android:layout_marginTop="4dp" android:gravity="center" android:maxLines="1"
+        android:textStyle="bold" android:includeFontPadding="false" android:countDown="true"
+        android:fontFeatureSettings="tnum" android:visibility="gone" />
 </LinearLayout>

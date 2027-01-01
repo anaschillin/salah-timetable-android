@@ -2,30 +2,36 @@
 <!-- Fictional launcher sample only. No approved timetable is accessed by the picker. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
-    android:background="@drawable/widget_background" android:paddingHorizontal="12dp" android:paddingVertical="10dp">
+    android:background="@drawable/widget_background" android:paddingHorizontal="12dp" android:paddingVertical="8dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
-        android:gravity="center_vertical" android:layout_marginBottom="6dp">
+        android:gravity="center_vertical" android:layout_marginBottom="4dp">
         <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:text="Sample Mosque" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"
-            android:textSize="15sp" android:textColor="@color/widget_ink" />
+            android:textSize="17sp" android:textColor="@color/widget_ink" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Fri 20 Feb" android:textSize="13sp" android:textColor="@color/widget_muted" />
+            android:text="Fri 20 Feb" android:textSize="14sp" android:textColor="@color/widget_muted" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="horizontal" android:baselineAligned="false">
-        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:gravity="center" android:orientation="vertical">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="Suhoor" android:textSize="15sp" android:includeFontPadding="false" android:textColor="@color/widget_muted" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textStyle="bold"
-                android:text="05:14" android:textSize="29sp" android:includeFontPadding="false" android:textColor="@color/widget_ink" />
-        </LinearLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:gravity="center" android:orientation="vertical" android:background="@drawable/widget_row_highlight">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="Iftar" android:textSize="15sp" android:includeFontPadding="false" android:textColor="@color/widget_highlight_ink" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textStyle="bold"
-                android:text="17:27" android:textSize="29sp" android:includeFontPadding="false" android:textColor="@color/widget_highlight_ink" />
-        </LinearLayout>
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:gravity="center" android:orientation="vertical"
+                android:paddingHorizontal="10dp" android:paddingVertical="4dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="Suhoor" android:textSize="16sp" android:includeFontPadding="false" android:textColor="@color/widget_muted" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textStyle="bold"
+                    android:text="05:14" android:textSize="32sp" android:includeFontPadding="false" android:textColor="@color/widget_ink" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:gravity="center" android:orientation="vertical"
+                android:paddingHorizontal="10dp" android:paddingVertical="4dp" android:background="@drawable/widget_row_highlight">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="Iftar" android:textSize="16sp" android:includeFontPadding="false" android:textColor="@color/widget_highlight_ink" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textStyle="bold"
+                    android:text="17:27" android:textSize="32sp" android:includeFontPadding="false" android:textColor="@color/widget_highlight_ink" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>
